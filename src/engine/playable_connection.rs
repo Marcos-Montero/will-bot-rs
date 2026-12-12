@@ -3,11 +3,12 @@
 use super::{beliefs::Game, chop_moves::ordered_ones, elimination::Link};
 use crate::model::{Identity, IdentitySet};
 
-pub(super) fn visible(
+pub(super) fn visible_at_stacks(
     game: &Game,
     giver: usize,
     needed: Identity,
     ignored: u64,
+    stacks: &[u8],
 ) -> Option<(usize, u64)> {
     let state = &game.state;
     for distance in 0..state.player_count() {
@@ -49,7 +50,9 @@ pub(super) fn visible(
             {
                 continue;
             }
-            if t.inferred.iter().all(|id| state.is_playable(id))
+            if t.inferred
+                .iter()
+                .all(|id| stacks[id.suit_index as usize] + 1 == id.rank)
                 || t.finesse.is_some()
                 || game.common.hypo_plays & (1 << order) != 0
             {
@@ -79,6 +82,7 @@ pub(super) fn own(
     giver: usize,
     needed: Identity,
     ignored: u64,
+    stacks: &[u8],
 ) -> Option<(usize, u64)> {
     let state = &game.state;
     if giver == state.seat {
@@ -96,7 +100,10 @@ pub(super) fn own(
                     .identity(state, o, false, false)
                     .is_none_or(|id| id == needed)
                 && (t.finesse.is_some()
-                    || (state.deck[o].clued && t.inferred.iter().all(|id| state.is_playable(id))))
+                    || (state.deck[o].clued
+                        && t.inferred
+                            .iter()
+                            .all(|id| stacks[usize::from(id.suit_index)] + 1 == id.rank)))
                 && (t.inferred.contains(needed)
                     || (t.uncertain
                         && t.possible.contains(needed)
@@ -105,9 +112,10 @@ pub(super) fn own(
         .collect();
     let &leftmost = playables.first()?;
     if me.linked_orders & (1 << leftmost) != 0
-        && game.thoughts[leftmost].possible.iter().any(|id| {
-            !state.is_basic_trash(id) && id.rank > state.stacks[id.suit_index as usize] + 1
-        })
+        && game.thoughts[leftmost]
+            .possible
+            .iter()
+            .any(|id| !state.is_basic_trash(id) && id.rank > stacks[id.suit_index as usize] + 1)
     {
         return Some((leftmost, 1 << leftmost));
     }

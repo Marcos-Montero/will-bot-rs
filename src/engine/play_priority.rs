@@ -33,7 +33,9 @@ fn buckets_for(game: &Game, playable: &[usize]) -> [Vec<usize>; 6] {
     let mut min_rank = 5;
     for &order in playable {
         let t = &me.thoughts[order];
-        if blind(t) || game.connections.requires_finesse_play(order) {
+        if blind(t)
+            || !game.common.is_play_linked(order) && game.connections.requires_finesse_play(order)
+        {
             groups[usize::from(s.player_count() == 2)].push(order);
             continue;
         }

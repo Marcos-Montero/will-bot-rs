@@ -20,6 +20,7 @@ struct Waiting {
 #[derive(Clone, Debug)]
 struct Chain {
     turn: usize,
+    next_rank: u8,
     giver: usize,
     self_passback: bool,
     focus: usize,
@@ -28,6 +29,26 @@ struct Chain {
     steps: Vec<Step>,
     old_inferred: Vec<(usize, IdentitySet)>,
     old_chop_moves: u64,
+}
+
+impl Chain {
+    // JS getRealConnects indexes a rewind by non-hidden connectors already
+    // played. A bluff's exposed face can belong to a different suit.
+    fn ignore_step(&self, index: usize) -> (usize, usize, Identity) {
+        let rank = self.next_rank
+            + self.steps[..index]
+                .iter()
+                .filter(|s| !matches!(s.kind, Kind::Hidden | Kind::HiddenPrompt))
+                .count() as u8;
+        (
+            self.turn,
+            self.steps[index].order,
+            Identity {
+                rank,
+                ..self.inference
+            },
+        )
+    }
 }
 
 /// Skip clues focusing a card already expected to play on or before a pending
@@ -163,6 +184,7 @@ impl Connections {
             }
             self.chains.push(Chain {
                 turn: state.turn,
+                next_rank: state.stacks[inference.suit_index as usize] + 1,
                 giver: state.current_player,
                 self_passback: false,
                 focus,
@@ -235,6 +257,17 @@ impl Connections {
             .fold(0, |mask, (_, o, _)| mask | (1 << o))
     }
 
+    pub(super) fn ignored_first_slots(&self, state: &State) -> u64 {
+        // A first blind play may be a bluff in a different suit. A refusal
+        // excludes its order at this connection index across all suits.
+        self.ignored
+            .iter()
+            .filter(|(turn, _, id)| {
+                *turn == state.turn && id.rank == state.stacks[usize::from(id.suit_index)] + 1
+            })
+            .fold(0, |mask, (_, order, _)| mask | (1 << order))
+    }
+
     pub fn rejects_clue(
         &self,
         before: &Game,
@@ -292,20 +325,14 @@ impl Connections {
     }
 
     pub(super) fn requires_finesse_play(&self, order: usize) -> bool {
-        let linked = self
-            .chains
-            .iter()
-            .flat_map(|chain| &chain.steps)
-            .any(|s| matches!(s.kind, Kind::Playable(orders) if orders & (1 << order) != 0));
-        !linked
-            && self.chains.iter().any(|chain| {
-                !chain.symmetric
-                    && chain.steps.iter().any(|s| s.order == order)
-                    && chain
-                        .steps
-                        .iter()
-                        .any(|s| matches!(s.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden))
-            })
+        self.chains.iter().any(|chain| {
+            !chain.symmetric
+                && chain.steps.iter().any(|s| s.order == order)
+                && chain
+                    .steps
+                    .iter()
+                    .any(|s| matches!(s.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden))
+        })
     }
 
     pub(super) fn symmetric_dependency(&self, order: usize) -> bool {
@@ -318,6 +345,38 @@ impl Connections {
         self.chains
             .iter()
             .any(|c| c.steps.iter().any(|step| step.order == order))
+    }
+
+    pub(super) fn disproved_foci(&self, state: &State) -> Vec<(usize, Identity)> {
+        self.chains
+            .iter()
+            .filter_map(|chain| {
+                let face = state.deck[chain.focus].identity?;
+                (face != chain.inference).then_some((chain.focus, chain.inference))
+            })
+            .collect()
+    }
+
+    pub(super) fn revealed_focus(&self, order: usize) -> Option<Identity> {
+        self.chains
+            .iter()
+            .find(|c| !c.symmetric && c.focus == order)
+            .map(|c| c.inference)
+    }
+
+    pub(super) fn unverified_connection(&self, state: &State, order: usize) -> bool {
+        self.chains.iter().any(|chain| {
+            state.deck[chain.focus].owner == state.seat
+                && chain
+                    .steps
+                    .iter()
+                    .position(|step| step.order == order)
+                    .is_some_and(|i| {
+                        chain.steps[..=i]
+                            .iter()
+                            .any(|step| !matches!(step.kind, Kind::Known | Kind::Playable(_)))
+                    })
+        })
     }
 
     pub(super) fn waiting_on_focus(&self, order: usize) -> bool {
@@ -439,6 +498,9 @@ impl Connections {
                         && identified == Some(face)
                         && !matches!(step.kind, Kind::Hidden | Kind::HiddenPrompt);
                     if *order == step.order || other_play {
+                        if !matches!(step.kind, Kind::Hidden | Kind::HiddenPrompt) {
+                            chain.next_rank += 1;
+                        }
                         chain.steps.remove(0);
                         chain
                             .steps
@@ -459,10 +521,10 @@ impl Connections {
                         return !chain.steps.is_empty();
                     }
                 }
-                Event::Discard { order, .. } => {
-                    if *order == chain.focus || chain.steps.iter().any(|s| s.order == *order) {
-                        return false;
-                    }
+                Event::Discard { order, .. }
+                    if *order == chain.focus || chain.steps.iter().any(|s| s.order == *order) =>
+                {
+                    return false;
                 }
                 _ => {}
             }
@@ -990,7 +1052,7 @@ impl Connections {
             .iter()
             .filter(|v| {
                 (v.suit_index == id.suit_index || intermediate && clue.kind == 0)
-                    && v.rank >= state.stacks[v.suit_index as usize] + 1
+                    && v.rank > state.stacks[v.suit_index as usize]
                     && v.rank <= id.rank
             })
             .collect();
@@ -1023,6 +1085,7 @@ pub(super) fn rewind_if_refused(game: &Game, event: &Event) -> Result<Option<Gam
     });
     let actor = match last {
         Some(Event::Clue { giver, .. }) => *giver,
+        Some(Event::Play { player_index, .. }) => *player_index,
         Some(Event::Discard {
             player_index,
             failed: false,
@@ -1057,7 +1120,36 @@ pub(super) fn rewind_if_refused(game: &Game, event: &Event) -> Result<Option<Gam
         {
             continue;
         }
-        let entry = (chain.turn, step.order, step.id);
+        if let Some(Event::Play {
+            order,
+            suit_index,
+            rank,
+            ..
+        }) = last
+        {
+            let played = &game.common.thoughts[*order];
+            let expecting = &game.common.thoughts[step.order];
+            // advance_chains already consumed a demonstrated connector. The
+            // next step cannot have been refused by that same physical play.
+            if chain.old_inferred.iter().any(|(o, _)| o == order)
+                || played
+                    .finesse
+                    .is_some_and(|earlier| expecting.finesse.is_some_and(|now| earlier < now))
+                || game.level >= 5 && game.common.older_queued_finesse(s, step.order)
+                || game.connections.chains.iter().any(|other| {
+                    !std::ptr::eq(other, chain)
+                        && other.steps.iter().any(|conn| {
+                            conn.order == step.order
+                                && (conn.id.rank > s.stacks[conn.id.suit_index as usize] + 1
+                                    || conn.id.suit_index == *suit_index
+                                        && conn.id.rank == rank + 1)
+                        })
+                })
+            {
+                continue;
+            }
+        }
+        let entry = chain.ignore_step(0);
         if !ignored.contains(&entry) {
             ignored.push(entry);
         }
@@ -1124,7 +1216,7 @@ impl Connections {
                     && c.turn == chain.turn
                     && (i > position || find(c).is_none())
             });
-            let revision = (chain.turn, order, chain.steps[index].id);
+            let revision = chain.ignore_step(index);
             if !alternate && !self.ignored.contains(&revision) {
                 ignored = Some(revision);
                 break;

@@ -272,8 +272,22 @@ impl View {
         ) || self.cross(s, certain, candidates, included, ids, certains, at + 1)
     }
     pub fn card_elim(&mut self, s: &State) {
-        self.empty_deck(s);
+        // A draw can strip the last useful face from two still-ambiguous
+        // slots. They remain a valid naked pair for this elimination pass.
+        let mut candidates: Vec<_> = s
+            .hands
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|&o| {
+                let p = self.thoughts[o].possible;
+                p.len() > 1
+                    && (p.len() < 5 || s.deck[o].clued)
+                    && p.iter().any(|id| !s.is_basic_trash(id))
+            })
+            .collect();
         loop {
+            candidates.retain(|&order| self.thoughts[order].possible.len() > 1);
             let certain = self.certain(s);
             let mut changed = false;
             for id in IdentitySet::all(s.variant).iter() {
@@ -288,18 +302,6 @@ impl View {
             if changed {
                 continue;
             }
-            let candidates: Vec<_> = s
-                .hands
-                .iter()
-                .flatten()
-                .copied()
-                .filter(|&o| {
-                    let p = self.thoughts[o].possible;
-                    p.len() > 1
-                        && (p.len() < 5 || s.deck[o].clued)
-                        && p.iter().any(|id| !s.is_basic_trash(id))
-                })
-                .collect();
             if (candidates.len() < 2
                 || !self.cross(s, &certain, &candidates, 0, IdentitySet(0), 0, 0))
                 && !self.empty_deck(s)
@@ -326,6 +328,7 @@ impl View {
                     && t.possible.iter().any(|id| !s.is_basic_trash(id))
             })
             .collect();
+        let mut updated = 0u64;
         for &o in &candidates {
             let t = &mut self.thoughts[o];
             let useful = t
@@ -334,6 +337,7 @@ impl View {
                 .filter(|&id| !s.is_basic_trash(id))
                 .collect();
             if t.inferred != useful {
+                updated |= bit(o);
                 t.inferred = useful;
                 if t.inferred.is_empty() && !t.reset && !t.chop_moved {
                     t.reset_inferences();
@@ -341,6 +345,7 @@ impl View {
             }
         }
         let mut processed = IdentitySet(0);
+        let mut protected_orders = 0u64;
         loop {
             let mut matched = [0u64; 30];
             let mut hard = [0u64; 30];
@@ -364,7 +369,13 @@ impl View {
                 }
             }
             let mut changed = false;
-            for id in IdentitySet::all(s.variant).subtract(processed).iter() {
+            let mut queue: Vec<_> = IdentitySet::all(s.variant)
+                .subtract(processed)
+                .iter()
+                .collect();
+            let mut next = 0;
+            while let Some(&id) = queue.get(next) {
+                next += 1;
                 let i = index(id);
                 let all = matched[i];
                 if s.is_basic_trash(id) || all == 0 {
@@ -396,7 +407,7 @@ impl View {
                 for &o in &candidates {
                     let t = &self.thoughts[o];
                     let holder = s.deck[o].owner;
-                    if matches & bit(o) != 0 || !t.inferred.contains(id) {
+                    if (matches | protected_orders) & bit(o) != 0 || !t.inferred.contains(id) {
                         continue;
                     }
                     let visible = orders(matches)
@@ -408,8 +419,7 @@ impl View {
                         continue;
                     }
                     let first = t.first_touch;
-                    if !s.is_critical(id)
-                        && !(cm && visible)
+                    if !(s.is_critical(id) || cm && visible)
                         && (orders(matches).all(|m| {
                             self.thoughts[m].first_touch.is_some_and(|(giver, turn)| {
                                 giver == holder && turn > first.map_or(0, |(_, t)| t)
@@ -430,18 +440,37 @@ impl View {
                     {
                         continue;
                     }
-                    if t.finesse.is_some_and(|turn| {
-                        turn != 0 && s.turn.saturating_sub(turn) <= 1
-                            || (holder == s.seat
-                                && !orders(matches).any(|m| self.thoughts[m].focused))
-                    }) {
+                    if t.finesse
+                        .is_some_and(|turn| turn != 0 && s.turn.saturating_sub(turn) <= 1)
+                    {
+                        self.thoughts[o].certain_finessed = true;
+                        protected_orders |= bit(o);
+                        continue;
+                    }
+                    if t.finesse.is_some()
+                        && holder == s.seat
+                        && !orders(matches).any(|m| self.thoughts[m].focused)
+                    {
+                        protected_orders |= bit(o);
                         continue;
                     }
                     let t = &mut self.thoughts[o];
+                    let old_len = t.inferred.len();
                     t.inferred = t.inferred.subtract(IdentitySet::singleton(id));
-                    if t.inferred.is_empty() && !cm && !t.reset {
-                        t.reset_inferences();
+                    if !cm {
+                        if t.inferred.is_empty() && !t.reset {
+                            t.reset_inferences();
+                        } else if old_len > 1 && updated & bit(o) == 0 {
+                            // The JS pass revisits a newly exposed singleton even
+                            // if its identity was already on this pass's worklist.
+                            if let Some(new_id) =
+                                t.inferred.only().filter(|&v| !s.is_basic_trash(v))
+                            {
+                                queue.push(new_id);
+                            }
+                        }
                     }
+                    updated |= bit(o);
                     self.eliminated[i] |= bit(o);
                     processed = processed.union(IdentitySet::singleton(id));
                     changed = true;
@@ -707,7 +736,12 @@ impl View {
                     }))
         })
     }
-    fn projection(&self, s: &State, ignore: u64) -> (Projection, Vec<Vec<usize>>) {
+    fn projection(
+        &self,
+        s: &State,
+        ignore: u64,
+        disproved: &[(usize, Identity)],
+    ) -> (Projection, Vec<Vec<usize>>) {
         let mut projection = Projection {
             stacks: s.stacks.clone(),
             unknown: 0,
@@ -738,16 +772,21 @@ impl View {
                                 .iter()
                                 .all(|id| projection.stacks[id.suit_index as usize] + 1 == id.rank)
                     };
-                    if !delayed(t.possible)
-                        && !delayed(t.inferred)
-                        && !self.play_links.iter().any(|link| {
-                            link.connected == o && link.orders & !projection.unknown == 0
-                        })
-                        && !(t.finesse.is_some()
-                            && self
-                                .identity(s, o, false, false)
-                                .is_some_and(|id| delayed(IdentitySet::singleton(id))))
-                    {
+                    let linked_play = self
+                        .play_links
+                        .iter()
+                        .any(|link| link.connected == o && link.orders & !projection.unknown == 0);
+                    let blind_play = t.finesse.is_some()
+                        && self
+                            .identity(s, o, false, false)
+                            .is_some_and(|id| delayed(IdentitySet::singleton(id)));
+                    let viable = disproved
+                        .iter()
+                        .filter(|(focus, _)| *focus == o)
+                        .fold(t.inferred, |ids, (_, id)| {
+                            ids.subtract(IdentitySet::singleton(*id))
+                        });
+                    if !(delayed(t.possible) || delayed(viable) || linked_play || blind_play) {
                         continue;
                     }
                     let id = self.identity(s, o, true, self.seat == Some(p));
@@ -821,7 +860,7 @@ impl View {
             duplicates.into_iter().map(|(_, ds)| ds).collect(),
         )
     }
-    pub fn update_stacks(&mut self, s: &State) {
+    pub fn update_stacks(&mut self, s: &State, disproved: &[(usize, Identity)]) {
         self.linked_orders = 0;
         for link in &self.links {
             let unknown: i32 = link
@@ -841,12 +880,12 @@ impl View {
                 self.linked_orders |= link.orders.iter().fold(0, |mask, &o| mask | bit(o));
             }
         }
-        let (mut projection, duplicates) = self.projection(s, 0);
+        let (mut projection, duplicates) = self.projection(s, 0, disproved);
         for group in duplicates {
             let mut ignore = 0;
             for order in group {
                 ignore |= bit(order);
-                let (candidate, _) = self.projection(s, ignore);
+                let (candidate, _) = self.projection(s, ignore, disproved);
                 if candidate.score() > projection.score() {
                     projection = candidate;
                 }

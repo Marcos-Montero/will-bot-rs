@@ -181,7 +181,7 @@ impl Discard {
                     let mut targets: Vec<_> = chain.iter().map(|&(n, _)| n).collect();
                     targets.push(o);
                     for (n, ids) in chain {
-                        let t = &mut g.common.thoughts[n as usize];
+                        let t = &mut g.common.thoughts[n];
                         t.inferred = t.inferred.intersect(ids);
                         t.gd = true;
                         t.trash = false;

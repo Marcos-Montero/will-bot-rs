@@ -419,35 +419,7 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
     } else {
         cm_orders.iter().fold(0, |mask, &o| mask | (1 << o))
     };
-    let mut play_over = immediate;
-    for &o in s
-        .hands
-        .iter()
-        .flatten()
-        .filter(|&&o| gained_orders & (1 << o) != 0)
-    {
-        let Some(id) = s.deck[o].identity else {
-            continue;
-        };
-        let mut rank = s.stacks[id.suit_index as usize] + 1;
-        for distance in 1..=s.player_count() {
-            let seat = (giver + distance) % s.player_count();
-            if seat == s.deck[o].owner {
-                if rank == id.rank {
-                    play_over |= 1 << seat;
-                }
-                break;
-            }
-            if s.hands[seat].iter().any(|&n| {
-                (gained_orders & (1 << n) != 0 || game.common.playable(s, n))
-                    && s.deck[n].identity.is_some_and(|before| {
-                        before.suit_index == id.suit_index && before.rank == rank
-                    })
-            }) {
-                rank += 1;
-            }
-        }
-    }
+    let play_over = play_over_targets(game, &after, gained_orders, immediate);
     let is_play = after.last_distribution || play && !direct_save && !moved;
     let next_chop_save = after
         .chop(target)
@@ -748,6 +720,70 @@ pub(super) fn fix_result(
     Some((result.bad, result.score.value(0)))
 }
 
+fn play_over_targets(game: &Game, after: &Game, gained_orders: u64, immediate: u8) -> u8 {
+    let s = &game.state;
+    let giver = s.current_player;
+    let mut play_over = immediate;
+    for &o in s
+        .hands
+        .iter()
+        .flatten()
+        .filter(|&&o| gained_orders & (1 << o) != 0)
+    {
+        let Some(id) = s.deck[o].identity else {
+            continue;
+        };
+        let mut rank = s.stacks[id.suit_index as usize] + 1;
+        for distance in 1..=s.player_count() {
+            let seat = (giver + distance) % s.player_count();
+            if seat == s.deck[o].owner {
+                if rank == id.rank {
+                    play_over |= 1 << seat;
+                }
+                break;
+            }
+            let connector = crate::model::Identity {
+                suit_index: id.suit_index,
+                rank,
+            };
+            if s.hands[seat].iter().any(|&n| {
+                // A new connection must match in the resulting common view.
+                // For an already playable card the giver can use its visible face.
+                gained_orders & (1 << n) != 0
+                    && after.common.identity(&after.state, n, false, false) == Some(connector)
+                    || game.common.playable(s, n) && s.deck[n].identity == Some(connector)
+            }) {
+                rank += 1;
+            }
+        }
+    }
+    play_over
+}
+
+pub(super) fn revealed_save_play(game: &Game, save: &Candidate) -> Option<(f64, u8)> {
+    if !save.safe || !save.revealed_play {
+        return None;
+    }
+    let target = save.action.target;
+    let clue = save.action.as_clue()?;
+    let list = game.state.touched(target, clue);
+    let mut after = game.clone();
+    after
+        .apply(&Event::Clue {
+            giver: game.state.current_player,
+            target,
+            clue,
+            list: list.clone(),
+        })
+        .ok()?;
+    // save_urgency appends a fresh get_result before the simulated Turn.
+    // Its remainder is zero even when the original candidate was penalized.
+    let actual = game.state.deck[save.focus].identity?;
+    let result = result_counts(game, &after, target, &list, actual)?;
+    let targets = play_over_targets(game, &after, result.gained_orders, result.immediate);
+    Some((result.score.value(0), targets))
+}
+
 pub fn touches_protection(game: &Game, clue: &Candidate, save: &Candidate) -> bool {
     if save.action.target != clue.action.target {
         return false;
@@ -820,7 +856,7 @@ pub fn candidates(game: &Game) -> Vec<Candidate> {
         return out;
     }
     for target in 0..game.state.player_count() {
-        if target == game.state.seat {
+        if target == game.state.current_player {
             continue;
         }
         for (kind, values) in [(1, 1..6), (0, 0..5)] {

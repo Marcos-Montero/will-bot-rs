@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Follow the JS benchmark trajectory and compare both engines at each shared pre-turn state.
 import { spawnSync } from "node:child_process";
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { compatibleDeal, firstSeed, observation } from "../scripts/benchmark/deals.mjs";
 import { Table } from "./table.mjs";
 import { restoreWillSeats } from "./reference/forecast-game.js";
 import { globals } from "./reference/src/tools/util.js";
 
-const count = Number(process.argv[2] ?? 5);
-const budget = Number(process.argv[3] ?? 100);
-if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(budget) || budget < 0) {
-  throw Error("Usage: node oracle/forecast-parity.mjs [number-of-deals] [endgame-budget-ms]");
+const { values, positionals } = parseArgs({
+  allowPositionals:true, options:{wasm:{type:"string"}, strict:{type:"boolean"}},
+});
+const count = Number(positionals[0] ?? 5);
+const budget = Number(positionals[1] ?? 100);
+if (positionals.length > 2 || !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(budget) || budget < 0) {
+  throw Error("Usage: node oracle/forecast-parity.mjs [number-of-deals] [endgame-budget-ms] [--strict] [--wasm FILE]");
 }
 
 function native(request) {
   const cmd = spawnSync(process.env.WILL_BOT_BIN ?? "target/release/will-bot", {
-    input: JSON.stringify({ ...request, endgameBudgetMs: budget }), encoding: "utf8",
+    input: JSON.stringify(request), encoding: "utf8",
   });
   if (cmd.error) throw cmd.error;
   if (cmd.status !== 0) throw Error(cmd.stderr);
@@ -24,15 +30,20 @@ function native(request) {
   return result;
 }
 
+const engines = {native};
+if (values.wasm) {
+  const wasm = resolve(values.wasm);
+  const {loadEngine} = await import(pathToFileURL(resolve(dirname(wasm), "loader.mjs")));
+  engines.wasm = (await loadEngine(await readFile(wasm))).decide;
+}
 for (let index = 0; index < count; index++) {
   const deck = compatibleDeal(index);
   const table = new Table(observation.variant, observation.level, observation.playerCount, observation.handSize, deck);
   let games = restoreWillSeats(observation, deck);
   const seed = firstSeed + index;
-  let firstActionDifference = null;
-  let firstReasonDifference = null;
-  let matchingActions = 0;
-  let matchingReasons = 0;
+  const comparisons = Object.fromEntries(Object.keys(engines).map(name => [name, {
+    matchingActions:0, matchingReasons:0, firstActionDifference:null, firstReasonDifference:null,
+  }]));
   for (;;) {
     const state = games[0].state;
     if (state.strikes >= 3 || state.endgameTurns === 0 || state.score === state.maxScore) break;
@@ -43,12 +54,16 @@ for (let index = 0; index < count; index++) {
     globals.cache.clear();
     let reason;
     const action = await game.take_action(selected => { reason = selected; });
-    const result = native({ op: "decide", observation: preturn });
-    const turn = table.turn;
-    if (isDeepStrictEqual(result.action, action)) matchingActions++;
-    else firstActionDifference ??= { turn, seat: table.seat, js: { action, reason }, native: result };
-    if (result.reason === reason) matchingReasons++;
-    else firstReasonDifference ??= { turn, seat: table.seat, js: reason, native: result.reason };
+    for (const [name, decide] of Object.entries(engines)) {
+      const result = decide({op:"decide", observation:preturn, endgameBudgetMs:budget});
+      if (result.error) throw Error(result.error);
+      const comparison = comparisons[name];
+      const turn = table.turn;
+      if (isDeepStrictEqual(result.action, action)) comparison.matchingActions++;
+      else comparison.firstActionDifference ??= {turn, seat:table.seat, js:{action,reason}, [name]:result};
+      if (result.reason === reason) comparison.matchingReasons++;
+      else comparison.firstReasonDifference ??= {turn, seat:table.seat, js:reason, [name]:result.reason};
+    }
 
     const processed = table.events.length;
     table.move(action);
@@ -62,9 +77,14 @@ for (let index = 0; index < count; index++) {
       return view;
     });
   }
-  console.log(JSON.stringify({
-    seed, endgameBudgetMs: budget, turns: table.turn, matchingActions, matchingReasons,
-    jsScore: games[0].state.score, nativeScore: native({ op: "simulate", observation, deck }).score,
-    firstActionDifference, firstReasonDifference,
-  }));
+  const jsScore = games[0].state.score;
+  for (const [name, decide] of Object.entries(engines)) {
+    const {score,error} = decide({op:"simulate", observation, deck, endgameBudgetMs:budget});
+    if (error) throw Error(error);
+    const comparison = comparisons[name];
+    console.log(JSON.stringify({seed, target:name, endgameBudgetMs:budget, turns:table.turn,
+      jsScore, [name + "Score"]:score, ...comparison}));
+    if (values.strict && (jsScore !== score || comparison.matchingActions !== table.turn
+        || comparison.matchingReasons !== table.turn)) process.exitCode = 1;
+  }
 }

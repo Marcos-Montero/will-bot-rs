@@ -39,10 +39,14 @@ node oracle/fix-cases.mjs --native target/release/will-bot --wasm dist/will_bot_
 include per-level turn counts and independent comparisons of decisions,
 reason codes, private belief snapshots and common chop moves.
 
+[All 130 complete games at revision 2fbce8f](reports/2fbce8f-full-games.json) cover 8,203 acting-seat observations. JS and WASM agreed on 7,658 actions, 7,691 reasons, 6,603 complete private-belief snapshots, and 7,892 chop-move lists. Both compiled targets agreed on 8,202 actions, 8,200 reasons, and every belief and chop-move snapshot. The report identifies the first disagreement in each game, includes the engine hashes and preserves each compiled-target discrepancy separately. All three positions with a compiled-target difference reproduced the same action and reason on JS, native and WASM when rerun with the deadline expired and again with a 1,000 ms budget. The audit used a 30,000 ms wall-clock budget.
+
 For a turn-by-turn audit of the benchmark's opening, run
 `node oracle/forecast-parity.mjs 5 100`. The two engines see the same seat
 observation on each reference move. The report also runs a complete native
-continuation on the same physical deck. The second argument is the endgame
+continuation on the same physical deck. Add `--wasm dist/will_bot_rs_bg.wasm`
+to include the browser binary, and `--strict` to fail on a different action,
+reason or final score. The second argument is the endgame
 budget in milliseconds. Use zero to compare the deterministic fallback.
 
 The complete-game cache at seed 1200 contains 8,203 pre-turn observations

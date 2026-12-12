@@ -136,7 +136,7 @@ impl Stall {
             }
         }
         let mut updated = common.clone();
-        updated.update_stacks(s);
+        updated.update_stacks(s, &game.connections.disproved_foci(s));
         let gains = (updated.hypo_plays & !self.before.common.hypo_plays).count_ones();
         let tempo_value = f64::from(gains) * 0.5 + f64::from(fill) * 0.01;
         let minimum = 1.0

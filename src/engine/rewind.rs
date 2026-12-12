@@ -182,7 +182,15 @@ pub(super) fn rebuild_with_ignores(
     event: &Event,
     ignores: Vec<(usize, usize, Identity)>,
 ) -> Result<Game, String> {
-    rebuild(g, Some(event), None, ignores, g.demonstrations.clone())
+    // A discarded connector can also publicly reveal an unexpected card in
+    // our hand. The ignore at the clue and the identify at the draw coexist.
+    rebuild(
+        g,
+        Some(event),
+        required(g, event),
+        ignores,
+        g.demonstrations.clone(),
+    )
 }
 
 /// A demonstrated finesse rewrites the observer's private belief from the
@@ -201,6 +209,9 @@ pub(super) fn demonstrated(g: &Game) -> Result<Option<Game>, String> {
     let mut additions = candidates.into_iter().filter_map(|(order, ids)| {
         let id = ids.only()?;
         (g.state.hands[g.state.seat].contains(&order)
+            && g.players[g.state.seat].thoughts[order]
+                .possible
+                .contains(id)
             && !g
                 .identifications
                 .iter()
@@ -327,7 +338,10 @@ fn rebuild_at_depth(
                     view.card_elim(&rebuilt.state);
                     view.good_touch(&rebuilt.state);
                     view.refresh_links(&rebuilt.state);
-                    view.update_stacks(&rebuilt.state);
+                    view.update_stacks(
+                        &rebuilt.state,
+                        &rebuilt.connections.disproved_foci(&rebuilt.state),
+                    );
                 }
                 rebuilt
                     .thoughts

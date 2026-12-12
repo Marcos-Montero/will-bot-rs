@@ -39,6 +39,8 @@ impl ChopMove {
                         .iter()
                         .filter(|id| game.state.is_basic_trash(*id))
                         .collect();
+                    card.info_lock = Some(card.inferred);
+                    card.trash = true;
                 }
                 for order in saved {
                     let inferred = game.thoughts[order]
@@ -312,7 +314,7 @@ impl Tempo {
         }
         let focused = &common.thoughts[self.focus];
         if focused.inferred.intersect(self.can_prompt).is_empty()
-            && !focused.inferred.only().is_some_and(|id| id.rank == 5)
+            && focused.inferred.only().is_none_or(|id| id.rank != 5)
         {
             return;
         }

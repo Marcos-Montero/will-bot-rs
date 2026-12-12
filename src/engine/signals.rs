@@ -244,11 +244,14 @@ pub(super) fn connectable_simple(
 }
 
 pub fn positional(game: &Game, expected: usize) -> Option<Action> {
+    (game.level >= 8)
+        .then(|| positional_for(game, game.state.seat, expected))
+        .flatten()
+}
+
+pub(super) fn positional_for(game: &Game, actor: usize, expected: usize) -> Option<Action> {
     let s = &game.state;
-    if game.level < 8
-        || s.pace() <= 0
-        || !(s.in_endgame() || s.max_score() - s.score() == 1 && s.cards_left == 1)
-    {
+    if s.pace() <= 0 || !(s.in_endgame() || s.max_score() - s.score() == 1 && s.cards_left == 1) {
         return None;
     }
     let me = &game.players[s.seat];
@@ -274,33 +277,34 @@ pub fn positional(game: &Game, expected: usize) -> Option<Action> {
                                 before.suit_index == id.suit_index && before.rank < id.rank
                             })
                     })
-                    && connectable_simple(game, s.seat, seat, Some(id))
+                    && connectable_simple(game, actor, seat, Some(id))
             })
         })
     };
-    let trash: Vec<_> = s.hands[s.seat]
+    let discarder = &game.players[actor];
+    let trash: Vec<_> = s.hands[actor]
         .iter()
         .copied()
         .filter(|&o| {
-            me.thoughts[o].possible.iter().all(|id| {
+            discarder.thoughts[o].possible.iter().all(|id| {
                 s.is_basic_trash(id)
                     || s.hands
                         .iter()
                         .flatten()
                         .copied()
-                        .any(|p| p != o && me.identity(s, p, true, false) == Some(id))
+                        .any(|p| p != o && discarder.identity(s, p, true, false) == Some(id))
             })
         })
         .collect();
     for distance in 1..s.player_count() {
-        let target = (s.seat + distance) % s.player_count();
-        for (slot, &o) in s.hands[s.seat].iter().enumerate() {
+        let target = (actor + distance) % s.player_count();
+        for (slot, &o) in s.hands[actor].iter().enumerate() {
             if !trash.contains(&o) || !valid_target(target, slot) {
                 continue;
             }
             // Upstream's second target uses seat distance as the slot index.
             let double = (distance + 1..s.player_count())
-                .any(|j| valid_target((s.seat + j) % s.player_count(), j));
+                .any(|j| valid_target((actor + j) % s.player_count(), j));
             if s.strikes < 2 && (double || o == expected) {
                 return Some(Action::play(o));
             }

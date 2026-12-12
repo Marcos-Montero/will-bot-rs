@@ -85,3 +85,9 @@ the JS reference, both agree on 107 actions, 121 reasons, 106 sets of private
 beliefs, 169 lists of chop moves, and all four fields in 81 decisions. For the
 337 nonacting views, native agrees with JS on 206 sets of beliefs and all 337
 lists of chop moves. The strict 14-case gate passed on that release.
+
+On `d82c6df1901f6f19fdb2a06ae8f91d36ff2fa7cc` the same 169 acting
+positions agreed with JS on 151 actions, 154 reasons, 144 private belief
+snapshots and 169 chop-move lists, with 133 exact across all four fields.
+Native and WASM agreed on all 169. Native reproduced 282 of the 337
+nonacting belief snapshots and all 337 chop-move lists.

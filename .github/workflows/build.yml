@@ -29,7 +29,7 @@ jobs:
         run: node scripts/browser-smoke.mjs
       - name: Require JS, native and WASM parity across variants, seats, and levels
         run: >-
-          node oracle/compare.mjs --matrix --turns 2
+          node oracle/compare.mjs --matrix --turns 3 --combined
           --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Require parity on named convention and endgame regressions
         run: >-
@@ -45,6 +45,8 @@ jobs:
           node oracle/compare.mjs --input oracle/upstream-suite/gate.ndjson --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Compare compatible samples and forced-action rollouts
         run: node scripts/check-rollouts.mjs
+      - name: Compare every decision and final score over five full deterministic forecasts
+        run: node oracle/forecast-parity.mjs 5 0 --strict --wasm dist/will_bot_rs_bg.wasm
       - uses: actions/upload-artifact@v4
         with:
           name: will-bot-rs-browser-${{ github.sha }}

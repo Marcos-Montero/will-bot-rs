@@ -265,6 +265,14 @@ impl Game {
     }
 
     pub(super) fn apply_event(&mut self, event: &Event) -> Result<(), String> {
+        self.apply_event_mode(event, false)
+    }
+
+    pub(super) fn project_endgame_event(&mut self, event: &Event) -> Result<(), String> {
+        self.apply_event_mode(event, true)
+    }
+
+    fn apply_event_mode(&mut self, event: &Event, endgame_search: bool) -> Result<(), String> {
         self.layers.conflict = None;
         // Focus is defined on the hand *before* this clue changes its chop.
         let focused = match event {
@@ -293,7 +301,9 @@ impl Game {
         let cm = super::chop_moves::interpret(self, event, focused);
         let tempo = super::chop_moves::Tempo::before(self, event, focused);
         let discard = super::discard::Discard::before(self, event);
-        if self.hypothetical {
+        if endgame_search {
+            self.state.apply_search_event(event)?;
+        } else if self.hypothetical {
             self.state.apply_hypothetical(event)?;
         } else {
             self.state.apply(event)?;
@@ -542,7 +552,8 @@ impl Game {
             self.discard_rewind = None;
             discard.apply(self);
         }
-        self.common.update_stacks(&self.state);
+        let disproved = self.connections.disproved_foci(&self.state);
+        self.common.update_stacks(&self.state, &disproved);
         if let Some(tempo) = tempo {
             tempo.apply(self);
         }
@@ -565,7 +576,7 @@ impl Game {
         self.players[self.state.seat]
             .thoughts
             .clone_from(&self.thoughts);
-        self.players[self.state.seat].update_stacks(&self.state);
+        self.players[self.state.seat].update_stacks(&self.state, &disproved);
         Ok(())
     }
 
@@ -573,6 +584,7 @@ impl Game {
     /// A deduction made by Good Touch in the common model is independent of
     /// deductions in the two-player observer's more limited private model.
     fn sync_views(&mut self, old_common: &[Thought], patches: u64, restore: Option<Identity>) {
+        let disproved = self.connections.disproved_foci(&self.state);
         for view in &mut self.players {
             if let Some(id) = restore {
                 view.restore(id);
@@ -645,7 +657,7 @@ impl Game {
             view.card_elim(&self.state);
             view.good_touch(&self.state);
             view.refresh_links(&self.state);
-            view.update_stacks(&self.state);
+            view.update_stacks(&self.state, &disproved);
         }
         self.thoughts
             .clone_from(&self.players[self.state.seat].thoughts);
@@ -671,19 +683,29 @@ impl Game {
         });
         let mut direct = select(possible, |id| self.state.is_playable(id)).union(saves);
         let previous = self.thoughts[o].inferred;
-        direct = super::focus::connected(self, giver, target, clue, list, o, chop, direct);
+        let was_blind = self.thoughts[o].finesse.is_some();
+        direct = match super::focus::connected(self, giver, target, clue, list, o, chop, direct) {
+            super::focus::Resolution::Matched(ids) => ids,
+            super::focus::Resolution::Conflicting(ids) => {
+                self.thoughts[o].inferred = previous.intersect(ids);
+                self.last_clue_matches = false;
+                return;
+            }
+        };
         if let Some(saved) = saved_before {
             direct = direct.subtract(saved);
         }
         let face = self.state.deck[o].identity;
         // A visible match in the existing inferences resolves this clue
         // inside that set; Good Touch exclusions from before the focus stand.
-        let mut matched =
-            if old || face.is_some_and(|id| previous.contains(id) && direct.contains(id)) {
-                direct.intersect(previous)
-            } else {
-                direct
-            };
+        let mut matched = if old
+            || (was_blind && !self.thoughts[o].trash)
+            || face.is_some_and(|id| previous.contains(id) && direct.contains(id))
+        {
+            direct.intersect(previous)
+        } else {
+            direct
+        };
         if let Some(id) = matched.only() {
             if super::focus::colour_skips(self, giver, target, clue, list, o, id)
                 && !(chop && self.state.is_critical(id) && id.rank != 5)

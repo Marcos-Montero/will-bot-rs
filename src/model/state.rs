@@ -190,6 +190,50 @@ impl State {
         Ok(())
     }
 
+    /// Hand off a search branch after the projected clue or replacement.
+    pub(crate) fn project_endgame_actor(&mut self, actor: usize) {
+        self.current_player = actor;
+        self.phase = Phase::Act;
+    }
+
+    /// The solver acknowledges a play/discard on the acting player's index
+    /// before dealing the projected replacement. Revealed branch assignments
+    /// belong only to this hypothetical state.
+    pub(crate) fn apply_search_event(&mut self, event: &Event) -> Result<(), String> {
+        match *event {
+            Event::Turn {
+                num,
+                current_player_index,
+            } => {
+                if num != self.turn || current_player_index != self.current_player {
+                    return Err("inconsistent projected turn".into());
+                }
+                self.turn = num + 1;
+                self.history.push(event.clone());
+                Ok(())
+            }
+            Event::Draw {
+                player_index,
+                order,
+                suit_index,
+                rank,
+            } if player_index == self.seat => {
+                let id = Identity {
+                    suit_index: suit_index as u8,
+                    rank: rank as u8,
+                };
+                self.apply(&Event::Draw {
+                    player_index,
+                    order,
+                    suit_index: -1,
+                    rank: -1,
+                })?;
+                self.identify_for_rewind(order, id)
+            }
+            _ => self.apply(event),
+        }
+    }
+
     fn after_action(&mut self, replaced: bool) {
         if let Some(turns) = &mut self.endgame_turns {
             *turns -= 1;

@@ -30,17 +30,20 @@ impl Step {
     }
 }
 
-fn complexity(game: &Game, target: usize, steps: &[Step]) -> (bool, usize, usize) {
+fn complexity(game: &Game, target: usize, steps: &[Step]) -> (bool, bool, usize, usize) {
     let own = |step: &Step| game.state.deck[step.order].owner == target;
     let first_on_target = steps
         .iter()
         .find(|step| !matches!(step.kind, Kind::Known | Kind::Playable(_)))
         .is_some_and(own);
     if !first_on_target {
-        return (false, 0, 0);
+        return (false, false, 0, 0);
     }
     (
         true,
+        steps.iter().any(|step| {
+            matches!(step.kind, Kind::Bluff(_)) && game.thoughts[step.order].rewind_face.is_none()
+        }),
         steps
             .iter()
             .filter(|s| own(s) && matches!(s.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden))
@@ -77,6 +80,104 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
+    fn known(&self, order: usize, needed: Identity) -> bool {
+        let game = self.game;
+        let s = &game.state;
+        let card = &s.deck[order];
+        let t = &game.thoughts[order];
+        let linked = game.common.linked_orders
+            | if card.owner == s.seat {
+                game.players[s.seat].linked_orders
+            } else {
+                0
+            };
+        if !t.touched(card.clued)
+            || card.identity.is_some_and(|id| id != needed)
+            || linked & (1 << order) != 0
+            || t.uncertain
+                && self.giver == s.seat
+                && game.connections.unverified_connection(s, order)
+        {
+            return false;
+        }
+        let mut inferred = t.inferred;
+        if card.owner != self.giver {
+            // Earlier ranks of this suit will already have been played by the
+            // time the connector is due. Only its giver lacks this deduction.
+            inferred = inferred
+                .iter()
+                .filter(|v| v.suit_index != needed.suit_index || v.rank >= needed.rank)
+                .collect();
+            if card.owner != s.seat {
+                if let Some(promised) = game.connections.revealed_focus(order) {
+                    inferred = inferred.intersect(IdentitySet::singleton(promised));
+                }
+            }
+        }
+        t.possible
+            .only()
+            .or_else(|| t.info_lock.and_then(IdentitySet::only))
+            .or_else(|| inferred.only())
+            == Some(needed)
+    }
+
+    /// Replaying a revealed hand can expose several hidden prompts in a row.
+    /// The receiver can then supply the still-missing card from their hand.
+    fn own_prompt_layers(&self, needed: Identity, ignored: u64) -> Option<(Vec<Step>, Step)> {
+        let game = self.game;
+        let s = &game.state;
+        if !self.symmetric || s.seat == self.giver || s.seat == self.target || game.level < 5 {
+            return None;
+        }
+        let eligible = |o: usize| ignored & (1 << o) == 0;
+        let mut stacks = s.stacks.clone();
+        let mut layers = Vec::new();
+        for order in s.hands[s.seat]
+            .iter()
+            .copied()
+            .filter(|&o| eligible(o) && prompt(game, o, needed))
+        {
+            let face = game.thoughts[order].rewind_face?;
+            if face.suit_index == needed.suit_index
+                || stacks[usize::from(face.suit_index)] + 1 != face.rank
+            {
+                return None;
+            }
+            stacks[usize::from(face.suit_index)] = face.rank;
+            layers.push(Step {
+                order,
+                id: face,
+                kind: Kind::HiddenPrompt,
+            });
+        }
+        if layers.is_empty() {
+            return None;
+        }
+        let hand = &s.hands[self.target];
+        let (order, kind) = if let Some(o) = hand
+            .iter()
+            .copied()
+            .find(|&o| eligible(o) && prompt(game, o, needed))
+        {
+            (o, Kind::Prompt)
+        } else {
+            (
+                hand.iter()
+                    .copied()
+                    .find(|&o| eligible(o) && !game.thoughts[o].touched(s.deck[o].clued))?,
+                Kind::Finesse,
+            )
+        };
+        game.thoughts[order].possible.contains(needed).then_some((
+            layers,
+            Step {
+                order,
+                id: needed,
+                kind,
+            },
+        ))
+    }
+
     fn path(&self, focus: usize, id: Identity) -> Option<Vec<Step>> {
         let game = self.game;
         let s = &game.state;
@@ -87,24 +188,35 @@ impl Search<'_> {
         let mut steps = vec![];
         let mut used = 1u64 << focus;
         let mut blind = 0;
+        let mut path_stacks = s.stacks.clone();
         for rank in start..id.rank {
+            let prior_steps = steps.len();
             let needed = Identity {
                 suit_index: id.suit_index,
                 rank,
             };
-            let skip = game.connections.ignored_orders(s.turn, needed);
+            let skip = if game.level >= 11 && rank == start {
+                game.connections.ignored_first_slots(s)
+            } else {
+                game.connections.ignored_orders(s.turn, needed)
+            };
             let skip_or_used = skip | used;
             let eligible = |o: usize| {
                 skip_or_used & (1 << o) == 0
                     && !(self.list.contains(&o) && s.deck[o].clues.len() == 1)
             };
             // Known connecting plays take precedence over prompting/blind play.
-            let known = s.hands.iter().flatten().copied().find(|&o| {
-                eligible(o)
-                    && (s.deck[o].clued || game.thoughts[o].finesse.is_some())
-                    && s.deck[o].identity.is_none_or(|visible| visible == needed)
-                    && game.thoughts[o].inferred.only() == Some(needed)
-            });
+            let known = (0..s.player_count())
+                .map(|offset| (self.giver + offset) % s.player_count())
+                .find_map(|seat| {
+                    let found = s.hands[seat]
+                        .iter()
+                        .copied()
+                        .find(|&o| eligible(o) && self.known(o, needed));
+                    // The pinned implementation checks the physical order
+                    // for truthiness before considering this hand's match.
+                    found.filter(|&order| order != 0)
+                });
             let mut own_unknown = None;
             let mut receiver_unknown = None;
             let mut layered_paths = Vec::new();
@@ -120,13 +232,27 @@ impl Search<'_> {
                 .filter(|&o| s.deck[o].clues.len() == 1)
                 .fold(used | skip, |mask, order| mask | (1 << order));
             if found.is_none() {
-                found = playable_connection::visible(game, self.giver, needed, ignored).map(
-                    |(order, linked)| Step {
-                        order,
-                        id: needed,
-                        kind: Kind::Playable(linked),
-                    },
-                );
+                found = playable_connection::visible_at_stacks(
+                    game,
+                    self.giver,
+                    needed,
+                    ignored,
+                    &path_stacks,
+                )
+                .map(|(order, linked)| Step {
+                    order,
+                    id: needed,
+                    kind: Kind::Playable(linked),
+                });
+            }
+            if found.is_none() {
+                if let Some((layers, terminal)) = self.own_prompt_layers(needed, ignored) {
+                    for layer in layers {
+                        used |= 1 << layer.order;
+                        steps.push(layer);
+                    }
+                    found = Some(terminal);
+                }
             }
             if found.is_none() {
                 let n = s.player_count();
@@ -323,13 +449,12 @@ impl Search<'_> {
                 }
             }
             if found.is_none() {
-                found = playable_connection::own(game, self.giver, needed, ignored).map(
-                    |(order, linked)| Step {
+                found = playable_connection::own(game, self.giver, needed, ignored, &path_stacks)
+                    .map(|(order, linked)| Step {
                         order,
                         id: needed,
                         kind: Kind::Playable(linked),
-                    },
-                );
+                    });
             }
             let fallback = if self.receiver_ranks & (1 << rank) != 0 {
                 receiver_unknown.or(own_unknown)
@@ -360,6 +485,13 @@ impl Search<'_> {
             }
             used |= 1 << step.order;
             steps.push(step);
+            for connector in &steps[prior_steps..] {
+                let suit = s.deck[connector.order]
+                    .identity
+                    .unwrap_or(connector.id)
+                    .suit_index;
+                path_stacks[usize::from(suit)] += 1;
+            }
         }
         Some(steps)
     }
@@ -382,7 +514,8 @@ fn direct_alternatives(
             if id == actual || state.is_basic_trash(id) {
                 return None;
             }
-            let steps = search.path(focus, id)?;
+            let ordinary = search.path(focus, id);
+            let steps = visible_bluff(search, focus, id, clue, ordinary.as_deref()).or(ordinary)?;
             let known = steps
                 .iter()
                 .all(|step| matches!(step.kind, Kind::Known | Kind::Playable(_)));
@@ -394,6 +527,28 @@ fn direct_alternatives(
             });
             if !known && !visible_chain {
                 return None;
+            }
+            if clue.kind == 1 {
+                let mut stacks = state.stacks.clone();
+                let mut ignored = 1u64 << focus;
+                for step in &steps {
+                    let si = state.deck[step.order]
+                        .identity
+                        .unwrap_or(step.id)
+                        .suit_index;
+                    stacks[usize::from(si)] += 1;
+                    ignored |= 1u64 << step.order;
+                }
+                for &o in search.list {
+                    if state.deck[o].clues.len() == 1 {
+                        ignored |= 1u64 << o;
+                    }
+                }
+                if playable_connection::visible_at_stacks(game, search.giver, id, ignored, &stacks)
+                    .is_some()
+                {
+                    return None;
+                }
             }
             if clue.kind == 0 && id.rank < state.max_ranks[id.suit_index as usize] {
                 let next = Identity {
@@ -451,6 +606,50 @@ pub(super) fn colour_skips(
         })
 }
 
+// A bluff may have a known or playable connection after the first blind card.
+fn bluff_playable(search: &Search<'_>, focus: usize, path: &[Step], id: Identity) -> Option<Step> {
+    let game = search.game;
+    let s = &game.state;
+    if let Some(order) = s.hands.iter().flatten().copied().find(|&o| {
+        o != focus
+            && !path.iter().any(|step| step.order == o)
+            && (!search.list.contains(&o) || s.deck[o].clues.len() > 1)
+            && search.known(o, id)
+    }) {
+        return Some(Step {
+            order,
+            id,
+            kind: Kind::Known,
+        });
+    }
+    for (seat, hand) in s.hands.iter().enumerate() {
+        if seat == search.giver {
+            continue;
+        }
+        let clued = hand.iter().copied().filter(|&o| {
+            o != focus
+                && !path.iter().any(|step| step.order == o)
+                && (!search.list.contains(&o) || s.deck[o].clues.len() > 1)
+                && prompt(game, o, id)
+        });
+        let linked = clued.clone().fold(0, |mask, o| mask | (1 << o));
+        if let Some(order) = clued.clone().find(|&o| {
+            s.deck[o].identity == Some(id)
+                || seat == s.seat
+                    && !game.hypothetical
+                    && s.deck[o].identity.is_none()
+                    && game.players[seat].thoughts[o].possible.contains(id)
+        }) {
+            return Some(Step {
+                order,
+                id,
+                kind: Kind::Playable(linked),
+            });
+        }
+    }
+    None
+}
+
 fn visible_bluff(
     search: &Search<'_>,
     focus: usize,
@@ -461,7 +660,7 @@ fn visible_bluff(
     let game = search.game;
     let s = &game.state;
     let next = s.next_player(search.giver);
-    if game.level < 11 || next == search.target && clue.kind == 0 {
+    if game.level < 11 || next == search.target && (clue.kind == 0 || search.direct) {
         return None;
     }
     let missing = s.stacks[actual.suit_index as usize] + 1;
@@ -483,7 +682,8 @@ fn visible_bluff(
         suit_index: blind.suit_index,
         rank: blind.rank + 1,
     };
-    if blind == needed
+    if game.connections.ignored_first_slots(s) & (1 << order) != 0
+        || blind == needed
         || !s.is_playable(blind)
         || ordinary
             .and_then(|path| path.first())
@@ -528,34 +728,7 @@ fn visible_bluff(
     if !(intermediate && clue.kind == 0 && actual.rank == missing + 2) {
         for rank in missing + 1..actual.rank {
             let id = Identity { rank, ..actual };
-            let mut connection = None;
-            for (seat, hand) in s.hands.iter().enumerate() {
-                if seat == search.giver {
-                    continue;
-                }
-                let clued = hand.iter().copied().filter(|&o| {
-                    o != focus
-                        && !path.iter().any(|step| step.order == o)
-                        && (!search.list.contains(&o) || s.deck[o].clues.len() > 1)
-                        && prompt(game, o, id)
-                });
-                let linked = clued.clone().fold(0, |mask, o| mask | (1 << o));
-                if let Some(order) = clued.clone().find(|&o| {
-                    s.deck[o].identity == Some(id)
-                        || seat == s.seat
-                            && !game.hypothetical
-                            && s.deck[o].identity.is_none()
-                            && game.players[seat].thoughts[o].possible.contains(id)
-                }) {
-                    connection = Some(Step {
-                        order,
-                        id,
-                        kind: Kind::Playable(linked),
-                    });
-                    break;
-                }
-            }
-            path.push(connection?);
+            path.push(bluff_playable(search, focus, &path, id)?);
         }
     }
     Some(path)
@@ -678,6 +851,19 @@ fn trash_finesse(
     trash
 }
 
+fn visible_focus(
+    game: &Game,
+    target: usize,
+    focus: usize,
+    direct: IdentitySet,
+) -> Option<Identity> {
+    game.state.deck[focus].identity.filter(|&face| {
+        target != game.state.seat
+            || direct.contains(face)
+            || game.thoughts[focus].rewind_face.is_some()
+    })
+}
+
 /// A rank clue can extend past its printed rank when another player's blind
 /// slot contains that rank. The focus is then allowed to be a spent identity.
 fn rank_trash_finesse(
@@ -687,17 +873,17 @@ fn rank_trash_finesse(
     clue: Clue,
     list: &[usize],
     focus: usize,
-    actual: Option<Identity>,
     direct: IdentitySet,
 ) -> IdentitySet {
+    let actual = visible_focus(game, target, focus, direct);
     let state = &game.state;
     if game.level < 14
         || clue.kind != 1
         || clue.value >= 5
-        || !state.deck[focus]
+        || state.deck[focus]
             .clues
             .last()
-            .is_some_and(|c| c.turn == state.turn)
+            .is_none_or(|c| c.turn != state.turn)
     {
         return direct;
     }
@@ -766,12 +952,12 @@ fn rank_trash_finesse(
             continue;
         }
         let s = &game.state;
-        for inference in trash
-            .iter()
-            .filter(|id| actual.is_none_or(|face| face == *id))
-        {
+        for inference in trash.iter() {
+            // A successful bluff demonstrates the whole set of plausible
+            // junk identities. The receiver cannot distinguish their faces.
+            let symmetric = actual.is_some_and(|face| face != inference);
             game.connections
-                .record(s, focus, inference, false, &path, &game.thoughts);
+                .record(s, focus, inference, symmetric, &path, &game.thoughts);
         }
         let mut assigned = 0;
         let assignment = Assignment {
@@ -813,13 +999,9 @@ pub(super) struct Assignment {
 impl Assignment {
     pub(super) fn apply(&self, game: &mut Game, step: Step, assigned: &mut u64) {
         let Step { order, id, kind } = step;
-        match kind {
-            Kind::Playable(linked) => {
-                playable_connection::assign(game, order, id, linked);
-                return;
-            }
-            Kind::Known => return,
-            _ => {}
+        if let Kind::Playable(linked) = kind {
+            playable_connection::assign(game, order, id, linked);
+            return;
         }
         let state = &game.state;
         let me = &game.players[state.seat];
@@ -871,7 +1053,11 @@ impl Assignment {
             t.mark_finesse(state.turn);
             t.hidden = hidden;
         }
-        if self.giver != state.seat && doubtful && t.rewind_face.is_none() {
+        if !matches!(kind, Kind::Known)
+            && self.giver != state.seat
+            && doubtful
+            && t.rewind_face.is_none()
+        {
             t.uncertain = true;
             t.finesse_ids = IdentitySet::all(state.variant)
                 .iter()
@@ -879,6 +1065,11 @@ impl Assignment {
                 .collect();
         }
     }
+}
+
+pub(super) enum Resolution {
+    Matched(IdentitySet),
+    Conflicting(IdentitySet),
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -891,15 +1082,19 @@ pub fn connected(
     focus: usize,
     chop: bool,
     direct: IdentitySet,
-) -> IdentitySet {
-    let s = &game.state;
+) -> Resolution {
     let possible = game.thoughts[focus].possible;
     // A historical draw can have a face in deck_ids after a later reveal.
     // For a clue to ourselves that does not match a direct interpretation,
     // find_own_finesses still considers every possibility in our thoughts.
-    let visible = s.deck[focus].identity.filter(|&face| {
-        target != s.seat || direct.contains(face) || game.thoughts[focus].rewind_face.is_some()
-    });
+    let visible = visible_focus(game, target, focus, direct);
+    if game.level >= 14 && visible.is_none_or(|id| game.state.is_basic_trash(id)) {
+        let combined = rank_trash_finesse(game, giver, target, clue, list, focus, direct);
+        if game.thoughts[focus].trash || visible.is_some() {
+            return Resolution::Matched(combined);
+        }
+    }
+    let s = &game.state;
     let saved = |id: Identity| {
         chop && (s.is_critical(id) && (clue.kind == 1 || id.rank != 5)
             || clue.kind == 1 && id.rank == 2 && !s.is_basic_trash(id))
@@ -918,19 +1113,19 @@ pub fn connected(
     };
     if let Some(actual) = visible {
         if saved(actual) {
-            return direct;
+            // A visible chop save may also be read as a play in another suit.
+            // Rank saves already included in the direct set need no connector.
+            let alternatives = direct_alternatives(&search, focus, actual, clue);
+            let mut ids = direct;
+            for (id, steps) in alternatives.into_iter().filter(|(id, _)| !saved(*id)) {
+                ids = ids.union(IdentitySet::singleton(id));
+                game.connections
+                    .record(s, focus, id, true, &steps, &game.thoughts);
+            }
+            return Resolution::Matched(ids);
         }
         if s.is_basic_trash(actual) {
-            return rank_trash_finesse(
-                game,
-                giver,
-                target,
-                clue,
-                list,
-                focus,
-                Some(actual),
-                direct,
-            );
+            return Resolution::Matched(direct);
         }
         if s.is_playable(actual) {
             let alternatives = direct_alternatives(&search, focus, actual, clue);
@@ -945,10 +1140,10 @@ pub fn connected(
                 let fake: Vec<_> = possible
                     .iter()
                     .filter(|id| {
-                        !s.is_playable(*id)
-                            && !saved(*id)
-                            && !s.is_basic_trash(*id)
-                            && !(id.suit_index == actual.suit_index && id.rank <= actual.rank)
+                        !(s.is_playable(*id)
+                            || saved(*id)
+                            || s.is_basic_trash(*id)
+                            || id.suit_index == actual.suit_index && id.rank <= actual.rank)
                     })
                     .filter_map(|id| {
                         if s.hands.iter().enumerate().any(|(seat, h)| {
@@ -991,22 +1186,126 @@ pub fn connected(
                     }
                 }
             }
-            return direct.union(ids);
+            return Resolution::Matched(direct.union(ids));
         }
         let ordinary = search.path(focus, actual);
         if let Some(path) = visible_bluff(&search, focus, actual, clue, ordinary.as_deref()) {
+            if giver == s.seat && target == s.next_player(giver) {
+                // On an apparent self-bluff the recipient prefers a truthful
+                // chain on their own cards, even when it takes more plays.
+                let bluff_cost = complexity(game, target, &path);
+                let mut simplest = Vec::new();
+                for id in possible.iter().filter(|&id| id != actual) {
+                    if let Some(truth) = search.path(focus, id) {
+                        let cost = complexity(game, target, &truth);
+                        if cost < bluff_cost {
+                            simplest.push((cost, id));
+                        }
+                    }
+                }
+                if let Some(minimum) = simplest.iter().map(|(cost, _)| *cost).min() {
+                    return Resolution::Conflicting(
+                        simplest
+                            .into_iter()
+                            .filter(|(cost, _)| *cost == minimum)
+                            .map(|(_, id)| id)
+                            .collect(),
+                    );
+                }
+            }
             let step = path[0];
-            let possible_focus: IdentitySet = possible
-                .iter()
-                .filter(|v| {
-                    v.rank >= s.stacks[v.suit_index as usize] + 1
-                        && v.rank <= actual.rank
-                        && !path[1..].iter().any(|step| step.id == *v)
-                })
-                .collect();
+            let self_bluff = giver == s.seat && target == s.next_player(giver);
+            let mut possible_focus: IdentitySet = if self_bluff {
+                possible
+                    .iter()
+                    .filter(|&id| {
+                        id == actual
+                            || direct.contains(id)
+                            || visible_bluff(
+                                &search,
+                                focus,
+                                id,
+                                clue,
+                                search.path(focus, id).as_deref(),
+                            )
+                            .is_some()
+                    })
+                    .collect()
+            } else {
+                possible
+                    .iter()
+                    .filter(|v| {
+                        v.rank > s.stacks[v.suit_index as usize]
+                            && v.rank <= actual.rank
+                            && !path[1..].iter().any(|step| step.id == *v)
+                    })
+                    .collect()
+            };
+            // The receiver sees their own later slots as unknown. Even if
+            // the first play is correct, they can expect a second truthful
+            // blind play of the same suit and interpret the focus differently.
+            let mut symmetric_truth = false;
+            if self_bluff {
+                for id in possible.iter() {
+                    if id.suit_index != step.id.suit_index || possible_focus.contains(id) {
+                        continue;
+                    }
+                    let receiver = Search {
+                        receiver_ranks: 1 << step.id.rank,
+                        symmetric: true,
+                        ..search
+                    };
+                    let prefers_truth = receiver.path(focus, id).is_some_and(|truth| {
+                        truth
+                            .first()
+                            .is_some_and(|first| first.order == step.order && first.id == step.id)
+                            && complexity(game, target, &truth) < complexity(game, target, &path)
+                    });
+                    if prefers_truth {
+                        if game.level >= 13 && id.rank == 3 {
+                            // Without a visible follow-up on the same suit,
+                            // a high-level 3 can itself be the bluff target.
+                            possible_focus = possible_focus.union(IdentitySet::singleton(id));
+                        } else {
+                            symmetric_truth = true;
+                        }
+                    }
+                }
+            }
+
+            // The receiver cannot see the focus. The same bluff can lead to
+            // a higher rank through additional clued playables at equal cost.
+            let mut symmetric = Vec::new();
+            if giver != s.seat {
+                let mut continuation = path.clone();
+                for rank in actual.rank..s.max_ranks[actual.suit_index as usize] {
+                    let needed = Identity { rank, ..actual };
+                    let Some(step) = bluff_playable(&search, focus, &continuation, needed) else {
+                        break;
+                    };
+                    continuation.push(step);
+                    let higher = Identity {
+                        rank: rank + 1,
+                        ..actual
+                    };
+                    if possible.contains(higher) {
+                        symmetric.push((higher, continuation.clone()));
+                    }
+                }
+            }
             for id in possible_focus.iter().filter(|&id| !s.is_playable(id)) {
                 game.connections
                     .record(s, focus, id, actual != id, &path, &game.thoughts);
+            }
+            for (id, continuation) in symmetric {
+                possible_focus = possible_focus.union(IdentitySet::singleton(id));
+                game.connections
+                    .record(s, focus, id, true, &continuation, &game.thoughts);
+                for step in &continuation[path.len()..] {
+                    if let Kind::Playable(linked) = step.kind {
+                        game.common.record_play_link(focus, linked, step.id);
+                    }
+                }
             }
             game.connections.mark_bluff(step.order);
             let blind = &mut game.thoughts[step.order];
@@ -1025,10 +1324,14 @@ pub fn connected(
                     playable_connection::assign(game, step.order, step.id, linked);
                 }
             }
-            return possible_focus;
+            return if symmetric_truth {
+                Resolution::Conflicting(possible_focus)
+            } else {
+                Resolution::Matched(possible_focus)
+            };
         }
         let Some(steps) = ordinary else {
-            return direct;
+            return Resolution::Matched(direct);
         };
         let actual_complexity = complexity(game, target, &steps);
         if actual_complexity.0 && giver == s.seat {
@@ -1036,7 +1339,7 @@ pub fn connected(
                 .iter()
                 .filter_map(|id| {
                     let score = if saved(id) || s.is_playable(id) {
-                        Some((false, 0, 0))
+                        Some((false, false, 0, 0))
                     } else {
                         search.path(focus, id).map(|p| complexity(game, target, &p))
                     }?;
@@ -1053,14 +1356,19 @@ pub fn connected(
                 if minimum < actual_complexity {
                     // A recipient would interpret the simpler external connection.
                     // Such a clue cannot intentionally ask for the self-finesse.
-                    return alternatives
-                        .into_iter()
-                        .filter(|(_, cost)| *cost <= minimum)
-                        .map(|(id, _)| id)
-                        .collect();
+                    return Resolution::Matched(
+                        alternatives
+                            .into_iter()
+                            .filter(|(_, cost)| *cost <= minimum)
+                            .map(|(id, _)| id)
+                            .collect(),
+                    );
                 }
             }
         }
+        let known_connections = steps
+            .iter()
+            .all(|step| matches!(step.kind, Kind::Known | Kind::Playable(_)));
         let own_blind = steps
             .iter()
             .filter(|step| matches!(step.kind, Kind::Finesse) && s.deck[step.order].owner == s.seat)
@@ -1068,53 +1376,131 @@ pub fn connected(
         let own_prompt = steps
             .iter()
             .any(|step| s.deck[step.order].owner == s.seat && matches!(step.kind, Kind::Prompt));
-        let actual_playable = steps
-            .iter()
-            .all(|step| matches!(step.kind, Kind::Known | Kind::Playable(_)));
         let receiver_ranks = steps
             .iter()
             .filter(|step| s.deck[step.order].owner == target && matches!(step.kind, Kind::Finesse))
             .fold(0u8, |mask, step| mask | (1 << step.id.rank));
-        let symmetric: Vec<_> =
-            if own_prompt || own_blind > 0 || actual_playable || receiver_ranks != 0 {
-                let alternative_search = Search {
-                    receiver_ranks,
-                    ..search
-                };
-                possible
+        let symmetric: Vec<_> = {
+            let can_replay_own_prompts = giver != s.seat
+                && known_connections
+                && s.hands[s.seat]
                     .iter()
-                    .filter(|&id| {
-                        (id.suit_index != actual.suit_index || id.rank > actual.rank)
-                            && clue.matches(id)
-                    })
-                    .filter_map(|alternative| {
-                        let path = alternative_search.path(focus, alternative)?;
-                        let blind_steps = path
-                            .iter()
-                            .filter(|step| {
-                                matches!(step.kind, Kind::Finesse)
-                                    && s.deck[step.order].owner == s.seat
-                            })
-                            .count();
-                        let uncertain_playable = actual_playable
-                            && path
-                                .iter()
-                                .all(|step| matches!(step.kind, Kind::Known | Kind::Playable(_)));
-                        let receiver_alternative = receiver_ranks != 0
-                            && blind_steps <= own_blind
-                            && complexity(game, target, &path) <= actual_complexity;
-                        (own_prompt
-                            && blind_steps == 0
-                            && complexity(game, target, &path) <= actual_complexity
-                            || receiver_alternative
-                            || uncertain_playable
-                            || blind_steps > 0 && blind_steps <= own_blind)
-                            .then_some((alternative, path))
-                    })
-                    .collect()
-            } else {
-                Vec::new()
+                    .any(|&o| game.thoughts[o].rewind_face.is_some() && s.deck[o].clued);
+            let alternative_search = Search {
+                receiver_ranks,
+                ..search
             };
+            possible
+                .iter()
+                .filter(|&id| {
+                    (id.suit_index != actual.suit_index || id.rank > actual.rank)
+                        && clue.matches(id)
+                })
+                .filter_map(|alternative| {
+                    let ordinary = alternative_search.path(focus, alternative);
+                    let path = if can_replay_own_prompts {
+                        let masked = Search {
+                            symmetric: true,
+                            ..alternative_search
+                        }
+                        .path(focus, alternative);
+                        masked
+                            .filter(|steps| {
+                                steps
+                                    .iter()
+                                    .any(|step| matches!(step.kind, Kind::HiddenPrompt))
+                            })
+                            .or(ordinary)
+                    } else {
+                        ordinary
+                    }?;
+                    let blind_steps = path
+                        .iter()
+                        .filter(|step| {
+                            matches!(step.kind, Kind::Finesse | Kind::Hidden)
+                                && s.deck[step.order].owner == s.seat
+                        })
+                        .count();
+                    // A known connector in a different suit remains a
+                    // symmetric reading of an external finesse.
+                    let known_path = path
+                        .iter()
+                        .all(|step| matches!(step.kind, Kind::Known | Kind::Playable(_)))
+                        && (known_connections
+                            || game.thoughts[focus].inferred.contains(alternative)
+                                && !super::play_order::saved_elsewhere(
+                                    game,
+                                    &game.common,
+                                    alternative,
+                                    focus,
+                                ));
+                    // The initial playable can belong to us; a subsequent
+                    // finesse on a visible card outside the target's hand
+                    // is still an ordinary connection from the giver's view.
+                    let external_chain = known_connections
+                        && steps
+                            .first()
+                            .zip(path.first())
+                            .is_some_and(|(real, alternative)| {
+                                real.order == alternative.order
+                                    && matches!(alternative.kind, Kind::Playable(_))
+                            })
+                        && path.iter().all(|step| {
+                            matches!(step.kind, Kind::Known | Kind::Playable(_))
+                                || s.deck[step.order].owner != s.seat
+                                    && s.deck[step.order].owner != target
+                                    && s.deck[step.order].identity == Some(step.id)
+                        });
+                    let prompted_path = (known_connections || own_blind > 0)
+                        && giver != s.seat
+                        && blind_steps == 0
+                        && path
+                            .iter()
+                            .any(|step| matches!(step.kind, Kind::Prompt | Kind::HiddenPrompt))
+                        && complexity(game, target, &path) <= actual_complexity;
+                    let receiver_alternative = receiver_ranks != 0
+                        && blind_steps <= own_blind
+                        && complexity(game, target, &path) <= actual_complexity;
+                    (own_prompt
+                        && blind_steps == 0
+                        && complexity(game, target, &path) <= actual_complexity
+                        || receiver_alternative
+                        || prompted_path
+                        || external_chain
+                        || known_path
+                        || blind_steps > 0 && blind_steps <= own_blind)
+                        .then_some((alternative, path))
+                })
+                .collect()
+        };
+        let direct = if clue.kind == 0 {
+            // Colour clues skip ranks supplied by known connections on both
+            // the actual and the symmetric routes. A blind play can be optional.
+            direct
+                .iter()
+                .filter(|&id| {
+                    let mut connectors = steps
+                        .iter()
+                        .chain(symmetric.iter().flat_map(|(_, path)| path));
+                    saved(id)
+                        || !connectors.any(|step| {
+                            step.id == id
+                                && match step.kind {
+                                    Kind::Known | Kind::Prompt => true,
+                                    Kind::Playable(_) => {
+                                        let t = &game.thoughts[step.order];
+                                        !(s.deck[step.order].owner == s.seat
+                                            && t.uncertain
+                                            && t.finesse_ids.contains(id))
+                                    }
+                                    _ => s.is_critical(id),
+                                }
+                        })
+                })
+                .collect()
+        } else {
+            direct
+        };
         let other_possibilities = symmetric.iter().map(|(id, _)| *id).collect();
         let intermediate_bluff = game.level >= 13
             && actual.rank == 3
@@ -1133,9 +1519,16 @@ pub fn connected(
         if intermediate_bluff {
             // A 3 bluff takes one blind play. The ordinary chain would
             // incorrectly assign a second blind card to the bluff seat.
-            return direct.union(IdentitySet::singleton(actual));
+            return Resolution::Matched(direct.union(IdentitySet::singleton(actual)));
         }
-        let trash = trash_finesse(game, giver, target, list, focus, &steps);
+        let trash = if steps
+            .iter()
+            .all(|step| game.state.deck[step.order].identity.is_some())
+        {
+            trash_finesse(game, giver, target, list, focus, &steps)
+        } else {
+            IdentitySet(0)
+        };
         for id in trash.iter().filter(|&id| id != actual) {
             game.connections
                 .record(&game.state, focus, id, true, &steps, &game.thoughts);
@@ -1150,6 +1543,16 @@ pub fn connected(
                 game.common.record_play_link(focus, linked, step.id);
             }
         }
+        // A receiver can imagine false blind connections. Only paths that
+        // could actually carry the clue count toward the giver's ambiguity.
+        let ambiguous = !direct.subtract(IdentitySet::singleton(actual)).is_empty()
+            || symmetric.iter().any(|(_, path)| {
+                path.iter().all(|step| {
+                    game.state.deck[step.order]
+                        .identity
+                        .is_none_or(|face| step.accepts(face))
+                })
+            });
         for (inference, path) in symmetric {
             game.connections
                 .record(&game.state, focus, inference, true, &path, &game.thoughts);
@@ -1159,38 +1562,25 @@ pub fn connected(
             giver,
             focus,
             clue,
-            ambiguous: !direct
-                .union(other_possibilities)
-                .subtract(IdentitySet::singleton(actual))
-                .is_empty(),
+            ambiguous,
         };
         for step in steps {
             assignment.apply(game, step, &mut assigned);
         }
-        return direct
-            .union(trash)
-            .union(other_possibilities)
-            .union(IdentitySet::singleton(actual));
+        return Resolution::Matched(
+            direct
+                .union(trash)
+                .union(other_possibilities)
+                .union(IdentitySet::singleton(actual)),
+        );
     }
-    if game.level >= 14 && possible.iter().any(|id| s.is_basic_trash(id)) {
-        let combined = rank_trash_finesse(game, giver, target, clue, list, focus, None, direct);
-        if game.thoughts[focus].trash {
-            return combined;
-        }
-    }
-    let s = &game.state;
-    let search = Search {
-        game,
-        giver,
-        target,
-        list,
-        direct: looks_direct,
-        symmetric: false,
-        receiver_ranks: 0,
-    };
-    let saved = |id: Identity| {
-        chop && (s.is_critical(id) && (clue.kind == 1 || id.rank != 5)
-            || clue.kind == 1 && id.rank == 2 && !s.is_basic_trash(id))
+    let direct = if clue.kind == 0 {
+        direct
+            .iter()
+            .filter(|&id| saved(id) || !colour_skips(game, giver, target, clue, list, focus, id))
+            .collect()
+    } else {
+        direct
     };
     let mut paths: Vec<_> = possible
         .iter()
@@ -1235,7 +1625,7 @@ pub fn connected(
         .iter()
         .filter(|(id, _)| target_possible.contains(*id))
         .map(|(_, steps)| complexity(game, target, steps))
-        .chain((!direct.intersect(target_possible).is_empty()).then_some((false, 0, 0)))
+        .chain((!direct.intersect(target_possible).is_empty()).then_some((false, false, 0, 0)))
         .min();
     if let Some(minimum) = minimum {
         paths.retain(|(id, steps)| {
@@ -1253,9 +1643,11 @@ pub fn connected(
         trash = trash.union(interpretations);
     }
     for (id, steps) in &paths {
-        for step in steps {
-            if let Kind::Playable(linked) = step.kind {
-                game.common.record_play_link(focus, linked, step.id);
+        if target != game.state.seat {
+            for step in steps {
+                if let Kind::Playable(linked) = step.kind {
+                    game.common.record_play_link(focus, linked, step.id);
+                }
             }
         }
         game.connections
@@ -1273,5 +1665,5 @@ pub fn connected(
             assignment.apply(game, step, &mut assigned);
         }
     }
-    direct.union(connections).union(trash)
+    Resolution::Matched(direct.union(connections).union(trash))
 }

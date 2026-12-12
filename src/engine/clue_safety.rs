@@ -135,7 +135,7 @@ fn project_finesse(game: &mut Game, seat: usize, order: usize) {
         view.card_elim(s);
         view.good_touch(s);
         view.refresh_links(s);
-        view.update_stacks(s);
+        view.update_stacks(s, &game.connections.disproved_foci(s));
     }
     game.thoughts.clone_from(&game.players[s.seat].thoughts);
 }

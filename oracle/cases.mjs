@@ -59,6 +59,10 @@ export async function* cases({ matrix = false, turns = 2, seed = 1200, filter = 
     if (label.includes(filter)) yield { id: label, observation, expected: await reference(observation) };
   }
   if ("blue-four".includes(filter)) yield { id: "blue-four", observation: blueFour, expected: await reference(blueFour) };
+  if ("three-arrangement-endgame".includes(filter)) {
+    const observation = JSON.parse(readFileSync(new URL("./fixtures/three-arrangement-endgame.json", import.meta.url)));
+    yield { id: "three-arrangement-endgame", observation, expected: await reference(observation) };
+  }
   if ("last-winning-play".includes(filter)) {
     const observation = JSON.parse(readFileSync(new URL("./fixtures/last-winning-play.json", import.meta.url)));
     yield { id: "last-winning-play", observation, expected: await reference(observation) };

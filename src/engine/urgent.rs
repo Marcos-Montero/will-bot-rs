@@ -181,7 +181,7 @@ pub fn find(
         }
         let play_over = |save: Option<&Candidate>| {
             candidates.iter().find(|c| {
-                (c.play || save.is_some_and(|s| s.action == c.action && s.revealed_play))
+                c.play
                     && c.safe
                     && (save.is_some_and(|s| touches_protection(game, c, s))
                         || c.value >= if save.is_some() { 1.0 } else { 0.0 }
@@ -339,13 +339,25 @@ pub fn find(
                             .is_some_and(|id| !s.is_playable(id))
                 })
             });
-            let alternative = tempo.or_else(|| play_over(save));
-            if let Some(c) = alternative {
+            let alternative = tempo.map(|c| (c, c.value)).or_else(|| {
+                let play = play_over(save).map(|c| (c, c.value));
+                let revealed = save.and_then(|c| {
+                    let (value, targets) = super::clues::revealed_save_play(game, c)?;
+                    (touches_protection(game, c, c) || value >= 1.0 && targets & (1 << target) != 0)
+                        .then_some((c, value))
+                });
+                // Upstream appends the recomputed save after all play clues.
+                // A tie preserves the first play clue.
+                revealed
+                    .filter(|&(_, value)| play.is_none_or(|(_, best)| value > best))
+                    .or(play)
+            });
+            if let Some((c, value)) = alternative {
                 urgent.push(Urgent {
                     tier: base + 4,
                     action: c.action,
                     reason: "alternative-save",
-                    value: c.value,
+                    value,
                 });
                 continue;
             }
