@@ -204,6 +204,15 @@ impl State {
     }
     /// All checks for an event precede its mutation, so a failed replay step is retryable.
     pub fn apply(&mut self, event: &Event) -> Result<(), String> {
+        self.apply_event(event, false)
+    }
+
+    /// During a lookahead, no actual replacement card has been drawn yet.
+    pub(crate) fn apply_hypothetical(&mut self, event: &Event) -> Result<(), String> {
+        self.apply_event(event, true)
+    }
+
+    fn apply_event(&mut self, event: &Event, hypothetical: bool) -> Result<(), String> {
         match *event {
             Event::Draw {
                 player_index,
@@ -227,6 +236,8 @@ impl State {
                     if (suit_index, rank) != (-1, -1) {
                         return Err("observer's draw must be hidden".into());
                     }
+                    None
+                } else if hypothetical && (suit_index, rank) == (-1, -1) {
                     None
                 } else {
                     let id = Identity {

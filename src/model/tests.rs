@@ -215,3 +215,26 @@ fn malformed_worker_events_return_an_error_across_supported_levels() {
         }
     }
 }
+
+#[test]
+fn another_players_unknown_draw_is_only_accepted_in_lookahead() {
+    let obs = Observation {
+        variant: Variant::Base,
+        level: 1,
+        seat: 1,
+        player_count: 2,
+        hand_size: 5,
+        events: vec![],
+    };
+    let future = Event::Draw {
+        player_index: 0,
+        order: 0,
+        suit_index: -1,
+        rank: -1,
+    };
+    let mut state = State::new(&obs).unwrap();
+    assert!(state.apply(&future).is_err());
+    assert!(state.deck.is_empty());
+    state.apply_hypothetical(&future).unwrap();
+    assert!(state.deck[0].identity.is_none());
+}

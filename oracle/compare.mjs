@@ -19,6 +19,9 @@ const turns = Number(values.turns), seed = Number(values.seed);
 if (!(Number.isSafeInteger(turns) && turns > 0) || !(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)) {
   throw Error("Expected positive --turns and unsigned 32-bit --seed.");
 }
+// Upstream sometimes enables diagnostic logging while handling a rewind.
+// Keep the NDJSON stream machine-readable even for those complete games.
+if (values.dump) console.log = (...args) => console.error(...args);
 const rows = [];
 async function* savedCases(path) {
   const lines = createInterface({input:createReadStream(path),crlfDelay:Infinity});
@@ -32,7 +35,7 @@ const corpus = values.input
   ? savedCases(values.input)
   : cases({ matrix: values.matrix, turns, seed, filter: values.filter });
 for await (const row of corpus) {
-  if (values.dump) console.log(JSON.stringify(row));
+  if (values.dump) process.stdout.write(JSON.stringify(row) + "\n");
   rows.push(row);
 }
 if (!rows.length) throw Error("No matching observations.");

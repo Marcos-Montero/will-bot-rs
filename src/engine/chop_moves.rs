@@ -40,7 +40,7 @@ impl ChopMove {
     }
 }
 
-fn trash_identity(game: &Game, order: usize, id: Identity) -> bool {
+pub(super) fn trash_identity(game: &Game, order: usize, id: Identity) -> bool {
     game.state.is_basic_trash(id)
         || game.state.hands.iter().flatten().any(|&other| {
             let c = &game.state.deck[other];

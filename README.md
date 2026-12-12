@@ -35,7 +35,7 @@ The browser equivalent is a module worker created from dist/worker.mjs.
 |---|---|---|
 | Raw observation | — | action, reason |
 | op=inspect | observation | beliefs by live order, with possible and inferred bitmasks |
-| op=candidates | observation | up to ten candidate actions |
+| op=candidates | observation | distinct candidate actions, including eligible stalls |
 | op=sample | observation, integer seed | compatible ordered deck |
 | op=simulate | observation, sampled deck, optional firstAction | final score |
 

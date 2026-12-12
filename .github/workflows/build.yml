@@ -35,10 +35,14 @@ jobs:
         run: >-
           node oracle/regressions.mjs --native target/release/will-bot
           --wasm dist/will_bot_rs_bg.wasm
+      - name: Check convention discard choices on seeded deals
+        run: node oracle/signal-cases.mjs --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Check reconstructed upstream regression positions
         run: |
           node --test oracle/upstream-suite/legal.test.mjs
           node oracle/compare.mjs --input oracle/upstream-suite/gate.ndjson --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+      - name: Compare compatible samples and forced-action rollouts
+        run: node scripts/check-rollouts.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: will-bot-rs-browser-${{ github.sha }}

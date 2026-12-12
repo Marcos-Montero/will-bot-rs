@@ -40,7 +40,7 @@ pub(super) fn required(g: &Game, e: &Event) -> Option<(usize, Identity)> {
         return None;
     }
     let old = g.common.thoughts.get(order)?;
-    if old.rewind_face.is_some() {
+    if old.rewind_face.is_some() || g.demonstrations.iter().any(|&(o, _)| o == order) {
         return None;
     }
     let inconsistent = old.possible.len() > 1 && !old.inferred.contains(id);
@@ -67,9 +67,10 @@ pub(super) fn own_reveal(
 ) -> Result<Game, String> {
     rebuild(
         g,
-        reveal,
+        Some(reveal),
         Some((order, id)),
         g.connections.ignored().to_vec(),
+        g.demonstrations.clone(),
     )
 }
 
@@ -78,14 +79,54 @@ pub(super) fn rebuild_with_ignores(
     event: &Event,
     ignores: Vec<(usize, usize, Identity)>,
 ) -> Result<Game, String> {
-    rebuild(g, event, None, ignores)
+    rebuild(g, Some(event), None, ignores, g.demonstrations.clone())
+}
+
+/// A demonstrated finesse rewrites the observer's private belief from the
+/// draw onward, without recording an actual card face in the public state.
+pub(super) fn demonstrated(g: &Game) -> Result<Option<Game>, String> {
+    let mut candidates = std::collections::BTreeMap::new();
+    for &(order, ids) in g.connections.identified() {
+        candidates.insert(order, ids);
+    }
+    for &(order, id) in &g.pending_demonstrations {
+        let mask = candidates
+            .entry(order)
+            .or_insert(crate::model::IdentitySet(0));
+        *mask = mask.union(crate::model::IdentitySet::singleton(id));
+    }
+    let mut additions = candidates.into_iter().filter_map(|(order, ids)| {
+        let id = ids.only()?;
+        (g.state.hands[g.state.seat].contains(&order)
+            && !g
+                .identifications
+                .iter()
+                .chain(&g.demonstrations)
+                .any(|&(o, _)| o == order))
+        .then_some((order, id))
+    });
+    let Some(first) = additions.next() else {
+        return Ok(None);
+    };
+    let mut demonstrations = g.demonstrations.clone();
+    demonstrations.push(first);
+    demonstrations.extend(additions);
+    rebuild(
+        g,
+        None,
+        None,
+        g.connections.ignored().to_vec(),
+        demonstrations,
+    )
+    .map(Some)
 }
 
 fn rebuild(
     g: &Game,
-    event: &Event,
+    event: Option<&Event>,
     new_identity: Option<(usize, Identity)>,
     ignores: Vec<(usize, usize, Identity)>,
+    demonstrations: Vec<(usize, Identity)>,
 ) -> Result<Game, String> {
     let s = &g.state;
     let blank = Observation {
@@ -103,10 +144,14 @@ fn rebuild(
     let mut identified = g.identifications.clone();
     identified.extend(new_identity);
     let mut triggers = vec![vec![]; s.turn + 1];
-    for &(o, face) in &identified {
+    for (o, face, inferred) in identified
+        .iter()
+        .map(|&(o, id)| (o, id, false))
+        .chain(demonstrations.iter().map(|&(o, id)| (o, id, true)))
+    {
         let draw = s.deck.get(o).ok_or("rewind refers to an undrawn order")?;
         if let Some(trigger) = triggers.get_mut(draw.drawn_turn + 1) {
-            trigger.push((o, face));
+            trigger.insert(0, (o, face, inferred));
         }
     }
     for event in &s.history {
@@ -129,11 +174,17 @@ fn rebuild(
         }
         let turn = rebuilt.state.turn;
         if let Some(revisions) = triggers.get(turn).filter(|_| before != turn) {
-            for &(o, face) in revisions {
-                rebuilt.state.identify_for_rewind(o, face)?;
-                rebuilt.common.thoughts[o].rewind_face = Some(face);
+            for &(o, face, inferred) in revisions {
+                if inferred {
+                    rebuilt.players[s.seat].thoughts[o].demonstrated = Some(face);
+                } else {
+                    rebuilt.state.identify_for_rewind(o, face)?;
+                    rebuilt.common.thoughts[o].rewind_face = Some(face);
+                }
                 for view in &mut rebuilt.players {
-                    view.thoughts[o].rewind_face = Some(face);
+                    if !inferred {
+                        view.thoughts[o].rewind_face = Some(face);
+                    }
                     view.card_elim(&rebuilt.state);
                     view.good_touch(&rebuilt.state);
                     view.refresh_links(&rebuilt.state);
@@ -145,8 +196,12 @@ fn rebuild(
             }
         }
     }
-    rebuilt.apply_event(event)?;
+    rebuilt.hypothetical = g.hypothetical;
+    if let Some(event) = event {
+        rebuilt.apply_event(event)?;
+    }
     rebuilt.identifications = identified;
+    rebuilt.demonstrations = demonstrations;
     Ok(rebuilt)
 }
 
@@ -154,6 +209,38 @@ fn rebuild(
 mod tests {
     use super::*;
     use crate::model::Variant;
+
+    #[test]
+    fn inferred_rewind_remains_a_private_belief() {
+        let observation: Observation =
+            serde_json::from_str(include_str!("../../oracle/fixtures/blue-four.json")).unwrap();
+        let game = Game::replay(&observation).unwrap();
+        let id = Identity {
+            suit_index: 3,
+            rank: 3,
+        };
+        assert!(game.demonstrations.contains(&(34, id)));
+        assert_eq!(game.state.deck[34].identity, None);
+        assert_eq!(
+            game.players[game.state.seat].identity(&game.state, 34, false, false),
+            Some(id)
+        );
+        assert!(game.common.thoughts[34].demonstrated.is_none());
+        assert!(game
+            .players
+            .iter()
+            .enumerate()
+            .all(|(seat, v)| seat == game.state.seat || v.thoughts[34].demonstrated.is_none()));
+        assert!(game.state.history.iter().any(|e| matches!(
+            e,
+            Event::Draw {
+                order: 34,
+                suit_index: -1,
+                rank: -1,
+                ..
+            }
+        )));
+    }
 
     #[test]
     fn own_reveal_reinterprets_only_after_the_public_action() {

@@ -93,7 +93,7 @@ pub fn locked_discard(game: &Game, hand: &[usize]) -> usize {
             .iter()
             .map(|id| {
                 let d = i32::from(id.rank) * (if critical == 1.0 { 6 } else { 1 })
-                    - i32::from(game.state.stacks[usize::from(id.suit_index)]);
+                    - i32::from(game.common.hypo_stacks[usize::from(id.suit_index)]);
                 if d < 0 {
                     5
                 } else {

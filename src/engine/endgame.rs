@@ -38,26 +38,40 @@ impl Search {
         let s = &game.state;
         let mut deck: Vec<_> = s.deck.iter().map(|card| card.identity).collect();
         let hand = &s.hands[s.seat];
+        let me = &game.players[s.seat];
+        let mut slots = Vec::new();
+        let mut conventions: Vec<(Identity, Vec<usize>)> = Vec::new();
         for &order in hand {
-            deck[order] = game.thoughts[order].possible.only();
+            deck[order] = me.identity(s, order, false, false);
+            if deck[order].is_some() {
+                continue;
+            }
+            if let Some(id) = me.identity(s, order, true, false) {
+                if let Some((_, orders)) = conventions.iter_mut().find(|(face, _)| *face == id) {
+                    orders.push(order);
+                } else {
+                    conventions.push((id, vec![order]));
+                }
+            } else {
+                slots.push(order);
+            }
+        }
+        // Conflicting conventional identities are released together, in the
+        // order their groups first appeared after the naturally unknown slots.
+        for (id, orders) in conventions {
+            let known = deck.iter().filter(|face| **face == Some(id)).count();
+            if known + orders.len() <= usize::from(id.copies()) {
+                for order in orders {
+                    deck[order] = Some(id);
+                }
+            } else {
+                slots.extend(orders);
+            }
         }
         let mut pool = Vec::new();
         for id in IdentitySet::all(s.variant).iter() {
             let known = deck.iter().filter(|face| **face == Some(id)).count();
-            let mut missing = usize::from(id.copies()).checked_sub(known)?;
-            let inferred: Vec<_> = hand
-                .iter()
-                .copied()
-                .filter(|&order| {
-                    deck[order].is_none() && game.thoughts[order].inferred.only() == Some(id)
-                })
-                .collect();
-            if inferred.len() <= missing {
-                missing -= inferred.len();
-                for order in inferred {
-                    deck[order] = Some(id);
-                }
-            }
+            let missing = usize::from(id.copies()).checked_sub(known)?;
             if missing > 0 {
                 pool.push((id, missing as u8));
             }
@@ -70,11 +84,6 @@ impl Search {
         {
             return None;
         }
-        let slots: Vec<_> = hand
-            .iter()
-            .copied()
-            .filter(|&order| deck[order].is_none())
-            .collect();
         let mut groups = Vec::new();
         if pool.iter().map(|(_, n)| usize::from(*n)).sum::<usize>() != s.cards_left + slots.len() {
             return None;

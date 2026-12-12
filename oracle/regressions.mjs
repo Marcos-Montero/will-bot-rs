@@ -48,19 +48,23 @@ for (const [name, run] of engines) {
   }
   const decision = run(blueFour);
   assert.deepEqual(decision, {action:{type:0,target:34},reason:"priority-play"}, name+" blue-four");
-  for await (const {observation, expected} of cases({matrix:true,filter:"base-3p-4c-h1-",turns:1})) {
-    assert.deepEqual(run(observation), { action: expected.action, reason: expected.reason }, name+" forward finesse");
-    assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, name+" forward finesse");
+  // These seeded openings exercise forward finesses (H1), a chop save while
+  // finessed (H5), a visible connector followed by a self-finesse (H2), and
+  // a rainbow intermediate bluff versus an ordinary layered finesse.
+  for (const filter of ["base-3p-4c-h1-", "base-3p-4c-h5-", "base-5p-4c-h2-", "rainbow-4p-4c-h13-", "rainbow-5p-4c-h11-"]) {
+    for await (const {id, observation, expected} of cases({matrix:true, filter, turns:2})) {
+      assert.deepEqual(run(observation), {action: expected.action, reason: expected.reason}, name + " " + id);
+      assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, name + " " + id);
+    }
   }
   for (const level of [5, 11]) {
     const observation = lowTokenSafety(level);
     const game = replay(observation);
-    const { clues } = run({op: "inspect-clues", observation});
     for (const [target, type, value, safe, discard] of [[1,1,3,false,6],[2,0,1,true,5],[2,1,3,true,5]]) {
       const expected = clue_safe(game, game.me, {target, type, value});
       assert.deepEqual(expected, {safe, discard}, "reference low-token safety H" + level);
-      const candidate = clues.find(c => c.action.target === target && c.action.type === type+2 && c.action.value === value);
-      assert.equal(candidate?.safe, expected.safe, name + " low-token safety H" + level);
+      assert.deepEqual(run({op: "inspect-clue-safety", observation, target, clue:{type, value}}),
+        expected, name + " low-token safety H" + level);
     }
   }
   console.log(name + " passed named upstream and local regressions");

@@ -26,22 +26,6 @@ fn blind(t: &Thought) -> bool {
     t.finesse.is_some() || t.called_to_play
 }
 
-fn has_older_layer(game: &Game, order: usize) -> bool {
-    let Some(new_turn) = game.common.thoughts[order].finesse else {
-        return false;
-    };
-    let hand = &game.state.hands[game.state.seat];
-    hand.iter().enumerate().any(|(i, &other)| {
-        let t = &game.common.thoughts[other];
-        !game.state.deck[other].clued
-            && hand[i + 1..]
-                .iter()
-                .any(|&right| !game.state.deck[right].clued)
-            && blind(t)
-            && t.finesse.is_some_and(|older| older < new_turn)
-    })
-}
-
 fn buckets_for(game: &Game, playable: &[usize]) -> [Vec<usize>; 6] {
     let s = &game.state;
     let me = &game.players[s.seat];
@@ -149,7 +133,7 @@ pub(super) fn rank(game: &Game) -> Plays {
     let mut best = priority.map(|p| buckets[p][0]);
     if let Some(p) = priority {
         if p == 0 && game.level >= 5 {
-            buckets[0].retain(|&o| !has_older_layer(game, o));
+            buckets[0].retain(|&o| !game.common.older_queued_finesse(&game.state, o));
             priority = buckets.iter().position(|v| !v.is_empty());
             best = priority.map(|i| buckets[i][0]);
         } else if p != 0 && buckets[p].iter().any(|&o| unknown_one(game, o)) {

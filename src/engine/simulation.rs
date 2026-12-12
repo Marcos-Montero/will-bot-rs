@@ -253,6 +253,117 @@ mod tests {
     use super::*;
 
     #[test]
+    fn full_rollouts_hide_own_cards_and_undrawn_replacements_at_every_turn() {
+        for (variant, player_count, hand_size) in [
+            (crate::model::Variant::Base, 2, 5),
+            (crate::model::Variant::Rainbow, 5, 4),
+        ] {
+            let mut opening = Observation {
+                variant,
+                level: 1,
+                seat: 0,
+                player_count,
+                hand_size,
+                events: vec![],
+            };
+            let deck = sample(&opening, 1310).unwrap();
+            let start = player_count * hand_size;
+            for (order, &id) in deck[..start].iter().enumerate() {
+                let owner = order / hand_size;
+                opening.events.push(Event::Draw {
+                    player_index: owner,
+                    order,
+                    suit_index: if owner == 0 { -1 } else { id.suit_index as i8 },
+                    rank: if owner == 0 { -1 } else { id.rank as i8 },
+                });
+            }
+            let mut games = restore(&opening, &deck).unwrap();
+            let mut tested_first = vec![false; player_count];
+            let mut replacements = vec![0; player_count];
+            loop {
+                let drawn = games[0].state.deck.len();
+                for (seat, game) in games.iter().enumerate() {
+                    let s = &game.state;
+                    assert_eq!(s.deck.len(), drawn);
+                    assert_eq!(drawn + s.cards_left, deck.len());
+                    assert!(s
+                        .history
+                        .iter()
+                        .all(|e| !matches!(e,Event::Draw{order,..} if *order>=drawn)));
+                    for (owner, hand) in s.hands.iter().enumerate() {
+                        for &order in hand {
+                            assert_eq!(
+                                s.deck[order].identity,
+                                (owner != seat).then(|| deck[order])
+                            );
+                        }
+                    }
+                    for e in &s.history {
+                        if let Event::Draw {
+                            player_index,
+                            order,
+                            suit_index,
+                            rank,
+                        } = *e
+                        {
+                            let expected = if seat == player_index {
+                                (-1, -1)
+                            } else {
+                                let id = deck[order];
+                                (id.suit_index as i8, id.rank as i8)
+                            };
+                            assert_eq!((suit_index, rank), expected);
+                        }
+                    }
+                }
+                let s = &games[0].state;
+                if s.ended() || s.score() == s.max_score() {
+                    break;
+                }
+                let actor = s.current_player;
+                let decision = select_budget(&games[actor], 0).unwrap();
+                if !tested_first[actor] {
+                    let seat = &games[actor].state;
+                    let prefix = Observation {
+                        seat: actor,
+                        events: seat.history.clone(),
+                        ..opening.clone()
+                    };
+                    let (order, other) = seat.hands[actor]
+                        .iter()
+                        .find_map(|&order| {
+                            (drawn..deck.len())
+                                .find(|&n| {
+                                    deck[n] != deck[order]
+                                        && seat.deck[order].possible.contains(deck[n])
+                                })
+                                .map(|n| (order, n))
+                        })
+                        .unwrap();
+                    let mut different = deck.clone();
+                    different.swap(order, other);
+                    different[drawn..].reverse();
+                    let alternate = restore(&prefix, &different).unwrap();
+                    assert_eq!(alternate[actor].state.history, seat.history);
+                    assert_eq!(alternate[actor].thoughts, games[actor].thoughts);
+                    let other_decision = select_budget(&alternate[actor], 0).unwrap();
+                    assert_eq!(
+                        (other_decision.action, other_decision.reason),
+                        (decision.action, decision.reason)
+                    );
+                    tested_first[actor] = true;
+                }
+                advance(&mut games, decision.action, &deck).unwrap();
+                if games[0].state.deck.len() > drawn {
+                    replacements[actor] += 1;
+                }
+            }
+            assert!(tested_first.into_iter().all(|tested| tested));
+            assert!(replacements.into_iter().all(|draws| draws > 0));
+        }
+    }
+
+    #[test]
     fn sampled_public_regression_deals_respect_all_evidence() {
         let obs: Observation =
             serde_json::from_str(include_str!("../../oracle/fixtures/blue-four.json")).unwrap();

@@ -1,10 +1,6 @@
 //! Interpret H-Group discards using the public reveal and the observing seat's
 //! beliefs. See upstream interpret-discard.js, sarcastic.js and special-discards.js.
-use super::{
-    beliefs::Game,
-    elimination::{Link, View},
-    play_order::card_value,
-};
+use super::{beliefs::Game, elimination::Link, play_order::card_value};
 use crate::model::{Event, Identity, IdentitySet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -105,29 +101,6 @@ impl Discard {
         })
     }
 
-    fn sarcastics(&self, g: &Game, seat: usize, view: &View) -> Vec<usize> {
-        let s = &g.state;
-        let hand = &s.hands[seat];
-        let matching: Vec<_> = hand
-            .iter()
-            .copied()
-            .filter(|&o| view.identity(s, o, true, true) == Some(self.id))
-            .collect();
-        if !matching.is_empty() {
-            return matching;
-        }
-        hand.iter()
-            .copied()
-            .filter(|&o| {
-                let t = &view.thoughts[o];
-                (s.deck[o].clued || t.hidden)
-                    && t.possible.contains(self.id)
-                    && t.inferred.only().is_none_or(|id| id.rank >= self.id.rank)
-                    && t.info_lock.is_none_or(|ids| ids.contains(self.id))
-            })
-            .collect()
-    }
-
     fn sarcastic(&self, g: &mut Game) -> bool {
         let s = &g.state;
         let me = &g.players[s.seat];
@@ -142,14 +115,14 @@ impl Discard {
             if self.actor == s.seat {
                 return false;
             }
-            targets = self.sarcastics(g, s.seat, me);
+            targets = super::signals::sarcastic_targets(g, s.seat, me, self.id);
         } else {
             for i in 0..s.player_count() {
                 let p = (s.seat + i) % s.player_count();
                 if p == self.actor {
                     continue;
                 }
-                let slots = self.sarcastics(g, p, &g.common);
+                let slots = super::signals::sarcastic_targets(g, p, &g.common, self.id);
                 if slots
                     .iter()
                     .any(|&o| me.identity(s, o, p == s.seat, false) == Some(id))
@@ -209,11 +182,17 @@ impl Discard {
                         let t = &mut g.common.thoughts[n as usize];
                         t.inferred = t.inferred.intersect(ids);
                         t.gd = true;
+                        t.trash = false;
+                        t.finesse_ids = ids;
                         t.hidden = true;
                     }
                     let t = &mut g.common.thoughts[o];
                     t.inferred = t.inferred.intersect(IdentitySet::singleton(self.id));
                     t.gd = playable;
+                    t.trash = false;
+                    if playable {
+                        t.finesse_ids = IdentitySet::singleton(self.id);
+                    }
                     t.known = !playable;
                     return true;
                 }

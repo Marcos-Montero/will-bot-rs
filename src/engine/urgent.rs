@@ -98,7 +98,7 @@ pub fn find(
         let immediate = potential_cluers == 0 && !early;
         let base = if immediate { 0 } else { 5 };
         let anxiety =
-            if locked && game.level >= 2 && s.clue_tokens == 0 && game.chop(target).is_none() {
+            if locked && game.level >= 9 && s.clue_tokens == 0 && game.chop(target).is_none() {
                 let view = &game.players[target];
                 let anxiety_order = s.hands[target].iter().copied().max_by(|&a, &b| {
                     let chance = |o: usize| {
@@ -131,6 +131,17 @@ pub fn find(
                 value: f64::INFINITY,
             });
             continue;
+        }
+        if save.is_some() && !s.in_endgame() && game.level >= 10 {
+            if let Some(o) = super::signals::targeted_gd(game, target) {
+                urgent.push(Urgent {
+                    tier: base,
+                    action: Action::discard(o),
+                    reason: "unlock",
+                    value: f64::INFINITY,
+                });
+                continue;
+            }
         }
         let play_over = |save: Option<&Candidate>| {
             candidates.iter().find(|c| {
@@ -193,6 +204,52 @@ pub fn find(
                     value: c.value,
                 });
                 continue;
+            }
+        }
+        if save.is_some() && finessed.is_none() && !s.in_endgame() && game.level >= 7 && d == 1 {
+            let view = &game.players[s.seat];
+            let has_play = s.hands[s.seat].iter().any(|&o| game.common.playable(s, o));
+            let has_trash = s.hands[s.seat].iter().any(|&o| game.common.trash(s, o));
+            let target_loaded = s.hands[target]
+                .iter()
+                .any(|&o| view.trash(s, o) || view.playable(s, o));
+            if (has_play || game.level >= 14 && has_trash) && !target_loaded {
+                let shout = (has_play && game.level < 14)
+                    .then(|| {
+                        s.hands[s.seat].iter().copied().find(|&o| {
+                            s.deck[o].clued
+                                && view.trash(s, o)
+                                && view.thoughts[o]
+                                    .inferred
+                                    .iter()
+                                    .all(|i| s.is_basic_trash(i))
+                        })
+                    })
+                    .flatten();
+                let scream = game.chop(target).and_then(|chop| {
+                    let id = s.deck[chop].identity?;
+                    let would_lock = s.hands[target].iter().all(|&o| {
+                        o == chop
+                            || game.players[target].thoughts[o].touched(s.deck[o].clued)
+                            || game.players[target].thoughts[o].chop_moved
+                    });
+                    let valuable = s.is_critical(id)
+                        || view.hypo_stacks[id.suit_index as usize] + 1 == id.rank;
+                    (valuable
+                        && (s.clue_tokens == 0
+                            || s.clue_tokens == 1 && would_lock && s.is_critical(id)))
+                    .then(|| game.chop(s.seat))
+                    .flatten()
+                });
+                if let Some(o) = shout.or(scream) {
+                    urgent.push(Urgent {
+                        tier: base + 4,
+                        action: Action::discard(o),
+                        reason: "alternative-save",
+                        value: f64::INFINITY,
+                    });
+                    continue;
+                }
             }
         }
         if !loaded(game, target) && (save.is_some() || locked) {
@@ -264,7 +321,14 @@ pub fn find(
     urgent.sort_by(|a, b| {
         a.tier
             .cmp(&b.tier)
-            .then_with(|| b.value.total_cmp(&a.value))
+            .then_with(|| (a.action.kind >= 2).cmp(&(b.action.kind >= 2)))
+            .then_with(|| {
+                if a.action.kind >= 2 {
+                    b.value.total_cmp(&a.value)
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
     });
     urgent
 }
@@ -285,7 +349,11 @@ pub fn generation(
     let later = s.next_player(next);
     let chop = game.chop(later)?;
     let id = s.deck[chop].identity?;
-    if card_value(game, id, chop) < 4 || loaded(game, later) || unlock(game, later).is_some() {
+    if card_value(game, id, chop) < 4
+        || loaded(game, later)
+        || super::signals::connectable_simple(game, s.seat, later, None)
+        || unlock(game, later).is_some()
+    {
         return None;
     }
     if let Some(five) = s.hands[s.seat]

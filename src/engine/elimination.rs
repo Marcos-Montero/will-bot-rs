@@ -105,13 +105,26 @@ impl View {
         thought
             .possible
             .only()
-            .or_else(|| (!symmetric).then_some(thought.rewind_face).flatten())
+            .or_else(|| {
+                (!symmetric)
+                    .then_some(thought.rewind_face.or(thought.demonstrated))
+                    .flatten()
+            })
             .or_else(|| {
                 (!symmetric && self.seat.is_some() && self.seat != Some(s.deck[o].owner))
                     .then_some(s.deck[o].identity)
                     .flatten()
             })
-            .or_else(|| infer.then(|| thought.inferred.only()).flatten())
+            .or_else(|| {
+                infer
+                    .then(|| {
+                        thought
+                            .info_lock
+                            .and_then(IdentitySet::only)
+                            .or_else(|| thought.inferred.only())
+                    })
+                    .flatten()
+            })
     }
     fn certain(&self, s: &State) -> Certain {
         let mut known = Certain::default();
@@ -573,8 +586,31 @@ impl Projection {
 }
 
 impl View {
+    pub fn older_queued_finesse(&self, s: &State, order: usize) -> bool {
+        let Some(turn) = self.thoughts[order].finesse else {
+            return false;
+        };
+        let hand = &s.hands[s.deck[order].owner];
+        hand.iter().enumerate().any(|(i, &o)| {
+            let other = &self.thoughts[o];
+            // All gentleman's-discard targets are marked maybe_layered in the
+            // reference: the branch is entered with a nonempty target list.
+            !s.deck[o].clued
+                && (other.gd || other.called_to_play || other.finesse.is_some())
+                && other.finesse.is_none_or(|older| older < turn)
+                && hand[i + 1..].iter().any(|&right| !s.deck[right].clued)
+        })
+    }
+
     pub fn playable(&self, s: &State, o: usize) -> bool {
         let t = &self.thoughts[o];
+        if t.trash && t.possible.iter().any(|id| s.is_basic_trash(id)) {
+            return false;
+        }
+        if self.older_queued_finesse(s, o) {
+            return false;
+        }
+
         let unsafe_link = self.linked_orders & bit(o) != 0
             && (s.strikes == 2
                 || s.endgame_turns.is_some()
@@ -616,15 +652,27 @@ impl View {
             .collect()
     }
     pub fn trash(&self, s: &State, o: usize) -> bool {
+        let t = &self.thoughts[o];
+        if t.trash {
+            return true;
+        }
         let linked = self.links.iter().any(|link| link.orders.contains(&o));
-        self.thoughts[o].possibilities().iter().all(|id| {
+        let possibilities = if t.uncertain {
+            t.possible
+        } else {
+            t.possibilities()
+        };
+        possibilities.iter().all(|id| {
             s.is_basic_trash(id)
                 || (!linked
                     && s.hands.iter().flatten().copied().any(|other| {
                         other != o
                             && self.identity(s, other, true, false) == Some(id)
                             && s.deck[other].identity.is_none_or(|actual| actual == id)
-                            && (s.deck[other].clued || self.thoughts[other].finesse.is_some())
+                            && (s.deck[other].clued
+                                || (!self.thoughts[other].uncertain
+                                    && (self.thoughts[other].finesse.is_some()
+                                        || self.thoughts[other].called_to_play)))
                     }))
         })
     }
@@ -776,6 +824,12 @@ impl View {
         self.hypo_stacks = projection.stacks;
         self.hypo_plays = projection.played;
         self.unknown_plays = projection.unknown;
+    }
+    pub fn restore_after_reset(&mut self, order: usize, id: Identity) {
+        let stack = &mut self.hypo_stacks[id.suit_index as usize];
+        *stack = (*stack).min(id.rank - 1);
+        self.eliminated[index(id)] &= !bit(order);
+        self.restore(id);
     }
     pub fn restore(&mut self, id: Identity) {
         for order in orders(std::mem::take(&mut self.eliminated[index(id)])) {

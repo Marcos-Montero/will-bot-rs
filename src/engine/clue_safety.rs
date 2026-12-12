@@ -1,7 +1,7 @@
 //! H-Group clue safety and the next possible discard. Adapted from Will-Bot
 //! JS 1.12.0, conventions/h-group/clue-finder/clue-safe.js (GPL-3.0).
 use super::{beliefs::Game, clues::expects_clue, elimination::View};
-use crate::model::{Event, Identity, State};
+use crate::model::{Clue, Event, Identity, State};
 
 fn chop(state: &State, view: &View, seat: usize) -> Option<usize> {
     state.hands[seat].iter().rev().copied().find(|&order| {
@@ -157,6 +157,28 @@ fn next_discard(game: &mut Game, giver: usize, start: usize, mut clues: usize) -
     }
     game.state.stacks = old_stacks;
     (seat, cluers)
+}
+
+/// Evaluate a legal clue independently of candidate selection.
+pub(super) fn inspect(
+    game: &Game,
+    target: usize,
+    clue: Clue,
+) -> Result<(bool, Option<usize>), String> {
+    let state = &game.state;
+    let giver = state.current_player;
+    if giver != state.seat || target >= state.player_count() || target == giver || !clue.valid() {
+        return Err("invalid clue or target for this observer".into());
+    }
+    let list = state.touched(target, clue);
+    let mut after = game.clone();
+    after.apply(&Event::Clue {
+        giver,
+        target,
+        clue,
+        list,
+    })?;
+    Ok(evaluate(game, &after, giver))
 }
 
 /// Search from the seat after the giver, on the state after interpreting the
