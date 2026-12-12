@@ -24,6 +24,8 @@ jobs:
       - name: Install matching WASM bindings generator
         run: cargo install --locked wasm-bindgen-cli --version 0.2.130
       - run: scripts/build-wasm.sh
+      - name: Check table options, seat projection, identity masks and final deals
+        run: node oracle/table-contract.mjs --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Compare exact endgame actions and rational winning probabilities
         run: node oracle/exact-endgames.mjs --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Reproduce WASM offline from the corresponding source
@@ -122,7 +124,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: [upstream-actors, upstream-observers, upstream-direct, upstream-perspectives, hgroup-variants, hgroup-games, sieve]
+        corpus: [upstream-actors, upstream-observers, upstream-direct, upstream-perspectives, hgroup-variants, hgroup-games, catalog-openings, review-candidates, sieve]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -160,6 +162,17 @@ jobs:
                 exit
               fi
               node "$root/oracle/upstream-suite/reference.mjs" --input turns.ndjson --budget 0 --out expected.ndjson --errors errors.ndjson ;;
+            catalog-openings)
+              node "$root/oracle/upstream-profiles.mjs" --catalog --players 2 --levels 1 --turns 1 --seed 20261212 >expected.ndjson
+              test "$(wc -l <expected.ndjson)" -eq 2428 ;;
+            review-candidates)
+              git init -q upstream
+              git -C upstream fetch -q --depth=1 https://github.com/will-hanabi-bot/hanabi-bot.git 7fe96649b09476ed6f5b8f5bd53004ced3b3b396
+              node "$root/oracle/upstream-profiles.mjs" --variant base --players 2 --levels 4 --turns 150 --seed 314159 >base.ndjson
+              node "$root/oracle/upstream-profiles.mjs" --variant pink6 --players 3 --levels 11 --turns 150 --seed 314159 >pink.ndjson
+              node --import "$root/oracle/upstream-suite/expired-worker-clock.mjs" "$root/oracle/upstream-suite/raw-seed-review.mjs" \
+                --upstream upstream --input base.ndjson --input pink.ndjson "${targets[@]}" >diff.ndjson
+              exit ;;
             hgroup-variants)
               node "$root/oracle/upstream-profiles.mjs" --turns 10 --levels 1,5 --players 2,4,6 --variant base6,black5,white5,rainbow5,prism5,pink5,brown5,black6,white6,prism6,pink6,brown6 --errors errors.ndjson >expected.ndjson ;;
             hgroup-games)

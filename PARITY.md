@@ -8,8 +8,8 @@ options, or changes in playing strength require separate verification.
 | Scope | Verification |
 |---|---|
 | Physical variants | The catalog regression compares copy counts, every rank and colour clue mask, all valid clues and direct clues for all 2,428 upstream catalog descriptors. |
-| H-Group | The 0.1.0 release audit covered 8,203 Base/Rainbow pre-turns with search expired. The expanded seed 81001 audit found differences in decision, reason and inferred identity. Re-run the strict comparisons below to locate outstanding differences at a revision. |
-| Playful and Referential Sieve | Both have native Rust clue interpretation, play/discard selection and private views. The original-suite and fresh-seed comparisons currently expose different inferred identities and choices. |
+| H-Group | The deterministic Finesse audit covers 8,203 pre-turns in 130 Base/Rainbow games. The broader suite also compares each observer’s inferred and literal identities, actions, reasons, and chop moves on H-Group levels 1–14. |
+| Playful and Referential Sieve | The original fixture suite compares held identities and acting decisions under both conventions. Seeded trajectories also record positions at which the original returns an illegal action or raises an exception. |
 | Search and forecast | The bounded endgame solver accepts convention-specific policies. Every acting seat receives its own redacted draw history. Compare identical deadlines separately from wall-clock races. |
 | Compiled targets | The browser smoke test compares all fields for four cases spanning three conventions in a real module worker. The strict comparison reports JavaScript/native, JavaScript/WASM and native/WASM separately. |
 
@@ -31,6 +31,8 @@ initializers. The collector produces 696 distinct acting observations and
 from the actual upstream tests. The 31 additional private test states cover
 six actual decisions and five solver calls. See the [original-suite
 methodology](oracle/upstream-suite/README.md) for deduplication and setup.
+
+At the clean revision `9f27470`, both compiled engines agreed on every compared field in all 696 actor observations, 1,144 nonacting observations, 1,924 in-memory captures and 181 additional perspective captures. See the [machine-readable comparison](oracle/reports/9f27470-original-suite.json).
 
 The public CI publishes the production build and corresponding source after
 its offline rebuild and browser-worker test. It then scores the original

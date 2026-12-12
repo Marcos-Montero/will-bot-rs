@@ -1,0 +1,330 @@
+{
+  "revision": "9f27470b73d740933e16a8d521448b2ecca8027d",
+  "upstream": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+  "endgameBudgetMs": 0,
+  "original-actors": [
+    {
+      "pair": "JS/native",
+      "observations": 696,
+      "compared": {
+        "action": 696,
+        "reason": 560,
+        "beliefs": 696,
+        "chopMoved": 696
+      },
+      "matched": {
+        "action": 696,
+        "reason": 560,
+        "beliefs": 696,
+        "chopMoved": 696,
+        "all": 696
+      }
+    },
+    {
+      "pair": "JS/wasm",
+      "observations": 696,
+      "compared": {
+        "action": 696,
+        "reason": 560,
+        "beliefs": 696,
+        "chopMoved": 696
+      },
+      "matched": {
+        "action": 696,
+        "reason": 560,
+        "beliefs": 696,
+        "chopMoved": 696,
+        "all": 696
+      }
+    },
+    {
+      "pair": "native/wasm",
+      "observations": 696,
+      "compared": {
+        "action": 696,
+        "reason": 696,
+        "beliefs": 696,
+        "chopMoved": 696
+      },
+      "matched": {
+        "action": 696,
+        "reason": 696,
+        "beliefs": 696,
+        "chopMoved": 696,
+        "all": 696
+      }
+    }
+  ],
+  "original-nonactors": [
+    {
+      "pair": "JS/native nonacting view",
+      "observations": 1144,
+      "matched": {
+        "beliefs": 1144,
+        "chopMoved": 1144,
+        "all": 1144
+      }
+    },
+    {
+      "pair": "JS/WASM nonacting view",
+      "observations": 1144,
+      "matched": {
+        "beliefs": 1144,
+        "chopMoved": 1144,
+        "all": 1144
+      }
+    },
+    {
+      "pair": "native/WASM nonacting view",
+      "observations": 1144,
+      "matched": {
+        "beliefs": 1144,
+        "chopMoved": 1144,
+        "all": 1144
+      }
+    }
+  ],
+  "original-direct": [
+    {
+      "pair": "original/native",
+      "observations": 1924,
+      "compared": {
+        "beliefs": 1924,
+        "chopMoved": 1924,
+        "action": 103
+      },
+      "matched": {
+        "beliefs": 1924,
+        "chopMoved": 1924,
+        "action": 103
+      },
+      "all": 1924
+    },
+    {
+      "pair": "original/WASM",
+      "observations": 1924,
+      "compared": {
+        "beliefs": 1924,
+        "chopMoved": 1924,
+        "action": 103
+      },
+      "matched": {
+        "beliefs": 1924,
+        "chopMoved": 1924,
+        "action": 103
+      },
+      "all": 1924
+    },
+    {
+      "pair": "original/JS replay",
+      "observations": 1924,
+      "compared": {
+        "beliefs": 1924,
+        "chopMoved": 1924,
+        "action": 103
+      },
+      "matched": {
+        "beliefs": 1924,
+        "chopMoved": 1924,
+        "action": 103
+      },
+      "all": 1924
+    }
+  ],
+  "original-perspectives": [
+    {
+      "pair": "original/native",
+      "observations": 181,
+      "compared": {
+        "beliefs": 181,
+        "chopMoved": 181
+      },
+      "matched": {
+        "beliefs": 181,
+        "chopMoved": 181
+      },
+      "all": 181
+    },
+    {
+      "pair": "original/WASM",
+      "observations": 181,
+      "compared": {
+        "beliefs": 181,
+        "chopMoved": 181
+      },
+      "matched": {
+        "beliefs": 181,
+        "chopMoved": 181
+      },
+      "all": 181
+    },
+    {
+      "pair": "original/JS replay",
+      "observations": 181,
+      "compared": {
+        "beliefs": 181,
+        "chopMoved": 181
+      },
+      "matched": {
+        "beliefs": 181,
+        "chopMoved": 181
+      },
+      "all": 181
+    }
+  ],
+  "full-hgroup": [
+    {
+      "pair": "JS/native",
+      "observations": 787,
+      "compared": {
+        "action": 787,
+        "reason": 787,
+        "beliefs": 787,
+        "chopMoved": 787
+      },
+      "matched": {
+        "action": 787,
+        "reason": 787,
+        "beliefs": 787,
+        "chopMoved": 787,
+        "all": 787
+      }
+    },
+    {
+      "pair": "JS/wasm",
+      "observations": 787,
+      "compared": {
+        "action": 787,
+        "reason": 787,
+        "beliefs": 787,
+        "chopMoved": 787
+      },
+      "matched": {
+        "action": 787,
+        "reason": 787,
+        "beliefs": 787,
+        "chopMoved": 787,
+        "all": 787
+      }
+    },
+    {
+      "pair": "native/wasm",
+      "observations": 787,
+      "compared": {
+        "action": 787,
+        "reason": 787,
+        "beliefs": 787,
+        "chopMoved": 787
+      },
+      "matched": {
+        "action": 787,
+        "reason": 787,
+        "beliefs": 787,
+        "chopMoved": 787,
+        "all": 787
+      }
+    }
+  ],
+  "independent-pink": [
+    {
+      "pair": "JS/native",
+      "observations": 73,
+      "compared": {
+        "action": 73,
+        "reason": 73,
+        "beliefs": 73,
+        "chopMoved": 73
+      },
+      "matched": {
+        "action": 73,
+        "reason": 73,
+        "beliefs": 73,
+        "chopMoved": 73,
+        "all": 73
+      }
+    },
+    {
+      "pair": "JS/wasm",
+      "observations": 73,
+      "compared": {
+        "action": 73,
+        "reason": 73,
+        "beliefs": 73,
+        "chopMoved": 73
+      },
+      "matched": {
+        "action": 73,
+        "reason": 73,
+        "beliefs": 73,
+        "chopMoved": 73,
+        "all": 73
+      }
+    },
+    {
+      "pair": "native/wasm",
+      "observations": 73,
+      "compared": {
+        "action": 73,
+        "reason": 73,
+        "beliefs": 73,
+        "chopMoved": 73
+      },
+      "matched": {
+        "action": 73,
+        "reason": 73,
+        "beliefs": 73,
+        "chopMoved": 73,
+        "all": 73
+      }
+    }
+  ],
+  "table-contract": [
+    {
+      "uniqueViewsAndDecisions": 373,
+      "exactWithRepeat": 746,
+      "maxOrder": 59,
+      "finalTables": 6,
+      "dealsPerTable": 12,
+      "scoredPolicyForecasts": 60,
+      "upstreamErrors": [
+        {
+          "convention": "RefSieve",
+          "players": 2,
+          "error": "Invalid reference arrangement: 4 cards for 0 draws"
+        }
+      ],
+      "elapsed": {
+        "lastOrder": {
+          "requests": 6,
+          "nativeMs": 4,
+          "wasmMs": 7
+        },
+        "observations": {
+          "requests": 746,
+          "nativeMs": 129,
+          "wasmMs": 214
+        },
+        "sample": {
+          "requests": 72,
+          "nativeMs": 5,
+          "wasmMs": 3
+        },
+        "simulate": {
+          "requests": 72,
+          "nativeMs": 153,
+          "wasmMs": 307
+        },
+        "simulatePolicy": {
+          "requests": 72,
+          "nativeMs": 418,
+          "wasmMs": 964
+        },
+        "abbreviationEndgames": {
+          "requests": 14,
+          "nativeMs": 7,
+          "wasmMs": 2
+        }
+      }
+    }
+  ]
+}

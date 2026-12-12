@@ -4,15 +4,17 @@ import { closeSync, openSync, writeSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { Table, seededDeck } from "./table.mjs";
 import { reference } from "./reference.mjs";
+import catalog from "../catalog/variants.json" with { type: "json" };
 import { variants, resolveVariant } from "./reference/finesse-variants.js";
 
 const { values } = parseArgs({ options: {
   turns: {type:"string", default:"16"}, seed:{type:"string",default:"81001"},
   players:{type:"string",default:"2,3,4,5,6"}, convention:{type:"string",default:"HGroup"},
   levels:{type:"string",default:"1,5,11,14"}, variant:{type:"string"}, budget:{type:"string",default:"0"},
-  errors:{type:"string"},
+  errors:{type:"string"}, catalog:{type:"boolean"},
 }});
-const selected = values.variant?.split(",") ?? Object.keys(variants);
+if (values.variant && values.catalog) throw Error("Choose --variant or --catalog");
+const selected = values.catalog ? catalog.names.map(([name]) => name) : values.variant?.split(",") ?? Object.keys(variants);
 function integers(raw, min, max) {
   const values = raw.split(",").map(Number);
   if (!values.every(x => Number.isSafeInteger(x) && x >= min && x <= max)) throw Error("Invalid option: " + raw);

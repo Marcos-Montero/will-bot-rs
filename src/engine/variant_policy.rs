@@ -80,6 +80,20 @@ pub(super) fn focus_ids(
     if clue.kind == 1 && !positional {
         return possible.iter().filter(|id| id.rank == clue.value).collect();
     }
+    if clue.kind == 0 {
+        // find_colour_focus searches the named suit and the rainbow/prism
+        // suits. A special rank can receive every colour without changing
+        // which suits the H-Group player means by that colour.
+        let named = variant.colour_suit_index(clue.value);
+        return possible
+            .intersect(clue.possibilities(variant))
+            .iter()
+            .filter(|id| {
+                let suit = variant.suit_kind(id.suit_index);
+                named == Some(id.suit_index) || suit.rainbowish() || suit.prism()
+            })
+            .collect();
+    }
     possible.intersect(clue.possibilities(variant))
 }
 

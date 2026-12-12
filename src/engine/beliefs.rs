@@ -1077,9 +1077,21 @@ impl Game {
             direct = direct.subtract(saved);
         }
         let previous = self.thoughts[o].inferred;
-        direct = match super::focus::connected(
-            self, giver, target, clue, list, o, chop, direct, saves, positional,
-        ) {
+        let face = self.state.deck[o].identity;
+        // A giver cannot invoke find_own_finesses to recover a visible
+        // identity excluded by the literal clue's Good Touch eliminations.
+        // Trash finesses can explicitly restore a basic-trash identity.
+        let excluded = giver == self.state.seat && face.is_some_and(|id| {
+            !previous.contains(id) && !(self.level >= 14 && self.state.is_basic_trash(id))
+        });
+        let resolution = if excluded {
+            super::focus::Resolution::Matched(IdentitySet(0))
+        } else {
+            super::focus::connected(
+                self, giver, target, clue, list, o, chop, direct, saves, positional,
+            )
+        };
+        direct = match resolution {
             super::focus::Resolution::Matched(ids) => ids,
             super::focus::Resolution::Conflicting(ids) => {
                 self.thoughts[o].inferred = previous.intersect(ids);
@@ -1087,7 +1099,6 @@ impl Game {
                 return;
             }
         };
-        let face = self.state.deck[o].identity;
         // A visible match in the existing inferences resolves this clue
         // inside that set; Good Touch exclusions from before the focus stand.
         // A visible focus can be explained by retrying its true identity after

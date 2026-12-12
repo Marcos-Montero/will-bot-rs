@@ -1370,6 +1370,19 @@ fn direct_colour_ranks(
         return direct;
     }
     let s = &game.state;
+    // A real bluff plays another suit in place of the connecting rank.
+    // find_colour_focus omits the direct reading when that rank is critical.
+    let critical_bluffs: IdentitySet = alternatives
+        .iter()
+        .filter_map(|(id, steps)| {
+            let rank = s.stacks[usize::from(id.suit_index)] + 1;
+            let promised = Identity { rank, ..*id };
+            (steps.first().is_some_and(|step| matches!(step.kind, Kind::Bluff(_)))
+                && s.is_critical(promised)
+                && !saved(promised))
+            .then_some(promised)
+        })
+        .collect();
     let supplied: IdentitySet = alternatives
         .iter()
         .flat_map(|(_, steps)| steps)
@@ -1394,6 +1407,7 @@ fn direct_colour_ranks(
         .collect();
     // If even the real face was skipped, find_own_finesses retries the
     // true focus before adding the receiver's symmetric direct readings.
+    let supplied = supplied.union(critical_bluffs);
     if giver != s.seat && supplied.contains(actual) {
         direct
     } else {
@@ -2508,6 +2522,16 @@ pub fn connected(
         } else {
             direct
         };
+        // find_rank_focus stops searching after the hinted rank. With a
+        // positional clue below the current stack, only its next rank is a
+        // direct reading. Our own clue cannot recover a later visible focus
+        // by retrying find_own_finesses.
+        if positional && clue.kind == 1 && giver == s.seat {
+            let next_rank = s.stacks[usize::from(actual.suit_index)] + 1;
+            if clue.value < next_rank && actual.rank > next_rank {
+                return Resolution::Matched(direct);
+            }
+        }
         if saved(actual) {
             // A visible chop save may also be read as a play in another suit.
             // Rank saves already included in the direct set need no connector.
@@ -2661,6 +2685,26 @@ pub fn connected(
                     if let Kind::Playable(linked) = step.kind {
                         game.common.record_play_link(focus, linked, step.id);
                     }
+                }
+            }
+            // The original symmetric search runs only after a real focus matches.
+            // A special rank touched by every colour can then be another direct
+            // play for the receiver, even in a suit the giver did not name.
+            if clue.kind == 0 && target != s.seat && direct.contains(actual) {
+                let outside = game.thoughts[focus].inferred.subtract(possible);
+                for id in outside.iter().filter(|&id| s.is_playable(id)) {
+                    let duplicate = s.hands.iter().enumerate().any(|(seat, hand)| {
+                        hand.iter().copied().any(|order| {
+                            let thought = &game.common.thoughts[order];
+                            order != focus && thought.touched(s.deck[order].clued)
+                                && (if seat == target || seat == giver {
+                                    thought.inferred.only()
+                                } else {
+                                    game.players[target].identity(s, order, false, false)
+                                }) == Some(id)
+                        })
+                    });
+                    if !duplicate { ids = ids.union(IdentitySet::singleton(id)); }
                 }
             }
             return Resolution::Matched(direct.union(ids));
@@ -4052,12 +4096,11 @@ pub fn connected(
             clue,
             ambiguous: ambiguous || assign_through < steps.len(),
         };
-        // A shorter interpretation with the same visible focus also writes
-        // its notes. Its saved connectors constrain hidden layers in the
-        // longer follow-up when the two interpretations share a prefix.
-        // The prefix also stops at the first ambiguous receiver slot.
-        if let Some(end) = actual_prefix.filter(|&end| end <= assign_through) {
-            assignment.apply_path(game, steps[..end].iter().copied(), &mut assigned);
+        // Each interpretation matching the visible focus writes its own
+        // notes, up to the first ambiguous receiver slot on either path.
+        if let Some(end) = actual_prefix {
+            let shared = end.min(assign_through);
+            assignment.apply_path(game, steps[..shared].iter().copied(), &mut assigned);
         }
         assignment.apply_path(game, steps.into_iter().take(assign_through), &mut assigned);
         let resolved = direct.union(trash).union(other_possibilities).union(layered_prefixes).union(IdentitySet::singleton(actual));
