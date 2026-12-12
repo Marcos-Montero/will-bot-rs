@@ -1382,6 +1382,20 @@ fn direct_alternatives(
         .collect()
 }
 
+fn layered_playable(game: &Game, step: &Step) -> bool {
+    let Kind::Playable(linked) = step.kind else {
+        return false;
+    };
+    let s = &game.state;
+    s.hands[s.seat].iter().any(|&order| {
+        let t = &game.players[s.seat].thoughts[order];
+        linked & (1 << order) != 0
+            && !t.inferred.contains(step.id)
+            && t.uncertain
+            && t.finesse_ids.contains(step.id)
+    })
+}
+
 /// A colour skips a rank supplied by a known connector. An uncertain
 /// queued card that could be layered still leaves that rank on the focus.
 fn direct_colour_ranks(
@@ -1418,16 +1432,7 @@ fn direct_colour_ranks(
                 && match step.kind {
                     Kind::Known => true,
                     Kind::Prompt => s.deck[step.order].identity == Some(step.id),
-                    Kind::Playable(linked) => {
-                        s.is_critical(step.id)
-                            || !s.hands[s.seat].iter().any(|&o| {
-                                let t = &game.players[s.seat].thoughts[o];
-                                linked & (1 << o) != 0
-                                    && !t.inferred.contains(step.id)
-                                    && t.uncertain
-                                    && t.finesse_ids.contains(step.id)
-                            })
-                    }
+                    Kind::Playable(_) => s.is_critical(step.id) || !layered_playable(game, step),
                     _ => false,
                 }
         })
@@ -2710,8 +2715,21 @@ pub fn connected(
             // play of the same identity. That save cannot wait on a finesse.
             for (id, steps) in alternatives.into_iter().filter(|(id, _)| !saved(*id)) {
                 game.connections.note_important(s, focus, &steps);
-                game.connections
-                    .record(s, focus, id, true, &steps, &game.thoughts);
+                // A layered playable leaves the lower colour rank as a direct
+                // reading. Both ranks already occur in the focus possibilities,
+                // so their existing play link needs no symmetric wait.
+                let direct_play_link = clue.kind == 0
+                    && !s.is_critical(actual)
+                    && steps
+                        .iter()
+                        .all(|step| matches!(step.kind, Kind::Known | Kind::Playable(_)))
+                    && steps
+                        .iter()
+                        .any(|step| step.id == actual && layered_playable(game, step));
+                if !direct_play_link {
+                    game.connections
+                        .record(s, focus, id, true, &steps, &game.thoughts);
+                }
                 for step in steps {
                     if let Kind::Playable(linked) = step.kind {
                         game.common.record_play_link(focus, linked, step.id);

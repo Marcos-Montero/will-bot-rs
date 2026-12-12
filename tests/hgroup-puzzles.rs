@@ -265,3 +265,17 @@ fn a_colour_reclue_cannot_promise_a_rank_a_known_copy_already_supplies() {
     let result: Value = serde_json::from_str(&decide_json(&inspect.to_string()).unwrap()).unwrap();
     assert_eq!(result["common"][35]["reset"], true);
 }
+
+#[test]
+fn a_layered_playable_can_connect_a_colour_without_a_waiting_connection() {
+    // Both yellow 1 and yellow 2 were direct readings of the preceding clue.
+    // The rank-one clue now gives seats 0 and 4 a play, protecting both chops.
+    let observation: Value =
+        serde_json::from_str(include_str!("fixtures/layered-playable-colour.json")).unwrap();
+    let request = json!({"op":"decide","observation":observation,"endgameBudgetMs":0});
+    let choice: Value = serde_json::from_str(&decide_json(&request.to_string()).unwrap()).unwrap();
+    assert_eq!(
+        choice,
+        json!({"action":{"type":3,"target":0,"value":1},"reason":"alternative-save"})
+    );
+}
