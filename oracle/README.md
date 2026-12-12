@@ -154,4 +154,4 @@ normal H-Group clue ranking supplies its target and value. The
 The per-reason counts distinguish a disagreement about the selected branch
 from a disagreement about which physical clue to give.
 
-In the [clean d5183e5 audit](reports/d5183e5-endgames.json), all 505 reference endgame decisions matched on the physical action and reason on both native and WASM. These comprised 339 solver plays or discards, 126 solver-selected clues and 40 endgame stalls. The denominator counts the turns where the JavaScript reference selected one of these reasons.
+In the [clean b9d5de1 audit](reports/b9d5de1-endgames.json), all 505 reference endgame decisions matched on the physical action and reason on both native and WASM. These comprised 339 solver plays or discards, 126 solver-selected clues and 40 endgame stalls. The denominator counts the turns where the JavaScript reference selected one of these reasons.

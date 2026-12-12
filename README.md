@@ -51,24 +51,44 @@ positions use the H-Group fallback. Run `node scripts/check-rollouts.mjs` to
 compare complete forced and unforced continuations and the last winning play.
 A real deadline can expire at a different search node on another machine.
 
-## Migration status
+## Supported tables and migration status
+
+Base and Rainbow support 2 players with 5 cards, 3 with either 4 or 5 cards,
+and 4 or 5 players with 4 cards. H-Group levels are 1–11, 13 and 14.
 
 | Area | Verification and remaining work |
 |---|---|
 | State, events and observations | Physical orders, initial and replacement draws, touched orders, rainbow negatives, turn rotation, empty deck, malformed events and seat-local projection have regression tests. |
 | Sampling and simulation | Samples respect visible faces, clue evidence and the physical copy counts. Every simulated actor has a separate replay. Forced first actions share a referee deck. CI requires identical actions, reasons and final scores for five full paired forecasts with the search deadline expired. Live search can finish at different times on each target. |
-| H-Group | The port includes public and private elimination, links, projected stacks, finesses, bluffs, chop moves, discard signals, rewinds, clue search and urgent actions. Interpretation of waiting connections and subsequent move selection remain under differential test. |
+| H-Group | The port includes public and private elimination, links, projected stacks, finesses, bluffs, chop moves, discard signals, rewinds, clue search and urgent actions. The complete-game and upstream differential suites cover waiting connections and subsequent move selection. |
 | Final round | The bounded solver evaluates weighted hidden arrangements from the acting observer, with an optimistic bound and a deadline fallback. Fixtures cover three differently weighted arrangements and last-draw ordering. Strict checks include the final winning play. |
 | Browser | Public CI rebuilds the WASM offline from its source archive, exercises a real Chrome worker and compares both compiled targets. See the [benchmark report](benchmarks/README.md) for measured environments, revisions and trial data. |
 
 The [browser releases](https://github.com/Marcos-Montero/will-bot-rs/releases) include the worker, loader and corresponding offline-buildable source archive. CI checks the original upstream suite at its pinned revision, then replays its 169 reconstructible decisions and the 337 additional observers through both compiled targets. See the [fixture eligibility rules](oracle/upstream-suite/README.md).
 
-Revision 95fc257 reproduces the JS action, reason, complete private identity masks and common chop moves on **8,203/8,203 turns** from 130 complete games with an expired search deadline. JS, native and WASM also match across **2,043/2,043 observations** in the independent opening matrix, **169/169 decisions** from upstream and **337/337 nonacting views**. The complete-game comparison follows the JS trajectories one turn at a time. Paired forecast tests also run each engine's own continuation on the same initial physical deck. [Full-game audit](oracle/reports/95fc257-expired-deadline.json) · [Second seed](oracle/reports/95fc257-second-seed.json) · [Upstream results](oracle/reports/95fc257-upstream.json) · [Harness](oracle/README.md)
+With the endgame deadline expired, the JS reference, native Rust and WASM at
+`b9d5de1` agree on all **8,203 pre-turn observations** in the 130 recorded
+games, across every supported level, table size and variant. Each comparison
+requires an identical physical action, reason code, private possibility and
+inference masks, and chop-moved orders. They also agree on **2,043** opening
+observations and fixtures, **169** decisions from the upstream suite and
+**337** additional nonacting views. Five unforced forecasts on matching deals
+finish with the same 347 actions, reasons and final scores. [Full-game audit](oracle/reports/b9d5de1-expired-deadline.json) · [Second seed](oracle/reports/b9d5de1-second-seed.json) · [Upstream results](oracle/reports/b9d5de1-upstream.json) · [Forecast traces](oracle/reports/b9d5de1-paired-forecasts.json)
 
-To audit complete games at all supported tables, run the following command after building the CLI and WASM. The script caches seeded public-oracle observations per table, writes per-field counts and the first disagreement to `audit.json`, and exits nonzero for any remaining difference. Use `--filter base-2p-5c-` to run a single table. Timing figures and sample counts are tied to the revision that produced them.
+Six further, independently selected full games contribute **409/409** turns
+with all fields matching at the controlled deadline. Two alternative compatible
+deals produced identical decisions at every turn, and both compiled targets
+rejected all 409 observations containing a hidden face. [Independent review and seat privacy](oracle/reports/b9d5de1-independent-games.json)
+
+When the reference completed its live endgame search, native and WASM
+reproduced its physical choice and explanation on all **505** positions in
+this corpus. With an actual clock, one engine can finish while another takes
+the deadline fallback. See the [solver audit](oracle/reports/b9d5de1-endgames.json), [deadline measurements](oracle/reports/52a6d61-search-budgets.json), and [weighted five-player regression](oracle/reports/95fc257-search-branch.json).
+
+To audit complete games at all supported tables, run the following command after building the CLI and WASM. The script replays the recorded physical histories, caches oracle observations by table, and writes per-field counts and the first disagreement to `audit.json`. Any difference fails the run. Use `--filter base-2p-5c-` to run a single table. Timing figures and sample counts are tied to the revision that produced them.
 
 ```sh
-node scripts/audit-full.mjs --combined --cache /tmp/will-bot-audit --seed 1200 --turns 150 \
+node scripts/audit-full.mjs --recorded --combined --budget 0 --cache /tmp/will-bot-audit --seed 1200 --turns 150 \
   --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
 ```
 

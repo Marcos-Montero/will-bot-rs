@@ -1,0 +1,31 @@
+{
+  "revision": "b9d5de1e3aee8b1546c94c77b08edf53ce79f34b",
+  "seed": 7717,
+  "maxTurnsPerGame": 16,
+  "games": 130,
+  "seededObservations": 2020,
+  "namedFixtures": 23,
+  "matched": {
+    "JS/native": {
+      "action": 2043,
+      "reason": 2043,
+      "beliefs": 2043,
+      "chopMoved": 2043,
+      "all": 2043
+    },
+    "JS/wasm": {
+      "action": 2043,
+      "reason": 2043,
+      "beliefs": 2043,
+      "chopMoved": 2043,
+      "all": 2043
+    },
+    "native/wasm": {
+      "action": 2043,
+      "reason": 2043,
+      "beliefs": 2043,
+      "chopMoved": 2043,
+      "all": 2043
+    }
+  }
+}

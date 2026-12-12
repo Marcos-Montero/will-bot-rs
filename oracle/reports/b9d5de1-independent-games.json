@@ -1,0 +1,842 @@
+{
+  "revision": "b9d5de1e3aee8b1546c94c77b08edf53ce79f34b",
+  "pinnedJavaScript": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+  "environment": {
+    "native": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "node": "v26.5.1",
+    "system": "macOS-26.5.2-arm64-arm-64bit",
+    "nativeSha256": "4e0fe3782839a3c87db6339ee94287cc25702371b9057c9d3cddde1b7179e542",
+    "wasmSha256": "88b7a5f930478c93e6aa3880da9076a423986285474945592eae374f82786971",
+    "cpu": "Apple M3 Pro",
+    "sourceArchiveSha256": "ac500dddd4eb81ebf9091d4d746170039770ab4d0129308e9ee2ab8dfe70531a",
+    "version": "0.1.0"
+  },
+  "summary": {
+    "games": 6,
+    "turns": 409,
+    "byEndgameBudgetMs": {
+      "0": {
+        "JS/native": {
+          "action": 409,
+          "reason": 409,
+          "beliefs": 409,
+          "chopMoved": 409,
+          "all": 409
+        },
+        "JS/wasm": {
+          "action": 409,
+          "reason": 409,
+          "beliefs": 409,
+          "chopMoved": 409,
+          "all": 409
+        },
+        "native/wasm": {
+          "action": 409,
+          "reason": 409,
+          "beliefs": 409,
+          "chopMoved": 409,
+          "all": 409
+        }
+      },
+      "30000": {
+        "JS/native": {
+          "action": 407,
+          "reason": 403,
+          "beliefs": 409,
+          "chopMoved": 409,
+          "all": 403
+        },
+        "JS/wasm": {
+          "action": 407,
+          "reason": 403,
+          "beliefs": 409,
+          "chopMoved": 409,
+          "all": 403
+        },
+        "native/wasm": {
+          "action": 409,
+          "reason": 409,
+          "beliefs": 409,
+          "chopMoved": 409,
+          "all": 409
+        }
+      }
+    },
+    "privacy": {
+      "sampledHiddenHandsDiffer": 404,
+      "sampledFuturesDiffer": 396,
+      "contaminatedDrawsRejected": 409
+    }
+  },
+  "method": "Six synthetic game trajectories are reconstructed from their recorded card orders and actions. Each active seat receives only its own observation. Actions and private notes are recomputed by the pinned JavaScript, the clean native CLI, and WASM through its shipped loader. The 30000 ms limit is a real clock and may yield different search depths when repeated.",
+  "budgetDefinitions": {
+    "0": "The deadline has expired on the first search clock check. Normal H-Group selection handles observations where the solver falls back.",
+    "30000": "30 second real-time upper bound per decision, including solver fallback if it expires."
+  },
+  "reproduce": [
+    "git checkout b9d5de1e3aee8b1546c94c77b08edf53ce79f34b",
+    "cargo build --release --locked --bin will-bot",
+    "scripts/build-wasm.sh",
+    "node oracle/trajectories.mjs --seed SEED --filter GAME > /tmp/table.ndjson",
+    "node oracle/compare.mjs --input /tmp/table.ndjson --combined --budget 0 --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm",
+    "node oracle/compare.mjs --input /tmp/table.ndjson --combined --budget 30000 --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm",
+    "node scripts/check-seat-privacy.mjs --input /tmp/table.ndjson --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm"
+  ],
+  "trajectorySeeds": {
+    "32602": [
+      "base-3p-4c-h5-s32702",
+      "rainbow-4p-4c-h11-s32903"
+    ],
+    "30419": [
+      "base-2p-5c-h1-s30419",
+      "rainbow-3p-4c-h5-s30520"
+    ],
+    "33106": [
+      "base-5p-4c-h6-s33506",
+      "rainbow-2p-5c-h10-s33107"
+    ]
+  },
+  "games": [
+    {
+      "game": "base-2p-5c-h1-s30419",
+      "turns": 64,
+      "observationSha256": "9d0902c628410412f1c3386c34c0a4e955e90c055d053ca682d3d1cb6bab7b31",
+      "privacy": {
+        "seats": 2,
+        "sampledHiddenHandsDiffer": 63,
+        "sampledFuturesDiffer": 64,
+        "contaminatedDrawsRejected": 64
+      },
+      "budgets": {
+        "0": {
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          },
+          "differences": []
+        },
+        "30000": {
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          },
+          "differences": []
+        }
+      }
+    },
+    {
+      "game": "base-3p-4c-h5-s32702",
+      "turns": 60,
+      "observationSha256": "3955407ef37b30f0d9cf97353251cd94cdadfb186671a8b5bf48481820539d7b",
+      "privacy": {
+        "seats": 3,
+        "sampledHiddenHandsDiffer": 60,
+        "sampledFuturesDiffer": 58,
+        "contaminatedDrawsRejected": 60
+      },
+      "budgets": {
+        "0": {
+          "matched": {
+            "JS/native": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            }
+          },
+          "differences": []
+        },
+        "30000": {
+          "matched": {
+            "JS/native": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            }
+          },
+          "differences": []
+        }
+      }
+    },
+    {
+      "game": "base-5p-4c-h6-s33506",
+      "turns": 53,
+      "observationSha256": "49cfcacbe6267a3036aad3abf84a2a50e205d7f53d7c1255bde7e286488543d4",
+      "privacy": {
+        "seats": 5,
+        "sampledHiddenHandsDiffer": 53,
+        "sampledFuturesDiffer": 48,
+        "contaminatedDrawsRejected": 53
+      },
+      "budgets": {
+        "0": {
+          "matched": {
+            "JS/native": {
+              "action": 53,
+              "reason": 53,
+              "beliefs": 53,
+              "chopMoved": 53,
+              "all": 53
+            },
+            "JS/wasm": {
+              "action": 53,
+              "reason": 53,
+              "beliefs": 53,
+              "chopMoved": 53,
+              "all": 53
+            },
+            "native/wasm": {
+              "action": 53,
+              "reason": 53,
+              "beliefs": 53,
+              "chopMoved": 53,
+              "all": 53
+            }
+          },
+          "differences": []
+        },
+        "30000": {
+          "matched": {
+            "JS/native": {
+              "action": 52,
+              "reason": 51,
+              "beliefs": 53,
+              "chopMoved": 53,
+              "all": 51
+            },
+            "JS/wasm": {
+              "action": 52,
+              "reason": 51,
+              "beliefs": 53,
+              "chopMoved": 53,
+              "all": 51
+            },
+            "native/wasm": {
+              "action": 53,
+              "reason": 53,
+              "beliefs": 53,
+              "chopMoved": 53,
+              "all": 53
+            }
+          },
+          "differences": [
+            {
+              "pair": "JS/native",
+              "id": "base-5p-4c-h6-s33506-t43",
+              "different": [
+                "reason"
+              ],
+              "first": "reason",
+              "want": "five",
+              "got": "endgame-search",
+              "expectedAction": {
+                "type": 0,
+                "target": 13
+              },
+              "expectedReason": "five",
+              "gotAction": {
+                "target": 13,
+                "type": 0
+              },
+              "gotReason": "endgame-search"
+            },
+            {
+              "pair": "JS/native",
+              "id": "base-5p-4c-h6-s33506-t44",
+              "different": [
+                "action",
+                "reason"
+              ],
+              "first": "action",
+              "want": {
+                "type": 0,
+                "target": 20
+              },
+              "got": {
+                "target": 3,
+                "type": 3,
+                "value": 4
+              },
+              "expectedAction": {
+                "type": 0,
+                "target": 20
+              },
+              "expectedReason": "priority-play",
+              "gotAction": {
+                "target": 3,
+                "type": 3,
+                "value": 4
+              },
+              "gotReason": "endgame-clue"
+            },
+            {
+              "pair": "JS/wasm",
+              "id": "base-5p-4c-h6-s33506-t43",
+              "different": [
+                "reason"
+              ],
+              "first": "reason",
+              "want": "five",
+              "got": "endgame-search",
+              "expectedAction": {
+                "type": 0,
+                "target": 13
+              },
+              "expectedReason": "five",
+              "gotAction": {
+                "target": 13,
+                "type": 0
+              },
+              "gotReason": "endgame-search"
+            },
+            {
+              "pair": "JS/wasm",
+              "id": "base-5p-4c-h6-s33506-t44",
+              "different": [
+                "action",
+                "reason"
+              ],
+              "first": "action",
+              "want": {
+                "type": 0,
+                "target": 20
+              },
+              "got": {
+                "target": 3,
+                "type": 3,
+                "value": 4
+              },
+              "expectedAction": {
+                "type": 0,
+                "target": 20
+              },
+              "expectedReason": "priority-play",
+              "gotAction": {
+                "target": 3,
+                "type": 3,
+                "value": 4
+              },
+              "gotReason": "endgame-clue"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "game": "rainbow-2p-5c-h10-s33107",
+      "turns": 89,
+      "observationSha256": "d825fa545fdddfe620e630d7384f4ded5870e7faa1f25241e5fae0d14fdcf480",
+      "privacy": {
+        "seats": 2,
+        "sampledHiddenHandsDiffer": 88,
+        "sampledFuturesDiffer": 87,
+        "contaminatedDrawsRejected": 89
+      },
+      "budgets": {
+        "0": {
+          "matched": {
+            "JS/native": {
+              "action": 89,
+              "reason": 89,
+              "beliefs": 89,
+              "chopMoved": 89,
+              "all": 89
+            },
+            "JS/wasm": {
+              "action": 89,
+              "reason": 89,
+              "beliefs": 89,
+              "chopMoved": 89,
+              "all": 89
+            },
+            "native/wasm": {
+              "action": 89,
+              "reason": 89,
+              "beliefs": 89,
+              "chopMoved": 89,
+              "all": 89
+            }
+          },
+          "differences": []
+        },
+        "30000": {
+          "matched": {
+            "JS/native": {
+              "action": 88,
+              "reason": 86,
+              "beliefs": 89,
+              "chopMoved": 89,
+              "all": 86
+            },
+            "JS/wasm": {
+              "action": 88,
+              "reason": 86,
+              "beliefs": 89,
+              "chopMoved": 89,
+              "all": 86
+            },
+            "native/wasm": {
+              "action": 89,
+              "reason": 89,
+              "beliefs": 89,
+              "chopMoved": 89,
+              "all": 89
+            }
+          },
+          "differences": [
+            {
+              "pair": "JS/native",
+              "id": "rainbow-2p-5c-h10-s33107-t78",
+              "different": [
+                "action",
+                "reason"
+              ],
+              "first": "action",
+              "want": {
+                "type": 0,
+                "target": 54
+              },
+              "got": {
+                "target": 1,
+                "type": 3,
+                "value": 4
+              },
+              "expectedAction": {
+                "type": 0,
+                "target": 54
+              },
+              "expectedReason": "priority-play",
+              "gotAction": {
+                "target": 1,
+                "type": 3,
+                "value": 4
+              },
+              "gotReason": "endgame-clue"
+            },
+            {
+              "pair": "JS/native",
+              "id": "rainbow-2p-5c-h10-s33107-t79",
+              "different": [
+                "reason"
+              ],
+              "first": "reason",
+              "want": "endgame-stall",
+              "got": "endgame-clue",
+              "expectedAction": {
+                "type": 3,
+                "value": 1,
+                "target": 0
+              },
+              "expectedReason": "endgame-stall",
+              "gotAction": {
+                "target": 0,
+                "type": 3,
+                "value": 1
+              },
+              "gotReason": "endgame-clue"
+            },
+            {
+              "pair": "JS/native",
+              "id": "rainbow-2p-5c-h10-s33107-t80",
+              "different": [
+                "reason"
+              ],
+              "first": "reason",
+              "want": "partner-play-clue",
+              "got": "endgame-clue",
+              "expectedAction": {
+                "type": 3,
+                "value": 4,
+                "target": 1
+              },
+              "expectedReason": "partner-play-clue",
+              "gotAction": {
+                "target": 1,
+                "type": 3,
+                "value": 4
+              },
+              "gotReason": "endgame-clue"
+            },
+            {
+              "pair": "JS/wasm",
+              "id": "rainbow-2p-5c-h10-s33107-t78",
+              "different": [
+                "action",
+                "reason"
+              ],
+              "first": "action",
+              "want": {
+                "type": 0,
+                "target": 54
+              },
+              "got": {
+                "target": 1,
+                "type": 3,
+                "value": 4
+              },
+              "expectedAction": {
+                "type": 0,
+                "target": 54
+              },
+              "expectedReason": "priority-play",
+              "gotAction": {
+                "target": 1,
+                "type": 3,
+                "value": 4
+              },
+              "gotReason": "endgame-clue"
+            },
+            {
+              "pair": "JS/wasm",
+              "id": "rainbow-2p-5c-h10-s33107-t79",
+              "different": [
+                "reason"
+              ],
+              "first": "reason",
+              "want": "endgame-stall",
+              "got": "endgame-clue",
+              "expectedAction": {
+                "type": 3,
+                "value": 1,
+                "target": 0
+              },
+              "expectedReason": "endgame-stall",
+              "gotAction": {
+                "target": 0,
+                "type": 3,
+                "value": 1
+              },
+              "gotReason": "endgame-clue"
+            },
+            {
+              "pair": "JS/wasm",
+              "id": "rainbow-2p-5c-h10-s33107-t80",
+              "different": [
+                "reason"
+              ],
+              "first": "reason",
+              "want": "partner-play-clue",
+              "got": "endgame-clue",
+              "expectedAction": {
+                "type": 3,
+                "value": 4,
+                "target": 1
+              },
+              "expectedReason": "partner-play-clue",
+              "gotAction": {
+                "target": 1,
+                "type": 3,
+                "value": 4
+              },
+              "gotReason": "endgame-clue"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "game": "rainbow-3p-4c-h5-s30520",
+      "turns": 69,
+      "observationSha256": "c030f02acf0d8269cdffc5a2a867db06783ac18c3596eeb7198105834e2be23c",
+      "privacy": {
+        "seats": 3,
+        "sampledHiddenHandsDiffer": 68,
+        "sampledFuturesDiffer": 69,
+        "contaminatedDrawsRejected": 69
+      },
+      "budgets": {
+        "0": {
+          "matched": {
+            "JS/native": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 69
+            },
+            "JS/wasm": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 69
+            },
+            "native/wasm": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 69
+            }
+          },
+          "differences": []
+        },
+        "30000": {
+          "matched": {
+            "JS/native": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 69
+            },
+            "JS/wasm": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 69
+            },
+            "native/wasm": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 69
+            }
+          },
+          "differences": []
+        }
+      }
+    },
+    {
+      "game": "rainbow-4p-4c-h11-s32903",
+      "turns": 74,
+      "observationSha256": "0e043f3830d4dd5b39d983cd184f75fdc95dc71b39ac4a753df3a63da4aad1da",
+      "privacy": {
+        "seats": 4,
+        "sampledHiddenHandsDiffer": 72,
+        "sampledFuturesDiffer": 70,
+        "contaminatedDrawsRejected": 74
+      },
+      "budgets": {
+        "0": {
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            },
+            "native/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            }
+          },
+          "differences": []
+        },
+        "30000": {
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 73,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 73
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 73,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 73
+            },
+            "native/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            }
+          },
+          "differences": [
+            {
+              "pair": "JS/native",
+              "id": "rainbow-4p-4c-h11-s32903-t64",
+              "different": [
+                "reason"
+              ],
+              "first": "reason",
+              "want": "priority-play",
+              "got": "endgame-search",
+              "expectedAction": {
+                "type": 0,
+                "target": 23
+              },
+              "expectedReason": "priority-play",
+              "gotAction": {
+                "target": 23,
+                "type": 0
+              },
+              "gotReason": "endgame-search"
+            },
+            {
+              "pair": "JS/wasm",
+              "id": "rainbow-4p-4c-h11-s32903-t64",
+              "different": [
+                "reason"
+              ],
+              "first": "reason",
+              "want": "priority-play",
+              "got": "endgame-search",
+              "expectedAction": {
+                "type": 0,
+                "target": 23
+              },
+              "expectedReason": "priority-play",
+              "gotAction": {
+                "target": 23,
+                "type": 0
+              },
+              "gotReason": "endgame-search"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "adaptedOracleTree": "8e3f32ad6e2c3650a11b898bc65b73c3d7d22e25",
+  "privacyMethod": "For both compiled engines, each active seat received an observation with its own draws redacted. Injecting either sampled deck into an analysis request left all returned fields unchanged, and revealing one of the observer\u2019s own draws produced a validation error. Two seeds generated compatible worlds. Hidden-hand and future counts indicate where these worlds actually differed; partial or fully exhausted decks can force the same result.",
+  "budgetDiagnostics": {
+    "method": "For the observations with different 30-second decisions or reasons, replay the pre-turn observation, set game.state.options.endgameBudgetMs to 30000, and call the pinned solve_game(game, game.state.ourPlayerIndex, find_all_clues, find_all_discards). These are separate trials. The 180-second trials repeat the full JS decision using reference(observation, 180000). Timings include other validation activity on the machine.",
+    "jsSolver30s": [
+      {
+        "id": "base-5p-4c-h6-s33506-t43",
+        "budget": 30000,
+        "outcome": "fallback",
+        "explanation": "timed out",
+        "ms": 30008
+      },
+      {
+        "id": "base-5p-4c-h6-s33506-t44",
+        "budget": 30000,
+        "outcome": "fallback",
+        "explanation": "timed out",
+        "ms": 30078
+      },
+      {
+        "id": "rainbow-2p-5c-h10-s33107-t78",
+        "budget": 30000,
+        "outcome": "fallback",
+        "explanation": "timed out",
+        "ms": 30002
+      },
+      {
+        "id": "rainbow-2p-5c-h10-s33107-t79",
+        "budget": 30000,
+        "outcome": "fallback",
+        "explanation": "timed out",
+        "ms": 30011
+      },
+      {
+        "id": "rainbow-2p-5c-h10-s33107-t80",
+        "budget": 30000,
+        "outcome": "fallback",
+        "explanation": "timed out",
+        "ms": 30019
+      },
+      {
+        "id": "rainbow-4p-4c-h11-s32903-t64",
+        "budget": 30000,
+        "outcome": "fallback",
+        "explanation": "timed out",
+        "ms": 30050
+      }
+    ],
+    "jsDecision180s": [
+      {
+        "id": "base-5p-4c-h6-s33506-t44",
+        "budget": 180000,
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 3
+        },
+        "reason": "endgame-clue",
+        "ms": 38054,
+        "matchesCompiledAt30s": true
+      }
+    ],
+    "reproduce": "node oracle/diagnose.mjs --input /tmp/table.ndjson --id GAME-tTURN --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm --budgets 30000,180000 --trace-solver"
+  }
+}
