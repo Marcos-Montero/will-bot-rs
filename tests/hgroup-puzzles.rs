@@ -3,6 +3,24 @@ use serde_json::{json, Value};
 use will_bot_rs::decide_json;
 
 #[test]
+fn a_delayed_reading_of_a_self_prompt_leaves_the_chop_unsafe() {
+    // Synthetic two-seat rainbow deal 10006. The 3 clue may ask for a
+    // white 2 after its 1, so it cannot protect the yellow 5 on chop.
+    let observation: Value =
+        serde_json::from_str(include_str!("fixtures/rainbow-self-prompt-save.json")).unwrap();
+    let input = json!({"op":"inspect-clue-safety","observation":observation,"target":0,
+                       "clue":{"type":1,"value":3}});
+    let safety: Value = serde_json::from_str(&decide_json(&input.to_string()).unwrap()).unwrap();
+    assert_eq!(safety, json!({"safe":false,"discard":10}));
+    let input = json!({"op":"decide","observation":observation,"endgameBudgetMs":0});
+    let decision: Value = serde_json::from_str(&decide_json(&input.to_string()).unwrap()).unwrap();
+    assert_eq!(
+        decision,
+        json!({"action":{"type":3,"target":0,"value":5},"reason":"save"})
+    );
+}
+
+#[test]
 fn a_self_prompt_after_a_finesse_requires_level_two() {
     // Finesse synthetic deal 10001, normal, three seats, turn seven.
     // A red 1 played after the 3 clue only demonstrates a red focus if

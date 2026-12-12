@@ -3169,10 +3169,14 @@ pub fn connected(
         let own_prompt = steps
             .iter()
             .any(|step| s.deck[step.order].owner == s.seat && matches!(step.kind, Kind::Prompt));
+        // A recipient cannot see the suit of a card they are prompted to
+        // play. Include its rank when searching their alternative readings.
         let receiver_ranks = steps
             .iter()
             .filter(|step| {
-                s.deck[step.order].owner == target && matches!(step.kind, Kind::Finesse(_))
+                s.deck[step.order].owner == target
+                    && (matches!(step.kind, Kind::Finesse(_))
+                        || giver == s.seat && clue.kind == 1 && matches!(step.kind, Kind::Prompt))
             })
             .fold(0u8, |mask, step| mask | (1 << step.id.rank));
         let external_finesse = steps.iter().any(|step| {
