@@ -217,3 +217,23 @@ fn rainbow_clue_values_include_visible_prompts_and_privately_known_giver_cards()
         );
     }
 }
+
+#[test]
+fn a_colour_reclue_cannot_promise_a_rank_a_known_copy_already_supplies() {
+    // At turn 53 seat 2 can see the other white 3 (order 32) after the
+    // known white 2 (33). Re-cluing white 3 (35) would reset that focus.
+    let mut observation: Value =
+        serde_json::from_str(include_str!("fixtures/colour-reclue-known-connector.json")).unwrap();
+    let decide = json!({"op":"decide","observation":observation,"endgameBudgetMs":0});
+    let result: Value = serde_json::from_str(&decide_json(&decide.to_string()).unwrap()).unwrap();
+    assert_eq!(
+        result,
+        json!({"action":{"type":2,"target":3,"value":4},"reason":"endgame-stall"})
+    );
+    observation["events"].as_array_mut().unwrap().push(json!({
+        "type":"clue", "giver":2, "target":1, "clue":{"type":0,"value":4}, "list":[35]
+    }));
+    let inspect = json!({"op":"inspect-views","observation":observation});
+    let result: Value = serde_json::from_str(&decide_json(&inspect.to_string()).unwrap()).unwrap();
+    assert_eq!(result["common"][35]["reset"], true);
+}

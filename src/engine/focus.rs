@@ -3110,13 +3110,28 @@ pub fn connected(
         let Some(steps) = ordinary else {
             return Resolution::Matched(direct);
         };
-        if clue.kind == 1
-            && giver == s.seat
-            && rank_already_connected(&search, focus, actual, &steps)
-        {
-            // The giver already sees this rank connected elsewhere. The clue
-            // cannot ask for another copy of it after the same lead-in.
-            return Resolution::Matched(direct);
+        if giver == s.seat {
+            let passed_rank = match clue.kind {
+                1 => rank_already_connected(&search, focus, actual, &steps),
+                // The colour search continues through already known copies, up
+                // to the last connecting rank. Its focus must be a later rank.
+                0 if actual.rank < s.max_ranks[actual.suit_index as usize] => search
+                    .known_order(actual, |order| {
+                        order != focus && !steps.iter().any(|step| step.order == order)
+                    })
+                    .is_some_and(|order| {
+                        // A card only just identified by this clue cannot move
+                        // the focus past its rank while that focus could be it.
+                        !list.contains(&order)
+                            || s.deck[order].clues.len() > 1
+                            || game.thoughts[order].possible.len() == 1
+                            || !game.thoughts[focus].inferred.contains(actual)
+                    }),
+                _ => false,
+            };
+            if passed_rank {
+                return Resolution::Matched(direct);
+            }
         }
         // A truthful slot in our hand may still be a bluff to us, including
         // when the clue refocuses a previously touched card.
