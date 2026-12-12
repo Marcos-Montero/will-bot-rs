@@ -295,7 +295,10 @@ impl Game {
             .all(|id| self.state.is_playable(id))
         {
             self.common.thoughts[fresh[0]].focused = true;
-        } else if loaded {
+        } else if hand
+            .iter()
+            .any(|&o| self.symmetric_playable(&self.common, o) || self.common.trash(&self.state, o))
+        {
             let ids = self.playable_ids();
             if ids.iter().any(|id| id.rank == clue.value) {
                 let c = &mut self.common.thoughts[fresh[0]];

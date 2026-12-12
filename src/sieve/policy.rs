@@ -466,23 +466,31 @@ impl Game {
             }
     }
 
-    fn candidate_clues(&self, options: &Options) -> Result<Vec<Choice>, String> {
+    fn fix_targets(&self) -> Vec<usize> {
         let s = &self.state;
         let partner = s.next_player(s.seat);
-        let mut clues = vec![];
         let fix_view = if self.rules == Rules::Referential {
             &self.players[partner]
         } else {
             &self.common
         };
-        let fixes = s.hands[partner]
+        s.hands[partner]
             .iter()
             .copied()
             .filter(|&o| {
-                self.symmetric_playable(fix_view, o)
-                    && s.deck[o].identity.is_some_and(|id| !s.is_playable(id))
+                (match self.rules {
+                    Rules::Referential => self.symmetric_playable(fix_view, o),
+                    Rules::Playful => self.playable(fix_view, o),
+                }) && s.deck[o].identity.is_some_and(|id| !s.is_playable(id))
             })
-            .collect::<Vec<_>>();
+            .collect()
+    }
+
+    fn candidate_clues(&self, options: &Options) -> Result<Vec<Choice>, String> {
+        let s = &self.state;
+        let partner = s.next_player(s.seat);
+        let mut clues = vec![];
+        let fixes = self.fix_targets();
         let actor = s.current_player;
         for action in (0..s.player_count())
             .filter(|&p| p != actor && s.clue_tokens > 0)
@@ -578,7 +586,12 @@ impl Game {
         }
     }
 
-    fn playful_choice(&self, opts: &Options, clues: &[Choice]) -> Option<Choice> {
+    fn playful_choice(
+        &self,
+        opts: &Options,
+        clues: &[Choice],
+        evaluated_clue: &mut bool,
+    ) -> Option<Choice> {
         let s = &self.state;
         let me = &self.players[s.seat];
         let p = s.next_player(s.seat);
@@ -629,18 +642,19 @@ impl Game {
             if fix.is_some() {
                 return fix;
             }
+            let touches_chop = |c: &Choice| {
+                c.action.kind == 2
+                    && c.action
+                        .as_clue()
+                        .unwrap()
+                        .possibilities(s.variant)
+                        .contains(id)
+            };
+            *evaluated_clue |= clues.iter().any(|c| !touches_chop(c));
             let usable = clues
                 .iter()
                 .copied()
-                .filter(|c| {
-                    c.value > 0.
-                        && !(c.action.kind == 2
-                            && c.action
-                                .as_clue()
-                                .unwrap()
-                                .possibilities(s.variant)
-                                .contains(id))
-                })
+                .filter(|c| c.value > 0. && !touches_chop(c))
                 .collect::<Vec<_>>();
             return best(&usable).or_else(discard);
         }
@@ -756,6 +770,7 @@ impl Game {
         if s.clue_tokens == 0 {
             return discard();
         }
+        *evaluated_clue |= !clues.is_empty();
         let top = best(clues)?;
         if top.value <= 0.25 {
             if let Some(lock) = clues.iter().rev().find(|c| c.value == -2.) {
@@ -780,9 +795,19 @@ impl Game {
                 a
             }
         });
-        let playful = (self.rules == Rules::Playful)
-            .then(|| self.playful_choice(&opts, &choices))
-            .flatten();
+        let playful = if self.rules == Rules::Playful {
+            // find_fix_clue and clue_value each simulate a clue only on the
+            // selected policy branches. A direct play can still succeed at
+            // the maximum replay depth.
+            let mut evaluated_clue = self.playful_copy_depth > 98 && !self.fix_targets().is_empty();
+            let choice = self.playful_choice(&opts, &choices, &mut evaluated_clue);
+            if evaluated_clue {
+                self.check_copy_depth(3)?;
+            }
+            choice
+        } else {
+            None
+        };
         let no_discard =
             s.clue_tokens == 8 || s.pace() == 0 && (!choices.is_empty() || !opts.plays.is_empty());
         let mut add_card = |o: usize, play: bool, value: f64, reason| {

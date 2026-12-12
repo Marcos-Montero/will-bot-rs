@@ -23,13 +23,11 @@ const { values } = parseArgs({
   },
 });
 const limit = Number(values.turns),
-  seed = Number(values.seed);
+  seeds = values.seed.split(",").map(Number);
 if (
   !Number.isInteger(limit) ||
   limit <= 0 ||
-  !Number.isInteger(seed) ||
-  seed < 0 ||
-  seed > 0xffffffff
+  !seeds.every(seed => Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
 )
   throw Error("Invalid turn count or seed");
 const oracleErrors = [], rejected = [], rows = [];
@@ -104,37 +102,39 @@ if (values.input) {
       if (![2, 3, 4, 5, 6].includes(n)) throw Error("Invalid player count");
       if (convention === "PlayfulSieve" && n !== 2) continue;
       for (const variant of values.variant.split(",")) {
-        const table = new Table(
-          variant,
-          1,
-          n,
-          [0, 0, 5, 5, 4, 4, 3][n],
-          seededDeck(variant, seed),
-        );
-        for (let turn = 0; turn < limit; turn++) {
-          const observation = { ...table.observe(), convention };
-          const id = [
-            convention,
+        for (const seed of seeds) {
+          const table = new Table(
             variant,
-            n + "p",
-            "s" + seed,
-            "t" + turn,
-          ].join("-");
-          const action = await record(id, observation);
-          if (!action) break;
-          try {
-            table.move(action);
-          } catch (e) {
-            oracleErrors.push({ id, phase: "apply", message: e.message });
-            break;
-          }
-          if (
-            table.remainingTurns === 0 ||
-            table.strikes === 3 ||
-            table.stacks.every((x) => x === 5)
-          ) {
-            completedGames++;
-            break;
+            1,
+            n,
+            [0, 0, 5, 5, 4, 4, 3][n],
+            seededDeck(variant, seed),
+          );
+          for (let turn = 0; turn < limit; turn++) {
+            const observation = { ...table.observe(), convention };
+            const id = [
+              convention,
+              variant,
+              n + "p",
+              "s" + seed,
+              "t" + turn,
+            ].join("-");
+            const action = await record(id, observation);
+            if (!action) break;
+            try {
+              table.move(action);
+            } catch (e) {
+              oracleErrors.push({ id, phase: "apply", message: e.message });
+              break;
+            }
+            if (
+              table.remainingTurns === 0 ||
+              table.strikes === 3 ||
+              table.stacks.every((x) => x === 5)
+            ) {
+              completedGames++;
+              break;
+            }
           }
         }
       }

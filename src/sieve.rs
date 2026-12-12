@@ -58,6 +58,7 @@ struct Game {
     // Playful initially freezes the observer's private Card and replaces it on
     // the first clue patch or elimination. Its shallowCopy retains that Card.
     frozen_draws: Vec<(usize, IdentitySet)>,
+    playful_copy_depth: usize,
     last_was_lock: Vec<bool>,
     reasoning: Vec<usize>,
     waiting: Vec<connections::Waiting>,
@@ -101,6 +102,7 @@ impl Game {
             permission: 0,
             shifts: vec![],
             frozen_draws: vec![],
+            playful_copy_depth: 0,
             public_faces_at_rewind: vec![None; obs.variant.deck_size()],
             last_was_lock: vec![false; obs.player_count],
             reasoning: vec![],
@@ -112,9 +114,14 @@ impl Game {
         };
         let mut blank = game.clone();
         let mut identified = vec![None; obs.variant.deck_size()];
+        let mut rewinding = false;
         loop {
             let mut restart = false;
             for (i, e) in obs.events.iter().enumerate() {
+                // handle_action first appends to history, before it reads the event.
+                if game.rules == Rules::Playful {
+                    game.check_copy_depth(1)?;
+                }
                 let reveal = match *e {
                     Event::Play {
                         player_index,
@@ -125,12 +132,12 @@ impl Game {
                         Some((order, Identity { suit_index, rank }, true))
                     }
                     Event::Discard {
-                        player_index,
                         order,
                         suit_index,
                         rank,
                         failed,
-                    } if game.rules == Rules::Playful && player_index == obs.seat => {
+                        ..
+                    } if game.rules == Rules::Playful => {
                         Some((order, Identity { suit_index, rank }, failed))
                     }
                     _ => None,
@@ -142,6 +149,15 @@ impl Game {
                         return Err(format!("event {i}: invalid revealed identity"));
                     }
 
+                    if game.rules == Rules::Playful
+                        && game
+                            .state
+                            .deck
+                            .get(order)
+                            .is_some_and(|c| c.identity.is_none())
+                    {
+                        game.check_copy_depth(2)?;
+                    }
                     if game.writes_frozen_face(order) {
                         game.state
                             .clone()
@@ -156,7 +172,9 @@ impl Game {
                                 card.inferred.only() != Some(id)
                             } else {
                                 force
-                                    || !card.inferred.contains(id) && !game.state.is_basic_trash(id)
+                                    || (card.possible.only().is_none()
+                                        && !card.inferred.contains(id)
+                                        && !game.revealed_trash(order, id))
                             })
                         {
                             // Check the original event before putting its now-public
@@ -165,6 +183,10 @@ impl Game {
                                 .clone()
                                 .apply(e)
                                 .map_err(|s| format!("event {i}: {s}"))?;
+                            if game.rules == Rules::Playful && matches!(e, Event::Discard { .. }) {
+                                // interpret_discard applies onDiscard before testing for a rewind.
+                                game.check_copy_depth(4)?;
+                            }
                             identified[order] = Some(id);
                             blank.remember_reveals(&game);
                             game = blank.clone();
@@ -172,6 +194,9 @@ impl Game {
                             break;
                         }
                     }
+                }
+                if game.rules == Rules::Playful {
+                    game.count_replay_copies(e)?;
                 }
                 game.apply(e).map_err(|s| format!("event {i}: {s}"))?;
                 if let Some((order, id)) = game.pending_identify.take() {
@@ -196,6 +221,10 @@ impl Game {
                     || matches!(e, Event::Draw { .. })
                         && game.state.deck.len() == obs.player_count * obs.hand_size;
                 if boundary {
+                    if rewinding && matches!(e, Event::Draw { .. }) && obs.opening.is_some() {
+                        // Test and recorded openings capture a post-deal rewind base.
+                        game.playful_copy_depth = 0;
+                    }
                     #[cfg(feature = "upstream-fixtures")]
                     if matches!(e, Event::Draw { .. }) {
                         crate::engine::fixture::apply_views(
@@ -217,6 +246,13 @@ impl Game {
                         .collect::<Vec<_>>();
                     for order in keys {
                         let id = identified[order].unwrap();
+                        if game.rules == Rules::Playful {
+                            // identify appends history, rewrites an unknown private
+                            // face, then team_elimP returns the last shallow copy.
+                            let copies = 2 + usize::from(game.state.deck[order].owner == obs.seat);
+                            game.check_copy_depth(copies)?;
+                            game.playful_copy_depth += copies;
+                        }
                         if game.writes_frozen_face(order) {
                             return Err(FROZEN_FACE.into());
                         }
@@ -230,7 +266,68 @@ impl Game {
             if !restart {
                 return Ok(game);
             }
+            rewinding = true;
         }
+    }
+
+    fn revealed_trash(&self, order: usize, id: Identity) -> bool {
+        let me = &self.players[self.state.seat];
+        self.state.is_basic_trash(id)
+            || (!me
+                .links
+                .iter()
+                .any(|link| link.orders.contains(&order) && link.identities.contains(id))
+                && self.state.hands.iter().flatten().copied().any(|o| {
+                    o != order
+                        && self.saved(o)
+                        && self.identity(me, o, false) == Some(id)
+                        && self.state.deck[o].identity.is_none_or(|face| face == id)
+                }))
+    }
+
+    fn check_copy_depth(&self, copies: usize) -> Result<(), String> {
+        // Game.minimalCopy accepts source depth 100 and returns depth 101.
+        if self.playful_copy_depth + copies > 101 {
+            return Err("Maximum recursive depth reached.".into());
+        }
+        Ok(())
+    }
+
+    fn count_replay_copies(&mut self, event: &Event) -> Result<(), String> {
+        // PlayfulSieve.shallowCopy delegates to Game.minimalCopy. The first
+        // copy appends event history; temporary results from Basics.mutate
+        // reach a greater depth than the game returned to the next event.
+        let (retained, peak) = match *event {
+            Event::Draw { order, .. } => {
+                let copies = 2 + usize::from(
+                    order.checked_add(1) == Some(self.state.hand_size * self.state.player_count()),
+                );
+                (copies, copies)
+            }
+            Event::Turn { .. } => (2, 2),
+            Event::Clue { .. } => (2, 3),
+            Event::Play {
+                player_index,
+                order,
+                ..
+            }
+            | Event::Discard {
+                player_index,
+                order,
+                ..
+            } => {
+                let rewrote = player_index == self.state.seat
+                    && self.players[self.state.seat]
+                        .thoughts
+                        .get(order)
+                        .is_some_and(|c| c.rewind_face.is_some());
+                let retained = if rewrote { 2 } else { 3 };
+                (retained, retained + 1)
+            }
+        };
+        self.check_copy_depth(peak)?;
+        self.playful_copy_depth += retained;
+        Ok(())
     }
 
     fn writes_frozen_face(&self, order: usize) -> bool {
@@ -351,7 +448,6 @@ impl Game {
         card.finesse = None;
         card.chop_moved = false;
         card.inferred = card.inferred.intersect(ids);
-        self.reasoning[o] = self.state.turn;
     }
     fn call_discard(&mut self, o: usize) {
         self.discard_calls |= bit(o);

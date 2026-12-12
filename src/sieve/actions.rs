@@ -132,12 +132,18 @@ impl Game {
             return None;
         }
         let s = &self.state;
-        let oldest = s.hands[actor]
+        let mut plays: Vec<_> = s.hands[actor]
             .iter()
             .copied()
             .filter(|&o| self.playable(&self.common, o))
-            .min_by_key(|&o| self.reasoning[o]);
-        if oldest == Some(order)
+            .collect();
+        // An inference from a convention need not have a literal reasoning
+        // turn. JS's stable sort treats comparison with that entry as equal.
+        plays.sort_by(|&a, &b| match (self.reasoning[a], self.reasoning[b]) {
+            (0, _) | (_, 0) => std::cmp::Ordering::Equal,
+            (a, b) => a.cmp(&b),
+        });
+        if plays.first() == Some(&order)
             && !self.called_discard(actor)
             && !s.hands[actor].iter().any(|&o| self.common.trash(s, o))
         {

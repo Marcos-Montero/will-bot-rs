@@ -108,3 +108,32 @@ test("identifying a hidden Playful card succeeds once elimination has copied its
     }
   }
 });
+
+test("the Playful copy limit distinguishes replay, clue simulation and a direct play", async () => {
+  const { replay, inspect, reference } = await import("../oracle/reference.mjs");
+  const { Table, seededDeck } = await import("../oracle/table.mjs");
+  const table = new Table("black5", 1, 2, 5, seededDeck("black5", 11));
+  const observation = table => ({ ...table.observe(), convention: "PlayfulSieve" });
+  const call = (op, observation) => JSON.parse(execFileSync(native, [], {
+    input: JSON.stringify({ op, observation, endgameBudgetMs: 0 }) + "\n", encoding: "utf8",
+  }));
+  for (let turn = 0; turn < 14; turn++) table.move((await reference(observation(table), 0)).action);
+  const position = Object.assign(Object.create(Table.prototype), structuredClone(table));
+  const error = "Maximum recursive depth reached.";
+  // The same order can be played or discarded. One continuation needs to
+  // evaluate a hypothetical clue, while the other can act directly.
+  position.move({ type: 1, target: 0 });
+  const clueSearch = observation(position);
+  assert.deepEqual(call("inspect", clueSearch).beliefs, inspect(replay(clueSearch)));
+  await assert.rejects(reference(clueSearch, 0), { message: error });
+  assert.deepEqual(call("decide", clueSearch), { error });
+
+  table.move({ type: 0, target: 0 });
+  const direct = observation(table);
+  const {action} = await reference(direct, 0);
+  assert.deepEqual(call("decide", direct).action, action);
+  table.move(action);
+  const exhausted = observation(table);
+  assert.throws(() => replay(exhausted), { message: error });
+  assert.deepEqual(call("inspect", exhausted), { error });
+});

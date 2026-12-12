@@ -185,6 +185,9 @@ jobs:
               done
               node "$root/oracle/upstream-profiles.mjs" --variant pink6 --players 3 --levels 11 --seed 314159 --turns 150 --budget 0 >>expected.ndjson ;;
             sieve)
+              node "$root/oracle/sieve-status.mjs" --convention PlayfulSieve --variant base,black5,prism5 --players 2 \
+                --turns 150 --seed 10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25 \
+                "${targets[@]}" >playful-results.ndjson
               node "$root/oracle/upstream-profiles.mjs" --turns 8 --players 2 --convention PlayfulSieve --variant base >expected.ndjson
               node "$root/oracle/upstream-profiles.mjs" --turns 20 --players 2,3,5 --convention RefSieve --variant base,rainbow5 --errors errors.ndjson >>expected.ndjson ;;
           esac
