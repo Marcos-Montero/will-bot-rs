@@ -198,3 +198,22 @@ fn shared_playable_routes_preserve_the_other_rainbow_connection() {
         .unwrap();
     assert_eq!(card["inferred"], 4_194_307);
 }
+
+#[test]
+fn rainbow_clue_values_include_visible_prompts_and_privately_known_giver_cards() {
+    // At turn four a prompt for the rainbow two makes the three a play clue.
+    // In the second game, the giver could identify their green two privately;
+    // a later three clue cannot claim an extra newly playable card.
+    for (fixture, target, rank) in [
+        (include_str!("fixtures/rainbow-colour-prompt.json"), 2, 3),
+        (include_str!("fixtures/rainbow-known-giver.json"), 0, 1),
+    ] {
+        let observation: Value = serde_json::from_str(fixture).unwrap();
+        let req = json!({"op":"decide","observation":observation,"endgameBudgetMs":0});
+        let reply: Value = serde_json::from_str(&decide_json(&req.to_string()).unwrap()).unwrap();
+        assert_eq!(
+            reply,
+            json!({"action":{"type":3,"target":target,"value":rank},"reason":"efficient-clue"})
+        );
+    }
+}

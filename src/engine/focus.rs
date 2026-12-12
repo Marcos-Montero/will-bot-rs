@@ -1338,8 +1338,10 @@ fn direct_alternatives(
                 (card.owner != state.seat || game.thoughts[step.order].rewind_face.is_some())
                     && (card.owner != search.target
                         || matches!(step.kind, Kind::Known | Kind::Playable(_))
-                        // From a third seat a rank clue has the same
-                        // physically visible receiver finesse as find_rank_focus.
+                        // A third seat can see the matching prompt in the
+                        // receiver's hand, including on a colour clue.
+                        || search.giver != state.seat && search.target != state.seat
+                            && matches!(step.kind, Kind::Prompt)
                         || clue.kind == 1 && search.giver != state.seat
                             && matches!(step.kind, Kind::Finesse(_) | Kind::Prompt))
                     && card.identity == Some(step.id)
@@ -1415,6 +1417,7 @@ fn direct_colour_ranks(
             !saved(step.id)
                 && match step.kind {
                     Kind::Known => true,
+                    Kind::Prompt => s.deck[step.order].identity == Some(step.id),
                     Kind::Playable(linked) => {
                         s.is_critical(step.id)
                             || !s.hands[s.seat].iter().any(|&o| {
@@ -3451,21 +3454,26 @@ pub fn connected(
                     // symmetric route as a known connector. The receiver can
                     // see that card even when its private notes are ambiguous.
                     let giver_connection = || {
-                        if giver == s.seat
-                            || !steps.iter().any(|step| {
-                                s.deck[step.order].owner == target
-                                    && matches!(step.kind, Kind::Prompt)
-                            })
-                        {
+                        if giver == s.seat {
                             return None;
                         }
+                        let receiver_prompt = steps.iter().any(|step| {
+                            s.deck[step.order].owner == target && matches!(step.kind, Kind::Prompt)
+                        });
                         let mut guessed = 0;
                         alternative_search
                             .find_path(focus, alternative, true, Some(&mut guessed))
                             .filter(|path| {
-                                path.iter().all(|step| {
-                                    matches!(step.kind, Kind::Known | Kind::Playable(_))
-                                })
+                                // The giver can privately identify a queued play
+                                // even when the real route has no receiver prompt.
+                                let known_by_giver = target != s.seat && guessed == 0
+                                    && path.iter().any(|step| {
+                                        s.deck[step.order].owner == giver && matches!(step.kind, Kind::Known)
+                                    });
+                                (receiver_prompt || known_by_giver)
+                                    && path.iter().all(|step| {
+                                        matches!(step.kind, Kind::Known | Kind::Playable(_))
+                                    })
                             })
                     };
                     // The observing player can supply a real prompt or blind
