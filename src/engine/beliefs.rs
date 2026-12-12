@@ -588,7 +588,7 @@ impl Game {
             fix = false;
         }
         patches = 0;
-        if let Some((focus, _, _)) = focused {
+        if let (Event::Clue { giver, .. }, Some((focus, _, _))) = (event, focused) {
             let thought = &mut self.common.thoughts[focus];
             // interpret-clue restores an empty focus after literal Good Touch,
             // including previously reset cards touched by a late hard burn.
@@ -596,6 +596,8 @@ impl Game {
                 thought.inferred = thought.possible;
                 patches |= 1 << focus;
             }
+            self.connections
+                .cancel_directly_clued_alternatives(&self.state, *giver, focus);
         }
         let literal_only = matches!(event, Event::Clue { .. })
             && (self.layers.mistake(self.state.turn) || self.level >= 3 && fix);

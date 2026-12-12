@@ -34,6 +34,17 @@ struct Chain {
 }
 
 impl Chain {
+    fn directly_clued_step(&self, state: &State, giver: usize, face: Identity) -> Option<&Step> {
+        if state.deck[self.focus].owner == giver {
+            return None;
+        }
+        self.steps.iter().find(|step| {
+            step.identities().only() == Some(face)
+                && !(matches!(step.kind, Kind::Hidden(_) | Kind::HiddenPrompt)
+                    && state.deck[step.order].owner == giver)
+        })
+    }
+
     fn newer_finesse_queued(&self, game: &Game) -> bool {
         let s = &game.state;
         self.steps.iter().any(|step| {
@@ -310,17 +321,25 @@ impl Connections {
         let face = s.deck[focus].identity?;
         self.chains
             .iter()
-            .filter(|c| !c.symmetric && s.deck[c.focus].owner != *giver)
+            .filter(|c| !c.symmetric)
             .find_map(|chain| {
-                let step = chain.steps.iter().find(|step| {
-                    step.id == face
-                        && !matches!(step.kind,Kind::Bluff(ids) if ids.len()>1)
-                        && !(matches!(step.kind, Kind::Hidden(_) | Kind::HiddenPrompt)
-                            && s.deck[step.order].owner == *giver)
-                })?;
+                let step = chain.directly_clued_step(s, *giver, face)?;
                 let entry = (chain.turn, step.order, step.id);
                 (!self.ignored.contains(&entry)).then_some(entry)
             })
+    }
+
+    pub(super) fn cancel_directly_clued_alternatives(
+        &mut self,
+        state: &State,
+        giver: usize,
+        focus: usize,
+    ) {
+        if let Some(face) = state.deck[focus].identity {
+            self.chains.retain(|chain| {
+                !chain.symmetric || chain.directly_clued_step(state, giver, face).is_none()
+            });
+        }
     }
 
     /// If this literal clue rules out our waiting connection and also

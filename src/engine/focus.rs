@@ -2667,8 +2667,11 @@ pub fn connected(
                         let skip = game.connections.ignored_orders(s.turn, Identity {
                             rank: s.stacks[usize::from(id.suit_index)] + 1, ..id
                         });
-                        if sym.known_order(id, |o| skip & (1 << o) == 0)
-                            .is_some_and(|order| order != focus) {
+                        let known = sym.known_order(id, |o| skip & (1 << o) == 0)
+                            .or_else(|| playable_connection::visible_at_stacks(game, giver, id, skip, &s.stacks)
+                                .map(|(order, _)| order))
+                            .or_else(|| sym.asymmetric_known(id, skip, &s.stacks));
+                        if known.is_some_and(|order| order != focus) {
                             return None;
                         }
                         let path = extension.or_else(|| sym.path(focus, id))?;

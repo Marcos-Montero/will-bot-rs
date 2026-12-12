@@ -37,6 +37,36 @@ fn a_self_prompt_after_a_finesse_requires_level_two() {
 }
 
 #[test]
+fn directly_cluing_a_multicolour_connector_cancels_the_symmetric_reading() {
+    // Synthetic five-seat deal 10002. Cluing the multicolour 2 cancels a
+    // competing interpretation of the former green focus. Once the green 1
+    // plays, our blue-clued card is no longer promised as a multicolour 1.
+    let mut observation: Value = serde_json::from_str(include_str!(
+        "fixtures/symmetric-connector-clued-directly.json"
+    ))
+    .unwrap();
+    let run = |op, view: &Value| -> Value {
+        let request = json!({"op":op,"observation":view,"endgameBudgetMs":0});
+        serde_json::from_str(&decide_json(&request.to_string()).unwrap()).unwrap()
+    };
+    let decision = run("analyze", &observation);
+    assert_eq!(decision["action"], json!({"type":1,"target":1}));
+    assert_eq!(decision["reason"], "chop");
+    // The following seat can play its green 2. A second multicolour 2
+    // would duplicate the card its clue giver can already identify.
+    let green_two = 1u64 << 11;
+    let beliefs = run("inspect-views", &observation);
+    assert_eq!(beliefs["common"][7]["inferred"], green_two);
+
+    observation["events"].as_array_mut().unwrap().truncate(31);
+    let after_clue = run("inspect-views", &observation);
+    assert_eq!(after_clue["hypo"].as_u64().unwrap() & (1 << 12), 0);
+    observation["events"].as_array_mut().unwrap().truncate(30);
+    let before_clue = run("inspect-views", &observation);
+    assert_ne!(before_clue["hypo"].as_u64().unwrap() & (1 << 12), 0);
+}
+
+#[test]
 fn original_puzzles_preserve_every_observed_inference_and_chop_move() {
     // Beliefs and chopMoved were captured inside Will 1.12.0's original tests.
     // The rank-three clue decision was also queried on the same actor observation.
