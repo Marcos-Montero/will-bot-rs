@@ -104,6 +104,7 @@ pub struct Game {
     pub stalled_five: bool,
     pub(super) no_stall_recurse: bool,
     pub(super) hypothetical: bool,
+    pub(super) catchup: bool,
     pub discard_state: Option<super::discard::DiscardState>,
     pub dda: Option<Identity>,
     pub connections: Connections,
@@ -141,6 +142,7 @@ impl Game {
             stalled_five: false,
             no_stall_recurse: false,
             hypothetical: false,
+            catchup: false,
             discard_state: None,
             dda: None,
             common: View::new(obs.variant, None),
@@ -308,7 +310,8 @@ impl Game {
         };
         let stall = super::clue_intent::Stall::before(self, event, focused);
         let cm = super::chop_moves::interpret(self, event, focused);
-        let tempo = super::chop_moves::Tempo::before(self, event, focused);
+        let trash_move = matches!(&cm, Some(super::chop_moves::ChopMove::Clue { trash, .. }) if !trash.is_empty());
+        let tempo = super::chop_moves::Tempo::before(self, event, focused, trash_move);
         let discard = super::discard::Discard::before(self, event);
         if endgame_search {
             self.state.apply_search_event(event)?;
@@ -460,6 +463,16 @@ impl Game {
             None
         };
         let before_interp = self.common.thoughts.clone();
+        // A newly touched duplicate can already advance the projected stack.
+        // The reference checks tempo on the literal clue before marking it trash.
+        let trash_tempo = !literal_only
+            && stall.is_none()
+            && trash_move
+            && tempo.as_ref().is_some_and(|tempo| {
+                let disproved = self.connections.disproved_foci(&self.state);
+                self.common.update_stacks(&self.state, &disproved);
+                tempo.apply(self)
+            });
         std::mem::swap(&mut self.thoughts, &mut self.common.thoughts);
         let distribution = match (event, focused) {
             (
@@ -492,8 +505,8 @@ impl Game {
             }
             // Fixes and nested rewind mistakes preserve the literal clue.
             self.last_clue_matches = false;
-        } else if let Some(result) = stall {
-            if let super::clue_intent::Result::Stall(index) = result {
+        } else if let Some(result) = &stall {
+            if let super::clue_intent::Result::Stall(index) = *result {
                 self.last_clue_stall = Some(index);
                 self.stalled_five |= index == 0 && self.early_game;
                 self.last_clue_matches = true;
@@ -507,6 +520,11 @@ impl Game {
             self.thoughts[o].reset = false;
             self.last_clue_matches = true;
             self.last_distribution = true;
+        } else if trash_tempo {
+            if self.level >= 6 && self.state.player_count() > 2 {
+                self.last_clue_matches = true;
+                self.last_clue_stall = Some(1);
+            }
         } else if let Some(cm) = cm.filter(|m| m.valid_after(self)) {
             if focused.is_some() {
                 self.last_clue_matches = true;
@@ -541,8 +559,12 @@ impl Game {
         if matches!(event, Event::Turn { .. }) {
             self.connections.resolve_other_plays(&mut self.thoughts);
         }
-        self.connections
-            .release_retained_self(&self.state, &mut self.thoughts, event);
+        self.connections.release_retained_self(
+            &self.state,
+            &mut self.thoughts,
+            event,
+            self.catchup,
+        );
         self.interpret_anxiety(event);
         for (o, (before, after)) in before_interp.iter().zip(&self.thoughts).enumerate() {
             if before != after {
@@ -590,7 +612,7 @@ impl Game {
         }
         let disproved = self.connections.disproved_foci(&self.state);
         self.common.update_stacks(&self.state, &disproved);
-        if let Some(tempo) = tempo {
+        if let Some(tempo) = tempo.filter(|_| !trash_move && !literal_only && stall.is_none()) {
             tempo.apply(self);
         }
         for (o, (before, after)) in before_discard.iter().zip(&self.common.thoughts).enumerate() {

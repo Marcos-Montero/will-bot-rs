@@ -200,12 +200,14 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
             .collect::<Vec<_>>()
     });
     if giver == s.seat {
+        after.catchup = true;
         after
             .apply(&Event::Turn {
                 num: s.turn,
                 current_player_index: s.next_player(giver),
             })
             .ok()?;
+        after.catchup = false;
     }
     if game
         .connections

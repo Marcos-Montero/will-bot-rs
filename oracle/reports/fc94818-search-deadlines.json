@@ -1,0 +1,187 @@
+{
+  "revision": "fc948182c7a88cfcb2f721db0a7ee0d648082b8f",
+  "node": "v26.5.1",
+  "platform": "darwin arm64",
+  "wasmSha256": "e77488acc6103a81e2dc707fce2477f3d6ed5909694d9c8a64b97a7dc010a513",
+  "turns": [
+    {
+      "id": "rainbow-2p-5c-h7-s1201-t76",
+      "budgetMs": 0,
+      "JS": {
+        "action": {
+          "type": 1,
+          "target": 46
+        },
+        "reason": "chop",
+        "elapsedMs": 373
+      },
+      "native": {
+        "action": {
+          "target": 46,
+          "type": 1
+        },
+        "reason": "chop",
+        "elapsedMs": 13
+      },
+      "wasm": {
+        "action": {
+          "target": 46,
+          "type": 1
+        },
+        "reason": "chop",
+        "elapsedMs": 44
+      }
+    },
+    {
+      "id": "rainbow-2p-5c-h7-s1201-t76",
+      "budgetMs": 100,
+      "JS": {
+        "action": {
+          "type": 1,
+          "target": 46
+        },
+        "reason": "chop",
+        "elapsedMs": 373
+      },
+      "native": {
+        "action": {
+          "target": 46,
+          "type": 1
+        },
+        "reason": "chop",
+        "elapsedMs": 115
+      },
+      "wasm": {
+        "action": {
+          "target": 46,
+          "type": 1
+        },
+        "reason": "chop",
+        "elapsedMs": 109
+      }
+    },
+    {
+      "id": "rainbow-2p-5c-h7-s1201-t76",
+      "budgetMs": 30000,
+      "JS": {
+        "action": {
+          "type": 1,
+          "target": 46
+        },
+        "reason": "chop",
+        "elapsedMs": 30357
+      },
+      "native": {
+        "action": {
+          "target": 1,
+          "type": 3,
+          "value": 2
+        },
+        "reason": "endgame-clue",
+        "elapsedMs": 14120
+      },
+      "wasm": {
+        "action": {
+          "target": 1,
+          "type": 3,
+          "value": 2
+        },
+        "reason": "endgame-clue",
+        "elapsedMs": 17454
+      }
+    },
+    {
+      "id": "rainbow-2p-5c-h7-s1201-t79",
+      "budgetMs": 0,
+      "JS": {
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 0
+        },
+        "reason": "efficient-clue",
+        "elapsedMs": 485
+      },
+      "native": {
+        "action": {
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "reason": "efficient-clue",
+        "elapsedMs": 19
+      },
+      "wasm": {
+        "action": {
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "reason": "efficient-clue",
+        "elapsedMs": 23
+      }
+    },
+    {
+      "id": "rainbow-2p-5c-h7-s1201-t79",
+      "budgetMs": 100,
+      "JS": {
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 0
+        },
+        "reason": "efficient-clue",
+        "elapsedMs": 449
+      },
+      "native": {
+        "action": {
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "reason": "efficient-clue",
+        "elapsedMs": 115
+      },
+      "wasm": {
+        "action": {
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "reason": "efficient-clue",
+        "elapsedMs": 117
+      }
+    },
+    {
+      "id": "rainbow-2p-5c-h7-s1201-t79",
+      "budgetMs": 30000,
+      "JS": {
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 0
+        },
+        "reason": "efficient-clue",
+        "elapsedMs": 30368
+      },
+      "native": {
+        "action": {
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "reason": "endgame-clue",
+        "elapsedMs": 1469
+      },
+      "wasm": {
+        "action": {
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "reason": "endgame-clue",
+        "elapsedMs": 1626
+      }
+    }
+  ]
+}

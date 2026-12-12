@@ -49,6 +49,8 @@ reason codes, private belief snapshots and common chop moves.
 
 A [second set of deals at seed 7717](reports/23274e6-second-seed.json) includes up to 16 turns per game. Run `node oracle/compare.mjs --matrix --seed 7717 --turns 16 --combined --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm`. Revision 23274e6 matched JS on 1,961 of 2,043 actions and 1,847 complete belief snapshots. The two compiled targets matched on every field in all 2,043 observations.
 
+[Revision fc94818 on seed 7717](reports/fc94818-second-seed.json) reproduced all 2,043 JS actions, 2,041 explanations and 1,917 private belief snapshots on native and WASM. The two compiled targets matched one another on every field.
+
 For a turn-by-turn audit of the benchmark's opening, run
 `node oracle/forecast-parity.mjs 5 100`. The two engines see the same seat
 observation on each reference move. The report also runs a complete native
@@ -72,6 +74,8 @@ the same search budget to the native and WASM decisions. At zero the solver
 checks for a provable final-round play before taking the H-Group fallback.
 A positive budget allows further search. Both options preserve the recorded
 history and reference draws.
+
+On [two Rainbow H7 turns at fc94818](reports/fc94818-search-deadlines.json), all three engines used the same fallback with 0 ms and 100 ms. At 30 seconds JS expired in both positions. Native and WASM completed the search and selected a clue. On turn 76 JS discarded order 46. On turn 79 all three gave rank 4 to seat 0, with different reasons. The timings include observation reconstruction. Reproduce each observation with `oracle/diagnose.mjs`, passing the table cache, turn ID and `--budget 0`, `100` or `30000`.
 
 ### Endgame decisions on complete games
 

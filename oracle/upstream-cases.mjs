@@ -16,6 +16,16 @@ function deal(level, hands, draws = "") {
   return new Table("base", level, hands.length, size, [...prefix, ...tail]);
 }
 
+// Adapted from upstream level-13.js. Playing the first unknown 1
+// demonstrates a rank-3 bluff of any suit to the observer who played it.
+export function intermediateThreeBluff() {
+  const table = deal(13, ["p4 b4 r2 b1 y3", "y1 b3 g1 y5 r4", "r3 y2 g2 g4 b4"], "p2");
+  table.move({type:3,target:1,value:3});
+  const clued = table.observe(1);
+  table.move({type:0,target:9});
+  return [clued, table.observe(1)];
+}
+
 export function conventionCases() {
   const rows = [];
   const save = (label, table, order, status) => rows.push({ label, observation: table.observe(), order, status });

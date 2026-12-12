@@ -320,13 +320,40 @@ fn rebuild_at_depth(
         Some(Event::Play { order, .. } | Event::Discard { order, .. }) => Some(*order),
         _ => None,
     };
+    // The same discarded card can connect two earlier clues. Reinterpreting
+    // the first clue may reveal its dependency on the second one.
+    let cancel_discard = |rebuilt: &Game, action: &Event| {
+        if depth + usize::from(g.layers.depth) > 3 || !matches!(action, Event::Discard { .. }) {
+            return None;
+        }
+        let cancel = rebuilt.discard_rewind?;
+        let mut ignored = rebuilt.connections.ignored().to_vec();
+        if ignored.contains(&cancel) {
+            return None;
+        }
+        ignored.push(cancel);
+        Some(rebuild_at_depth(
+            g,
+            event,
+            new_identity,
+            ignored,
+            demonstrations.clone(),
+            depth + 1,
+        ))
+    };
     let final_event = event;
     for event in &s.history {
+        // Earlier action lists are caught up. The last one inherits the
+        // caller's mode so a normal turn cannot defer a known finesse.
+        rebuilt.catchup = g.catchup || rebuilt.state.turn < s.turn;
         let before = rebuilt.state.turn;
         if let Some(revised) = revision(&mut rebuilt, event) {
             return revised;
         }
         rebuilt.apply_event(event)?;
+        if let Some(revised) = cancel_discard(&rebuilt, event) {
+            return revised;
+        }
         // A refusal can make a previously ambiguous finesse unique several
         // turns earlier. Replay that demonstrated identity from its draw too.
         if depth + usize::from(g.layers.depth) < 4 && matches!(event, Event::Turn { .. }) {
@@ -362,9 +389,17 @@ fn rebuild_at_depth(
         let turn = rebuilt.state.turn;
         if let Some(revisions) = triggers.get(turn).filter(|_| before != turn) {
             for &(o, face, inferred) in revisions {
+                // A nested layer rewind can start at the present prefix.
+                // Preserve discoveries already inserted by this turn.
                 if inferred {
+                    if !rebuilt.demonstrations.contains(&(o, face)) {
+                        rebuilt.demonstrations.push((o, face));
+                    }
                     rebuilt.players[s.seat].thoughts[o].demonstrated = Some(face);
                 } else {
+                    if !rebuilt.identifications.contains(&(o, face)) {
+                        rebuilt.identifications.push((o, face));
+                    }
                     if s.hands[s.seat].contains(&o) && current_reveal != Some(o) {
                         // This face follows from literal clues on a held card.
                         // Use the deduction within this reconstruction only.
@@ -394,11 +429,15 @@ fn rebuild_at_depth(
         }
     }
     rebuilt.hypothetical = g.hypothetical;
+    rebuilt.catchup = g.catchup;
     if let Some(event) = event {
         if let Some(revised) = revision(&mut rebuilt, event) {
             return revised;
         }
         rebuilt.apply_event(event)?;
+        if let Some(revised) = cancel_discard(&rebuilt, event) {
+            return revised;
+        }
     }
     rebuilt.layers.depth = g.layers.depth;
     // Keep inferred faces in the thought models. The caller's live physical

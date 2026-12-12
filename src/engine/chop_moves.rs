@@ -2,7 +2,7 @@
 //! h-group/action-helper.js, interpret-play.js and clue-interpretation/interpret-cm.js.
 use std::cmp::Reverse;
 
-use super::beliefs::Game;
+use super::beliefs::{Game, Thought};
 use crate::model::{Clue, Event, Identity, IdentitySet};
 
 pub enum ChopMove {
@@ -57,13 +57,22 @@ impl ChopMove {
 }
 
 pub(super) fn trash_identity(game: &Game, order: usize, id: Identity) -> bool {
-    game.state.is_basic_trash(id)
-        || game.state.hands.iter().flatten().any(|&other| {
-            let c = &game.state.deck[other];
-            let t = &game.thoughts[other];
+    trash_in_view(&game.state, &game.thoughts, order, id)
+}
+
+fn trash_in_view(
+    state: &crate::model::State,
+    thoughts: &[Thought],
+    order: usize,
+    id: Identity,
+) -> bool {
+    state.is_basic_trash(id)
+        || state.hands.iter().flatten().any(|&other| {
+            let c = &state.deck[other];
+            let t = &thoughts[other];
             other != order
                 && c.identity.is_none_or(|visible| visible == id)
-                && (c.clued || t.chop_moved || t.finesse.is_some())
+                && (t.touched(c.clued) || t.chop_moved)
                 && t.inferred.only() == Some(id)
         })
 }
@@ -163,12 +172,12 @@ pub fn interpret(
                 .filter(|&o| !state.deck[o].clued)
                 .collect();
             let oldest = hand.iter().rposition(|o| fresh.contains(o))?;
-            let possible = state.deck[focus]
+            let possible = game.common.thoughts[focus]
                 .possible
                 .intersect(clue.possibilities(state.variant));
             let useful: IdentitySet = possible
                 .iter()
-                .filter(|&id| !trash_identity(game, focus, id))
+                .filter(|&id| !trash_in_view(state, &game.common.thoughts, focus, id))
                 .collect();
             let one_unseen = useful.only().is_some_and(|id| {
                 id.copies() - state.discard_stacks[id.suit_index as usize][id.rank as usize - 1]
@@ -233,7 +242,12 @@ pub struct Tempo {
 }
 
 impl Tempo {
-    pub fn before(game: &Game, event: &Event, focus: Option<(usize, bool, bool)>) -> Option<Self> {
+    pub fn before(
+        game: &Game,
+        event: &Event,
+        focus: Option<(usize, bool, bool)>,
+        trash_move: bool,
+    ) -> Option<Self> {
         let Event::Clue {
             target, list, clue, ..
         } = event
@@ -242,7 +256,7 @@ impl Tempo {
         };
         let (focus, _, _) = focus?;
         let state = &game.state;
-        if state.level < 6 || state.player_count() < 3 || state.in_endgame() {
+        if (!trash_move && (state.level < 6 || state.player_count() < 3)) || state.in_endgame() {
             return None;
         }
         let chop = game.chop(*target)?;
@@ -254,7 +268,10 @@ impl Tempo {
             let possible = common.thoughts[order]
                 .possible
                 .intersect(clue.possibilities(state.variant));
-            if possible.iter().any(|id| !trash_identity(game, order, id)) {
+            if possible
+                .iter()
+                .any(|id| !trash_in_view(state, &common.thoughts, order, id))
+            {
                 return None;
             }
         }
@@ -289,7 +306,7 @@ impl Tempo {
         })
     }
 
-    pub fn apply(self, game: &mut Game) {
+    pub fn apply(&self, game: &mut Game) -> bool {
         let state = &game.state;
         let common = &mut game.common;
         let score = |stacks: &[u8], unknown: u32| {
@@ -303,20 +320,20 @@ impl Tempo {
             || score(&common.hypo_stacks, common.unknown_plays.count_ones())
                 != score(&self.stacks, self.unknown) + 1
         {
-            return;
+            return false;
         }
         if common.unknown_plays & (1 << self.focus) == 0
             && state.deck[self.focus]
                 .identity
                 .is_some_and(|id| common.hypo_stacks[usize::from(id.suit_index)] < id.rank)
         {
-            return;
+            return false;
         }
         let focused = &common.thoughts[self.focus];
         if focused.inferred.intersect(self.can_prompt).is_empty()
             && focused.inferred.only().is_none_or(|id| id.rank != 5)
         {
-            return;
+            return false;
         }
         if state
             .hands
@@ -324,7 +341,7 @@ impl Tempo {
             .flatten()
             .any(|&o| common.thoughts[o].finesse.is_some() && self.old_blind & (1 << o) == 0)
         {
-            return;
+            return false;
         }
         let inferred = common.thoughts[self.chop]
             .inferred
@@ -343,5 +360,6 @@ impl Tempo {
             .collect();
         common.thoughts[self.chop].inferred = inferred;
         common.thoughts[self.chop].mark_chop_moved();
+        true
     }
 }

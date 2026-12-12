@@ -708,6 +708,7 @@ impl Connections {
         state: &State,
         common: &mut [Thought],
         event: &Event,
+        catchup: bool,
     ) {
         let Event::Turn {
             current_player_index,
@@ -756,13 +757,27 @@ impl Connections {
                 {
                     return false;
                 }
-                self.allows_hesitation(state, common, chain)
+                let first = chain.steps[0];
+                let target = state.deck[chain.focus].owner;
+                let distance = |seat| (state.player_count() + seat - chain.giver) % state.player_count();
+                let delayed_own_finesse = catchup && previous == state.seat
+                    && !matches!(first.kind, Kind::Bluff(_))
+                    && !(1..distance(target)).contains(&distance(previous))
+                    && state.hands[target].iter().copied()
+                        .find(|&o| !common[o].touched(state.deck[o].clued))
+                        .is_some_and(|o| state.deck[o].identity == Some(first.id));
+                delayed_own_finesse || self.allows_hesitation(state, common, chain)
             })
             .collect();
-        let mut hesitation = hesitation.into_iter();
+        let delayed: Vec<_> = self
+            .chains
+            .iter()
+            .map(|chain| self.deferred_by_unplayable(state, chain, previous, last))
+            .collect();
+        let mut deferred = hesitation.into_iter().zip(delayed);
         let mut removed = Vec::new();
         self.chains.retain_mut(|c| {
-            let may_hesitate = hesitation.next().unwrap();
+            let (may_hesitate, unplayable_meaning) = deferred.next().unwrap();
             let first = c.steps[0];
             let impossible = !common[c.focus].possible.contains(c.inference)
                 || c.steps.iter().any(|step| {
@@ -783,6 +798,7 @@ impl Connections {
             let remove = impossible
                 || (refused || skipped_finesse)
                     && !may_hesitate
+                    && !unplayable_meaning
                     && c.turn < turn
                     && state.deck[first.order].owner == previous
                     && matches!(first.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
@@ -1241,7 +1257,21 @@ impl Connections {
         thoughts[focus].inferred = if clue.kind == 1 {
             thoughts[focus].inferred.union(bluff_focus)
         } else {
-            bluff_focus
+            // The same first play can represent an intermediate colour bluff
+            // towards a higher rank than the visible truthful focus.
+            let alternatives = self
+                .chains
+                .iter()
+                .filter(|c| {
+                    c.focus == focus
+                        && c.turn == state.turn
+                        && c.steps
+                            .first()
+                            .is_some_and(|s| s.order == order && matches!(s.kind, Kind::Bluff(_)))
+                })
+                .map(|c| c.inference)
+                .collect();
+            bluff_focus.union(thoughts[focus].inferred.intersect(alternatives))
         };
     }
 }
@@ -1400,13 +1430,13 @@ pub(super) fn refused_revisions(
             passbacks.push(index);
             continue;
         }
-        if let Some(Event::Play {
-            order,
-            suit_index,
-            rank,
-            ..
-        }) = last
+        if game
+            .connections
+            .deferred_by_unplayable(s, chain, actor, last)
         {
+            continue;
+        }
+        if let Some(Event::Play { order, .. }) = last {
             let played = &game.common.thoughts[*order];
             let expecting = &game.common.thoughts[step.order];
             // advance_chains already consumed a demonstrated connector. The
@@ -1416,15 +1446,6 @@ pub(super) fn refused_revisions(
                     .finesse
                     .is_some_and(|earlier| expecting.finesse.is_some_and(|now| earlier < now))
                 || game.level >= 5 && game.common.older_queued_finesse(s, step.order)
-                || game.connections.chains.iter().any(|other| {
-                    !std::ptr::eq(other, chain)
-                        && other.steps.iter().any(|conn| {
-                            conn.order == step.order
-                                && (conn.id.rank > s.stacks[conn.id.suit_index as usize] + 1
-                                    || conn.id.suit_index == *suit_index
-                                        && conn.id.rank == rank + 1)
-                        })
-                })
             {
                 continue;
             }
@@ -1441,6 +1462,29 @@ pub(super) fn refused_revisions(
 }
 
 impl Connections {
+    /// A shared connector can wait while another interpretation first needs a
+    /// play from a different seat. The observer knows which readings are
+    /// symmetric and can exclude those when considering a play of their own.
+    fn deferred_by_unplayable(
+        &self,
+        state: &State,
+        chain: &Chain,
+        actor: usize,
+        last: Option<&Event>,
+    ) -> bool {
+        let order = chain.steps[0].order;
+        self.chains.iter().any(|other| {
+            !(std::ptr::eq(other, chain) || other.symmetric && actor == state.seat)
+                && (state.deck[other.steps[0].order].owner != actor || matches!(last, Some(Event::Play { .. })))
+                && other.steps.iter().any(|conn| {
+                    conn.order == order && conn.identities().iter().any(|id| {
+                        id.rank > state.stacks[id.suit_index as usize] + 1
+                            || matches!(last, Some(Event::Play { suit_index, rank, .. }) if id.suit_index == *suit_index && id.rank == rank + 1)
+                    })
+                })
+        })
+    }
+
     pub(super) fn contains_connector(&self, order: usize) -> bool {
         self.chains
             .iter()

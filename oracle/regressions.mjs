@@ -7,9 +7,9 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { colourTrashBluffViews, conventionCases, lowTokenSafety, trashPushViews } from "./upstream-cases.mjs";
+import { intermediateThreeBluff, colourTrashBluffViews, conventionCases, lowTokenSafety, trashPushViews } from "./upstream-cases.mjs";
 import { blueFour, cases, upstreamFocusCases } from "./cases.mjs";
-import { reference, replay } from "./reference.mjs";
+import { inspect, reference, replay } from "./reference.mjs";
 import { clue_safe } from "./reference/src/conventions/h-group/clue-finder/clue-safe.js";
 
 const { values } = parseArgs({options:{native:{type:"string"},wasm:{type:"string"}}});
@@ -59,15 +59,30 @@ for (const [name, run] of engines) {
     const moved = game.state.hands.flat().filter(o => game.common.thoughts[o].status === "chop moved");
     assert.deepEqual(run({op:"inspect-conventions",observation}).chopMoved, moved.sort((a,b) => a-b), label);
   }
+  for (const observation of intermediateThreeBluff()) {
+    const expected = inspect(replay(observation));
+    const label = name + " H13 rank-three bluff " + observation.events.length;
+    assert.equal(expected.find(b => b.order === 8).inferred, 4329604, label);
+    assert.deepEqual(run({op:"inspect",observation}).beliefs, expected, label);
+  }
   for (const {label, observation, focus} of upstreamFocusCases()) {
     const row = run({op:"inspect",observation}).beliefs.find(row => row.order === focus);
     assert.equal(row.inferred, 1, name+" "+label);
   }
   const decision = run(blueFour);
   assert.deepEqual(decision, {action:{type:0,target:34},reason:"priority-play"}, name+" blue-four");
+  const identifiedCopy = JSON.parse(await readFile(new URL("./fixtures/identified-copy-after-clue.json", import.meta.url), "utf8"));
+  const copyBeliefs = inspect(replay(identifiedCopy));
+  assert.equal(copyBeliefs.find(b => b.order === 25).possible, 31391343, "JS literal copy deduction");
+  assert.deepEqual(run({op:"inspect",observation:identifiedCopy}).beliefs, copyBeliefs, name + " literal copy deduction");
   const incident = await reference(blueFour);
   assert.deepEqual(run({op:"inspect",observation:blueFour}).beliefs, incident.beliefs, name+" blue-four beliefs");
   for (const [prefix, checkpoints, seed = 1200] of [
+    // Replayed refusals can demonstrate an earlier focus, or retain an
+    // earlier public reveal while a later clue reinterprets a hidden layer.
+    ["base-5p-4c-h5-s1600", [25]],
+    ["rainbow-4p-4c-h9-s1501", [46]],
+    ["base-5p-4c-h1-s8117", [12], 7717],
     // Forward finesse, save during a finesse, and a visible connector
     // followed by a self-finesse.
     ["base-3p-4c-h1-s1300", [0, 1]], ["base-3p-4c-h5-s1300", [0, 1]],
@@ -93,15 +108,29 @@ for (const [name, run] of engines) {
     ["base-3p-4c-h2-s1300", [7]],
     // Different observers see different extensions to an optional green
     // finesse. Refusing its second play can rewind a later chop move.
-    ["base-5p-4c-h14-s1600", [20, 31, 33]],
+    ["base-5p-4c-h14-s1600", [20, 31, 33, 38]],
+    // A red intermediate bluff stays possible for both giver and reactor.
+    // The following rank clue identifies duplicate threes as a fix.
+    ["base-3p-5c-h14-s1400", [10, 12, 15, 18, 21, 33]],
     // A tempo clue protects a useful chop when the next chop is trash.
     // Later a known purple 2 is shared with the actor. The target can
     // also read a rank 5 through the giver's privately identifiable 4.
-    ["rainbow-3p-5c-h14-s1401", [25, 41, 42, 43]],
+    ["rainbow-3p-5c-h14-s1401", [25, 32, 35, 41, 42, 43]],
     // A previous gentleman's discard can still be layered, blocking a
     // fresh bluff. A literal chop save cannot double as a trash finesse.
-    ["rainbow-5p-4c-h14-s1601", [20, 37, 41]],
-    ["base-3p-4c-h11-s1300", [18, 21, 27]],
+    ["rainbow-5p-4c-h14-s1601", [20, 37, 41, 44, 49]],
+    // A playable finesse can wait for an alternative that still requires
+    // another seat's yellow 2. Playing its own blind slot can then be a bluff.
+    ["base-3p-4c-h11-s1300", [18, 21, 22, 23, 24, 26, 27, 28, 29, 32]],
+    // A receiver can eliminate one public focus and leave its connector
+    // untouched. The other playable then has higher priority.
+    ["rainbow-3p-4c-h1-s1301", [35]],
+    // A fake symmetric connection still reserves its blind slot. The
+    // observer also knows a finesse is certain if the giver has a clued copy.
+    ["rainbow-5p-4c-h3-s1601", [17, 19]],
+    // Refusing a double reading restores the pre-finesse notes. A new
+    // trash touch that advances a stack can become a burn at two seats.
+    ["rainbow-2p-5c-h7-s1201", [60, 62, 75]],
     // Independent deals exercise a double finesse after a direct-looking
     // rank clue, a bluff with multiple live identities and a clue that
     // would overwrite a pending finesse on another hand.
@@ -130,7 +159,7 @@ for (const [name, run] of engines) {
   // The recipient cannot be asked to layer blue 1 and red 1 on their own
   // hand to connect a rank-two focus. A subsequent legal rank-four clue
   // can layer through the recipient's visible cards.
-  const layeredTurns = new Set([2, 3, 5, 6, 9, 13, 16, 19]);
+  const layeredTurns = new Set([2, 3, 5, 6, 9, 10, 11, 13, 16, 19]);
   for await (const row of cases({matrix:true, seed:32602, filter:"base-3p-4c-h5-", turns:20})) {
     const turn = Number(row.id.split("-t").at(-1));
     if (!layeredTurns.delete(turn)) continue;
@@ -145,6 +174,15 @@ for (const [name, run] of engines) {
     assert.deepEqual(run(row.observation), {action:row.expected.action,reason:row.expected.reason}, name + " " + row.id);
   }
   assert.equal(layeredTurns.size, 0, "missing H5 layered turns");
+  // A demonstrated blue 2 cannot provide rainbow 1 as a private prompt.
+  // Later the giver can see both alternative fours are already saved.
+  const rainbowTurns = new Set([3, 43]);
+  for await (const row of cases({matrix:true, seed:32602, filter:"rainbow-4p-4c-h11-", turns:44})) {
+    if (!rainbowTurns.delete(Number(row.id.split("-t").at(-1)))) continue;
+    assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, row.expected.beliefs, name + " " + row.id);
+    assert.deepEqual(run(row.observation), {action:row.expected.action,reason:row.expected.reason}, name + " " + row.id);
+  }
+  assert.equal(rainbowTurns.size, 0, "missing H11 rainbow turns");
   // At turn 35 the newly inferred purple 1 is playable, but its literal
   // identity is still unknown. It cannot replace the save of the partner's 5.
   // At turn 38 a real red 4 save also allows the green 2 -> 3 -> 4 reading.
