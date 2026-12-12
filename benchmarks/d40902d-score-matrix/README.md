@@ -37,4 +37,4 @@ Normal a dos jugadores y las dos modalidades con pólvora se midieron en serie. 
 
 El archivo attempts-excluded.csv contiene el estado, el score disponible, el hash del mazo y los tiempos de las decisiones completadas por ambos motores en cada pareja excluida.
 
-Los [resultados por configuración](summary.csv) y los [resultados por partida](games.csv) proceden del WASM publicado de la versión 0.2.0. El [archivo de ensayos](trials.zip) incluye los datos por turno, el informe de los intentos excluidos y los arneses usados, sin el código de Finesse. El SHA-256 del archivo es `1da41435e1987dce0d4a0aacabca7de7e666d041f8576c619d2505a3b46736f4`.
+Los [resultados por configuración](summary.csv) y los [resultados por partida](games.csv) proceden del WASM publicado de la versión 0.2.0. El [archivo de ensayos](trials.zip) incluye los datos por turno, el informe de los intentos excluidos y los arneses usados, sin el código de Finesse. El SHA-256 del archivo es `7e66af05e47002a939943fe404355600995ca1a8fd1b0d130d3a5c2cbb375706`.
