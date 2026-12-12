@@ -808,19 +808,23 @@ impl Connections {
         last_clue_stalled: bool,
     ) -> u64 {
         let mut removed = Vec::new();
-        if let Event::Clue { giver, list, .. } = event {
-            if list.is_empty() {
-                // The giver cannot refute their own focused card by giving
-                // negative information to another hand.
-                self.chains.retain(|chain| {
-                    if state.deck[chain.focus].owner != *giver && chain.impossible(common) {
-                        removed.push(chain.clone());
-                        return false;
-                    }
-                    true
-                });
-                return Self::remove_finesses(common, &removed);
-            }
+        if let Event::Clue { giver, target, list, .. } = event {
+            self.chains.retain(|chain| {
+                let owner = state.deck[chain.focus].owner;
+                // A new clue on the focus hand can rule out an earlier reading,
+                // even through a card the clue did not touch. Remove it before
+                // considering whether another connection permits hesitation.
+                let disproved = if list.is_empty() {
+                    owner != *giver && chain.impossible(common)
+                } else {
+                    owner == *target && !common[chain.focus].possible.contains(chain.inference)
+                };
+                if disproved {
+                    removed.push(chain.clone());
+                }
+                !disproved
+            });
+            return Self::remove_finesses(common, &removed);
         }
         let Event::Turn {
             current_player_index,

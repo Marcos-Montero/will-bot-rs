@@ -64,3 +64,26 @@ fn original_puzzles_preserve_every_observed_inference_and_chop_move() {
         }
     }
 }
+
+#[test]
+fn a_rank_clue_rules_out_a_waiting_connection_before_testing_discard_safety() {
+    // Rainbow, five seats, seed 10004, turn 19. A four clue misses card 26,
+    // excluding the white-four reading. Seat four can now play card 26,
+    // leaving a safe discard of 21 for seat zero with no clue tokens.
+    let observation: Value =
+        serde_json::from_str(include_str!("fixtures/rainbow-four-save.json")).unwrap();
+    let safety = json!({"op":"inspect-clue-safety", "observation":observation,
+                        "target":4, "clue":{"type":1,"value":4}});
+    let decision = json!({"op":"decide", "observation":observation, "endgameBudgetMs":0});
+    for (request, expected) in [
+        (safety, json!({"safe":true,"discard":21})),
+        (
+            decision,
+            json!({"action":{"type":3,"value":4,"target":4},"reason":"save"}),
+        ),
+    ] {
+        let actual: Value =
+            serde_json::from_str(&decide_json(&request.to_string()).unwrap()).unwrap();
+        assert_eq!(actual, expected);
+    }
+}
