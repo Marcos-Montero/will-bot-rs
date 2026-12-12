@@ -4102,8 +4102,19 @@ pub fn connected(
             }
         }
         for (inference, path) in symmetric {
-            game.connections
-                .record(&game.state, focus, inference, true, &path, &game.thoughts);
+            // When the same already-playing cards connect both possible
+            // suits, find_focus_possible supplies both readings directly.
+            // Their prerequisites belong to the play link, not a second wait.
+            let shared_playable_path = steps.len() == path.len()
+                && steps.iter().zip(&path).all(|(real, other)| {
+                    real.order == other.order
+                        && matches!(real.kind, Kind::Known | Kind::Playable(_))
+                        && matches!(other.kind, Kind::Known | Kind::Playable(_))
+                });
+            if !shared_playable_path {
+                game.connections
+                    .record(&game.state, focus, inference, true, &path, &game.thoughts);
+            }
         }
         if let Some(order) = maybe_bluff {
             game.connections.mark_bluff(order);

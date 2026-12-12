@@ -180,3 +180,21 @@ fn playing_another_card_can_decline_a_genuine_finesse() {
         json!({"action":{"type":0,"target":47},"reason":"last-turn-play"})
     );
 }
+
+#[test]
+fn shared_playable_routes_preserve_the_other_rainbow_connection() {
+    // Will 1.12.0 level-11.js:587. A red two and a rainbow two can both
+    // connect through our same queued card. Recording another wait for it
+    // would remove the rainbow three from a subsequent red clue.
+    let observation: Value =
+        serde_json::from_str(include_str!("fixtures/rainbow-shared-playable.json")).unwrap();
+    let req = json!({"op":"inspect","observation":observation});
+    let reply: Value = serde_json::from_str(&decide_json(&req.to_string()).unwrap()).unwrap();
+    let card = reply["beliefs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["order"] == 11)
+        .unwrap();
+    assert_eq!(card["inferred"], 4_194_307);
+}
