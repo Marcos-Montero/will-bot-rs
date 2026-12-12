@@ -1,0 +1,72 @@
+{
+  "revision": "95fc2578344adeb42583a65f41ed79402ba3a6f3",
+  "reference": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+  "originalTests": {
+    "passed": 493,
+    "skipped": 1
+  },
+  "acting": [
+    {
+      "pair": "JS/native",
+      "observations": 169,
+      "matched": {
+        "action": 169,
+        "reason": 169,
+        "beliefs": 169,
+        "chopMoved": 169,
+        "all": 169
+      }
+    },
+    {
+      "pair": "JS/wasm",
+      "observations": 169,
+      "matched": {
+        "action": 169,
+        "reason": 169,
+        "beliefs": 169,
+        "chopMoved": 169,
+        "all": 169
+      }
+    },
+    {
+      "pair": "native/wasm",
+      "observations": 169,
+      "matched": {
+        "action": 169,
+        "reason": 169,
+        "beliefs": 169,
+        "chopMoved": 169,
+        "all": 169
+      }
+    }
+  ],
+  "nonacting": [
+    {
+      "pair": "JS/native nonacting view",
+      "observations": 337,
+      "matched": {
+        "beliefs": 337,
+        "chopMoved": 337,
+        "all": 337
+      }
+    },
+    {
+      "pair": "JS/WASM nonacting view",
+      "observations": 337,
+      "matched": {
+        "beliefs": 337,
+        "chopMoved": 337,
+        "all": 337
+      }
+    },
+    {
+      "pair": "native/WASM nonacting view",
+      "observations": 337,
+      "matched": {
+        "beliefs": 337,
+        "chopMoved": 337,
+        "all": 337
+      }
+    }
+  ]
+}

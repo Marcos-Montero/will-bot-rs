@@ -1,0 +1,41 @@
+{
+  "revision": "95fc2578344adeb42583a65f41ed79402ba3a6f3",
+  "seed": 1200,
+  "source": "Each preturn from the 130 original JS game trajectories; the reference, native and WASM each received a fresh copy at a zero endgame deadline.",
+  "endgameBudgetMs": 0,
+  "observations": 8203,
+  "games": 130,
+  "allFieldsInEveryTurnAcrossAllEngines": 130,
+  "nativeSha256": "81b452625eba1325886511024f0cd45e6e69bba7863f4a199960ab9b1f5663c0",
+  "wasmSha256": "179f4179479e1ec9dcdfb87bc2d0670d50380b3250b863da36feaeba1bea6466",
+  "matched": {
+    "JS/native": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8203,
+      "chopMoved": 8203,
+      "all": 8203
+    },
+    "JS/wasm": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8203,
+      "chopMoved": 8203,
+      "all": 8203
+    },
+    "native/wasm": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8203,
+      "chopMoved": 8203,
+      "all": 8203
+    }
+  },
+  "firstRecordedDifferences": {},
+  "JSAndNativeDisagreements": {
+    "action": [],
+    "reason": [],
+    "chopMoved": [],
+    "beliefs": []
+  }
+}
