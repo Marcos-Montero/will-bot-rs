@@ -38,7 +38,8 @@ if(values.wasm) {
   const {loadEngine}=await import(pathToFileURL(resolve(dirname(path),"loader.mjs")));
   targets.wasm=(await loadEngine(await readFile(path))).decide;
 }
-const report={id:row.id, recorded:{action:row.expected.action,reason:row.expected.reason},trials:[]};
+const report = { id:row.id, trials:[] };
+if (row.expected) report.recorded = { action:row.expected.action, reason:row.expected.reason };
 for(const budget of new Set(budgets)) {
   const game=replay(observation);
   // Expire the oracle's real deadline before the first clock read. Rust

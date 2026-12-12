@@ -1,0 +1,103 @@
+{
+  "revision": "95fc2578344adeb42583a65f41ed79402ba3a6f3",
+  "environment": {
+    "os": "darwin",
+    "release": "25.5.0",
+    "arch": "arm64",
+    "cpu": "Apple M3 Pro",
+    "node": "v26.5.1"
+  },
+  "referenceTree": "8e3f32ad6e2c3650a11b898bc65b73c3d7d22e25",
+  "corpusSha256": "81770426d1f4b9d26455a547dfdf7d56271cf469307598aacf24262720196ce0",
+  "nativeSha256": "81b452625eba1325886511024f0cd45e6e69bba7863f4a199960ab9b1f5663c0",
+  "wasmSha256": "179f4179479e1ec9dcdfb87bc2d0670d50380b3250b863da36feaeba1bea6466",
+  "affectedTurns": [
+    "base-5p-4c-h8-s1600-t43",
+    "base-5p-4c-h9-s1600-t43",
+    "base-5p-4c-h10-s1600-t43"
+  ],
+  "observation": "oracle/fixtures/positional-search-branch.json",
+  "referenceSearch": {
+    "budgetMs": 120000,
+    "action": {
+      "type": 0,
+      "target": 24
+    },
+    "weightedWinrate": "7/60"
+  },
+  "compiledSearchBeforeFix": {
+    "budgetMs": 30000,
+    "action": {
+      "type": 2,
+      "target": 1,
+      "value": 4
+    },
+    "reason": "endgame-clue"
+  },
+  "arrangements": 42,
+  "rootVotes": [
+    {
+      "move": "play order 24",
+      "js": "7/60",
+      "nativeBeforeFix": "7/60"
+    },
+    {
+      "move": "clue 5 to seat 1",
+      "js": "1/40",
+      "nativeBeforeFix": "7/40"
+    },
+    {
+      "move": "clue purple to seat 1",
+      "js": "1/40",
+      "nativeBeforeFix": "7/40"
+    },
+    {
+      "move": "clue 5 to seat 4",
+      "js": "1/40",
+      "nativeBeforeFix": "1/40"
+    }
+  ],
+  "branch": {
+    "handOrders": [
+      37,
+      33,
+      26,
+      24
+    ],
+    "assignedIdentities": [
+      "y5",
+      "r2",
+      "g3",
+      "g1"
+    ],
+    "actions": [
+      {
+        "type": 3,
+        "target": 1,
+        "value": 5
+      },
+      {
+        "type": 0,
+        "target": 34
+      },
+      {
+        "type": 3,
+        "target": 1,
+        "value": 4
+      },
+      {
+        "type": 0,
+        "target": 46
+      }
+    ],
+    "draws": [
+      "g3",
+      "p1"
+    ],
+    "nextActor": 2,
+    "jsDiscard": 32,
+    "nativeDiscardBeforeFix": 47
+  },
+  "cause": "All 42 arrangements and their weights were identical. A hypothetical yellow five in the observer’s hand incorrectly became visible in player 2’s pre-existing card model. Nine arrangements gained a half-win for a positional discard of order 47. The upstream solver kept the original notes and discarded order 32.",
+  "regression": "cargo test --locked hidden_yellow_five_does_not_make_another_seats_slot_discardable"
+}

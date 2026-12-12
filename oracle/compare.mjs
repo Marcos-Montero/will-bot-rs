@@ -8,9 +8,10 @@ import { pathToFileURL } from "node:url";
 import { resolve, dirname } from "node:path";
 import { cases } from "./cases.mjs";
 import { reference } from "./reference.mjs";
+import { recordedTables, replayTable } from "./trajectories.mjs";
 
 const { values } = parseArgs({ options: {
-  matrix: { type: "boolean" }, turns: { type: "string", default: "2" }, seed: { type: "string", default: "1200" },
+  recorded: { type: "boolean" }, matrix: { type: "boolean" }, turns: { type: "string", default: "2" }, seed: { type: "string", default: "1200" },
   filter: { type: "string", default: "" }, native: { type: "string" }, wasm: { type: "string" },
   budget: {type:"string"}, combined: {type:"boolean"}, input: { type: "string" }, dump: { type: "boolean" }, equivalence: { type: "boolean" },
 } });
@@ -34,11 +35,15 @@ async function* savedCases(path) {
     if (row.id.includes(values.filter)) yield row;
   }
 }
+function* recordedCases() {
+  for (const trace of recordedTables(seed, values.filter)) yield* replayTable(trace, turns);
+}
+if (values.recorded && values.input) throw Error("--recorded and --input select different inputs.");
 const corpus = values.input
   ? savedCases(values.input)
-  : cases({ matrix: values.matrix, turns, seed, filter: values.filter });
+  : values.recorded ? recordedCases() : cases({ matrix: values.matrix, turns, seed, filter: values.filter });
 for await (const row of corpus) {
-  if (budget !== undefined) {
+  if (budget !== undefined || !row.expected) {
     row.expected = await reference(row.observation, budget);
     row.endgameBudgetMs = budget;
   }

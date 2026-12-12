@@ -35,6 +35,19 @@ jobs:
         run: >-
           node oracle/regressions.mjs --native target/release/will-bot
           --wasm dist/will_bot_rs_bg.wasm
+      - name: Compare six independent full games on the same recorded histories
+        run: |
+          for seed in 30419 32602 33106; do
+            node oracle/compare.mjs --recorded --seed "$seed" --turns 150 --combined --budget 0 \
+              --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+          done
+      - name: Validate seat privacy on a base and a rainbow trajectory
+        run: |
+          for table in base-5p-4c-h6 rainbow-2p-5c-h10; do
+            node oracle/trajectories.mjs --seed 33106 --filter "$table" > "$RUNNER_TEMP/$table.ndjson"
+            node scripts/check-seat-privacy.mjs --input "$RUNNER_TEMP/$table.ndjson" \
+              --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+          done
       - name: Check convention discard choices on seeded deals
         run: node oracle/signal-cases.mjs --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Compare fixes for wrong and duplicate inferences

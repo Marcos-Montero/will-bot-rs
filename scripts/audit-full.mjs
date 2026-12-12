@@ -12,13 +12,14 @@ import { parseArgs } from "node:util";
 const { values } = parseArgs({options: {
   cache: {type:"string"}, seed: {type:"string",default:"1200"}, turns:{type:"string",default:"150"},
   native:{type:"string",default:"target/release/will-bot"}, wasm:{type:"string"},
-  filter:{type:"string",default:""}, combined:{type:"boolean"}, budget:{type:"string"},
+  filter:{type:"string",default:""}, recorded:{type:"boolean"}, combined:{type:"boolean"}, budget:{type:"string"},
 }});
 if (!values.cache) throw Error("Supply a directory for the generated reference corpus with --cache DIR.");
 const cache=resolve(values.cache);
 await mkdir(cache,{recursive:true});
 const reference=execFileSync("git",["rev-parse","HEAD:oracle/reference"],{encoding:"utf8"}).trim();
 const harness=execFileSync("git",["hash-object","oracle/cases.mjs"],{encoding:"utf8"}).trim();
+const history=values.recorded ? execFileSync("git",["hash-object","oracle/fixtures/seeded-trajectories.ndjson"],{encoding:"utf8"}).trim() : "live-game";
 const native=resolve(values.native);
 const wasm=values.wasm && resolve(values.wasm);
 
@@ -36,7 +37,7 @@ function complete(child) {
 async function collect(filter,path) {
   try {await access(path);return;} catch (err) {if(err.code!=="ENOENT") throw err;}
   const temp=path+"."+process.pid+".partial";
-  const child=spawn(process.execPath,["oracle/compare.mjs","--matrix","--turns",values.turns,"--seed",values.seed,"--filter",filter,"--dump"],{stdio:["ignore","pipe","inherit"]});
+  const child=spawn(process.execPath,["oracle/compare.mjs","--matrix","--turns",values.turns,"--seed",values.seed,"--filter",filter,"--dump",...(values.recorded?["--recorded"]:[]),...(values.recorded && values.budget!==undefined?["--budget",values.budget]:[])],{stdio:["ignore","pipe","inherit"]});
   try {
     const [exit]=await Promise.all([complete(child),pipeline(child.stdout,createWriteStream(temp,{flags:"wx"}))]);
     if(exit!==0) throw Error("JS reference exited "+exit+" for "+filter);
@@ -44,7 +45,7 @@ async function collect(filter,path) {
   } finally {await rm(temp,{force:true});}
 }
 async function compare(path) {
-  const child=spawn(process.execPath,["oracle/compare.mjs","--input",path,"--native",native,...(values.combined?["--combined"]:[]),...(values.budget === undefined ? [] : ["--budget",values.budget]),...(wasm?["--wasm",wasm]:[])],{stdio:["ignore","ignore","pipe"]});
+  const child=spawn(process.execPath,["oracle/compare.mjs","--input",path,"--native",native,...(values.combined?["--combined"]:[]),...(values.budget === undefined || values.recorded ? [] : ["--budget",values.budget]),...(wasm?["--wasm",wasm]:[])],{stdio:["ignore","ignore","pipe"]});
   const exit=complete(child);
   const aggregates={}, first={};
   for await (const line of createInterface({input:child.stderr,crlfDelay:Infinity})) {
@@ -60,13 +61,13 @@ async function compare(path) {
 }
 const report={revision:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),
   dirty:!!execFileSync("git",["status","--porcelain"],{encoding:"utf8"}).trim(),
-  nativeSha256:await digest(native),wasmSha256:wasm?await digest(wasm):undefined,reference,harness,
+  nativeSha256:await digest(native),wasmSha256:wasm?await digest(wasm):undefined,reference,harness,history,
   seed:Number(values.seed),turns:Number(values.turns),endgameBudgetMs:values.budget === undefined ? "live" : Number(values.budget),groups:[]};
 for(const [p,h] of [[2,5],[3,4],[3,5],[4,4],[5,4]]) {
   for(const variant of ["base","rainbow"]) {
     const filter=variant+"-"+p+"p-"+h+"c-";
     if(!filter.includes(values.filter)) continue;
-    const path=join(cache,[filter,reference,harness,values.seed,values.turns].join(".")+".ndjson");
+    const path=join(cache,[filter,reference,harness,history,values.recorded ? values.budget ?? "live" : "trajectory",values.seed,values.turns].join(".")+".ndjson");
     await collect(filter,path);
     const group={filter,...await compare(path)};
     report.groups.push(group);

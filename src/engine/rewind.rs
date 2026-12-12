@@ -239,7 +239,11 @@ fn extended_demonstrations(
         *mask = mask.union(crate::model::IdentitySet::singleton(id));
     }
     let mut additions = candidates.into_iter().filter_map(|(order, ids)| {
-        let id = ids.only()?;
+        // A demonstrated set can have multiple readings, but the public
+        // focus may already have ruled out all but one of them.
+        let id = ids
+            .only()
+            .or_else(|| g.common.thoughts[order].inferred.intersect(ids).only())?;
         (g.state.hands[g.state.seat].contains(&order)
             && g.players[g.state.seat].thoughts[order]
                 .possible

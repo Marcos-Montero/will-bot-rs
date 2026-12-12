@@ -693,7 +693,7 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
         for &order in &state.hands[state.seat] {
             hypothetical
                 .state
-                .identify_for_rewind(order, arrangement.deck[order])
+                .assign_for_search(order, arrangement.deck[order])
                 .ok()?;
         }
         let mut best_moves = Vec::new();
@@ -873,11 +873,84 @@ mod tests {
             assert_eq!(from_table.events, observation.events);
             let game = Game::replay(&from_table).unwrap();
             let private_before = game.state.clone();
+            let mut projected = game.state.clone();
+            for &order in hand {
+                projected.assign_for_search(order, deal[order]).unwrap();
+                assert_eq!(projected.deck[order].identity, Some(deal[order]));
+                for view in &game.players {
+                    assert_eq!(
+                        view.identity(&projected, order, true, false),
+                        view.identity(&game.state, order, true, false),
+                        "assigning order {order} changed player {:?}'s note",
+                        view.seat
+                    );
+                }
+            }
             let candidates = clues::candidates(&game);
             assert_eq!(solve(&game, 10_000, &candidates), Some(Action::play(45)));
             assert_eq!(game.state, private_before);
             assert!(hand.iter().all(|&o| game.state.deck[o].identity.is_none()));
         }
+    }
+
+    #[test]
+    fn hidden_yellow_five_does_not_make_another_seats_slot_discardable() {
+        // Base, five players, seed 1600, H8 turn 43. One of the 42
+        // weighted arrangements has y5 in slot one of the observer's hand.
+        let observation: Observation = serde_json::from_str(include_str!(
+            "../../oracle/fixtures/positional-search-branch.json"
+        ))
+        .unwrap();
+        let mut game = Game::replay(&observation).unwrap();
+        let face = |suit_index, rank| Identity { suit_index, rank };
+        let hand = game.state.hands[observation.seat].clone();
+        assert_eq!(hand, [37, 33, 26, 24]);
+        for (order, id) in hand
+            .into_iter()
+            .zip([face(1, 5), face(0, 2), face(2, 3), face(2, 1)])
+        {
+            game.state.assign_for_search(order, id).unwrap();
+        }
+        let mut deck: Vec<_> = game
+            .state
+            .deck
+            .iter()
+            .map(|card| card.identity.unwrap())
+            .collect();
+        game.rewind_enabled = false;
+        let rank = |value| Action::clue(1, crate::model::Clue { kind: 1, value });
+        game = advance(&game, rank(5), &deck).unwrap();
+        deck.push(face(2, 3));
+        game = advance(&game, Action::play(34), &deck).unwrap();
+        game = advance(&game, rank(4), &deck).unwrap();
+        deck.push(face(4, 1));
+        game = advance(&game, Action::play(46), &deck).unwrap();
+
+        let state = &game.state;
+        let actor = state.current_player;
+        assert_eq!(actor, 2);
+        assert_eq!(state.endgame_turns, Some(5));
+        assert_eq!(state.deck[37].identity, Some(face(1, 5)));
+        assert_ne!(
+            game.players[actor].identity(state, 37, true, false),
+            Some(face(1, 5))
+        );
+        // If that private face is given to player 2's pre-existing notes,
+        // they treat 47 as confirmed trash and make a positional discard.
+        assert_eq!(
+            super::super::signals::positional_for(&game, actor, 32),
+            None
+        );
+        let search = Search {
+            start: Instant::now(),
+            budget: Duration::from_secs(5),
+            goal: state.max_score(),
+            optimistic: Default::default(),
+            evaluated: Default::default(),
+        };
+        let actions = search.moves(&game, &deck, &[]);
+        assert!(actions.contains(&SearchMove::Physical(Action::discard(32))));
+        assert!(!actions.contains(&SearchMove::Physical(Action::discard(47))));
     }
 
     #[test]

@@ -375,7 +375,11 @@ impl Game {
                 view.draw();
             }
         }
-        if let Event::Clue { target, list, .. } = event {
+        if let Event::Clue {
+            target, list, clue, ..
+        } = event
+        {
+            let touched = clue.possibilities(self.state.variant);
             for &o in &self.state.hands[*target] {
                 let c = &mut self.common.thoughts[o];
                 if list.contains(&o) && self.state.deck[o].clues.len() == 1 {
@@ -391,7 +395,13 @@ impl Game {
                     c.chop_moved = false;
                 }
                 c.possible = c.possible.intersect(self.state.deck[o].possible);
-                c.inferred = c.inferred.intersect(c.possible);
+                // onClue applies this clue to convention inferences separately.
+                // An earlier restored inference can lie outside literal possibilities.
+                c.inferred = if list.contains(&o) {
+                    c.inferred.intersect(touched)
+                } else {
+                    c.inferred.subtract(touched)
+                };
             }
         }
         if let Event::Play { order, .. } | Event::Discard { order, .. } = event {
@@ -896,6 +906,9 @@ impl Game {
         let mut matched = if eliminated_finesse
             || old
             || was_blind
+            // resolve_clue preserves the inferred identities of a hidden
+            // focus. Trash finesses explicitly restore their inferred trash.
+            || face.is_none() && !self.thoughts[o].trash && !previous.intersect(direct).is_empty()
             || face.is_some_and(|id| previous.contains(id) && direct.contains(id))
         {
             direct.intersect(previous)

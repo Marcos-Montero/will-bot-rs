@@ -8,7 +8,8 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { intermediateThreeBluff, colourTrashBluffViews, conventionCases, lowTokenSafety, trashPushViews } from "./upstream-cases.mjs";
-import { blueFour, cases, upstreamFocusCases } from "./cases.mjs";
+import { blueFour, upstreamFocusCases } from "./cases.mjs";
+import { recordedTables, replayTable } from "./trajectories.mjs";
 import { inspect, reference, replay } from "./reference.mjs";
 import { clue_safe } from "./reference/src/conventions/h-group/clue-finder/clue-safe.js";
 
@@ -28,23 +29,20 @@ if (values.wasm) {
   engines.push(["wasm", request => engine.decide(request)]);
 }
 
-// A table advances only as far as the furthest named turn. Both targets must
-// see the same JS trajectory, including any search that finished at its deadline.
+// Rebuild each named history from the recorded physical moves. Resolve the
+// oracle action and private notes only at checkpoints that assert against them.
 const tables = new Map();
-async function* tableCases({filter, turns, seed = 1200}) {
+function tableCases({filter, turns, seed = 1200}) {
   const key = JSON.stringify([filter, seed]);
   if (!tables.has(key)) {
-    tables.set(key, { rows: [], source: cases({ matrix: true, seed, filter, turns: Infinity }) });
+    const matches = recordedTables(seed, filter);
+    assert.equal(matches.length, 1, "Named game missing or ambiguous: " + filter);
+    tables.set(key, [...replayTable(matches[0])]);
   }
-  const { rows, source } = tables.get(key);
-  for (let turn = 0; turn < turns; turn++) {
-    if (turn === rows.length) {
-      const row = await source.next();
-      if (row.done) break;
-      rows.push(row.value);
-    }
-    yield rows[turn];
-  }
+  return tables.get(key).slice(0, turns);
+}
+function expectedFor(row) {
+  return row.expected ??= reference(row.observation);
 }
 
 for (const [name, run] of engines) {
@@ -97,6 +95,15 @@ for (const [name, run] of engines) {
   const incident = await reference(blueFour);
   assert.deepEqual(run({op:"inspect",observation:blueFour}).beliefs, incident.beliefs, name+" blue-four beliefs");
   for (const [prefix, checkpoints, seed = 1200] of [
+    // A separate seeded game keeps rainbow two directly playable beside
+    // rainbow three and four when the red focus requires our unknown card.
+    ["rainbow-3p-4c-h5-s30520", [12], 30419],
+    // A public card restored by a fix can keep an inference beyond its
+    // literal possibilities. The following discard leaves the chop alone.
+    ["rainbow-2p-5c-h10-s33107", [63, 65, 67, 69, 71], 33106],
+    // A public demonstration can isolate one identity for the observer
+    // even when two pending connections were confirmed by the same play.
+    ["base-5p-4c-h6-s33506", [18, 23, 25], 33106],
     // Restoring an eliminated copy patches every private view. A fix clue
     // delivers that patch on the next turn, a discard delivers it immediately.
     ["rainbow-2p-5c-h10-s1201", [29]],
@@ -212,10 +219,10 @@ for (const [name, run] of engines) {
     ["rainbow-3p-4c-h11-s1301", [36, 39, 42, 43, 45, 50, 52, 53]],
   ]) {
     const pending = new Set(checkpoints);
-    for await (const {id, observation, expected} of tableCases({
-       seed, filter:prefix, turns:Math.max(...checkpoints) + 1,
-    })) {
+    for (const row of tableCases({seed, filter:prefix, turns:Math.max(...checkpoints) + 1})) {
+      const {id, observation} = row;
       if (!pending.delete(Number(id.split("-t").at(-1)))) continue;
+      const expected = await expectedFor(row);
       const label = name + " " + id;
       if (id === "rainbow-5p-4c-h2-s1601-t22") {
         // #26 initially reads as purple/rainbow four. After the first
@@ -233,9 +240,17 @@ for (const [name, run] of engines) {
     }
     assert.deepEqual([...pending], [], "missing checkpoints for " + prefix);
   }
+  // Assigning the observer's hidden hand for an endgame search keeps the
+  // other player models' original notes. Revealing those faces gives a
+  // positional discard nine spurious winning arrangements and changes the vote.
+  for await (const {id, observation} of tableCases({filter:"base-5p-4c-h8-s1600", turns:44})) {
+    if (!id.endsWith("-t43")) continue;
+    assert.deepEqual(run({op:"decide", observation, endgameBudgetMs:30000}),
+      {action:{type:0, target:24}, reason:"endgame-search"}, name + " " + id);
+  }
   // The observer can still be bluffed when a previously clued card is
   // refocused. Only the first card of a single-blind route has that status.
-  for await (const { id, observation } of tableCases({ filter: "rainbow-4p-4c-h11-s1501", turns: 53 })) {
+  for (const { id, observation } of tableCases({ filter: "rainbow-4p-4c-h11-s1501", turns: 53 })) {
     const order = id.endsWith("-t32") ? 26 : id.endsWith("-t52") ? 46 : undefined;
     if (order === undefined) continue;
     const { action, reason } = await reference(observation, 0);
@@ -247,7 +262,7 @@ for (const [name, run] of engines) {
   for (const level of [11, 13]) {
     const prefix = `rainbow-5p-4c-h${level}-s1601`;
     let found = false;
-    for await (const { id, observation } of tableCases({ filter: prefix, turns: 44 })) {
+    for (const { id, observation } of tableCases({ filter: prefix, turns: 44 })) {
       if (!id.endsWith("-t43")) continue;
       const label = name + " " + id + " expired deadline";
       const { action, reason } = await reference(observation, 0);
@@ -261,27 +276,29 @@ for (const [name, run] of engines) {
   // hand to connect a rank-two focus. A subsequent legal rank-four clue
   // can layer through the recipient's visible cards.
   const layeredTurns = new Set([2, 3, 5, 6, 9, 10, 11, 13, 16, 19]);
-  for await (const row of tableCases({ seed:32602, filter:"base-3p-4c-h5-", turns:20})) {
+  for (const row of tableCases({ seed:32602, filter:"base-3p-4c-h5-", turns:20})) {
     const turn = Number(row.id.split("-t").at(-1));
     if (!layeredTurns.delete(turn)) continue;
+    const expected = await expectedFor(row);
     if (turn === 2) {
       const redTwo = 2 ** (2 - 1);
-      const focused = row.expected.beliefs.find(card => card.order === 3);
+      const focused = expected.beliefs.find(card => card.order === 3);
       assert.ok((focused.possible & redTwo) !== 0 && (focused.inferred & redTwo) === 0, row.id);
-      assert.deepEqual({action:row.expected.action,reason:row.expected.reason},
+      assert.deepEqual({action:expected.action,reason:expected.reason},
         {action:{type:3,target:1,value:4},reason:"efficient-clue"}, row.id);
     }
-    assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, row.expected.beliefs, name + " " + row.id);
-    assert.deepEqual(run(row.observation), {action:row.expected.action,reason:row.expected.reason}, name + " " + row.id);
+    assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, expected.beliefs, name + " " + row.id);
+    assert.deepEqual(run(row.observation), {action:expected.action,reason:expected.reason}, name + " " + row.id);
   }
   assert.equal(layeredTurns.size, 0, "missing H5 layered turns");
   // A demonstrated blue 2 cannot provide rainbow 1 as a private prompt.
   // Later the giver can see both alternative fours are already saved.
   const rainbowTurns = new Set([3, 43]);
-  for await (const row of tableCases({ seed:32602, filter:"rainbow-4p-4c-h11-", turns:44})) {
+  for (const row of tableCases({ seed:32602, filter:"rainbow-4p-4c-h11-", turns:44})) {
     if (!rainbowTurns.delete(Number(row.id.split("-t").at(-1)))) continue;
-    assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, row.expected.beliefs, name + " " + row.id);
-    assert.deepEqual(run(row.observation), {action:row.expected.action,reason:row.expected.reason}, name + " " + row.id);
+    const expected = await expectedFor(row);
+    assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, expected.beliefs, name + " " + row.id);
+    assert.deepEqual(run(row.observation), {action:expected.action,reason:expected.reason}, name + " " + row.id);
   }
   assert.equal(rainbowTurns.size, 0, "missing H11 rainbow turns");
   // At turn 35 the newly inferred purple 1 is playable, but its literal
@@ -331,13 +348,14 @@ for (const [name, run] of engines) {
     ["rainbow-4p-4c-h5-s1501", 41, {type:3,target:2,value:5}, "save"],
   ]) {
     let checked = false;
-    for await (const row of tableCases({ filter:prefix, turns:turn + 1})) {
+    for (const row of tableCases({ filter:prefix, turns:turn + 1})) {
       if (row.id !== prefix + "-t" + turn) continue;
-      assert.deepEqual({action:row.expected.action, reason:row.expected.reason}, {action,reason}, "JS " + row.id);
+      const expected = await expectedFor(row);
+      assert.deepEqual({action:expected.action, reason:expected.reason}, {action,reason}, "JS " + row.id);
       if (blueRank !== undefined) {
-        const card = row.expected.beliefs.find(thought => thought.order === 27);
+        const card = expected.beliefs.find(thought => thought.order === 27);
         assert.equal(card.inferred, 2 ** (3 * 5 + blueRank - 1), "JS " + row.id);
-        assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, row.expected.beliefs, name + " " + row.id);
+        assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, expected.beliefs, name + " " + row.id);
       }
       assert.deepEqual(run(row.observation), {action,reason}, name + " " + row.id);
       checked = true;

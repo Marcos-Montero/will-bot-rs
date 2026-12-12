@@ -9,6 +9,9 @@ pub struct State {
     /// Hands are newest first, deck slots are in permanent draw order.
     pub hands: Vec<Vec<usize>>,
     pub deck: Vec<Card>,
+    /// Initial simulator assignments affect the physical arrangement, while
+    /// the observer's existing player models retain their original notes.
+    assigned_for_search: u64,
     pub current_player: usize,
     pub clue_tokens: i16,
     /// Only the clue finder can enable fictitious clues for evaluating
@@ -61,6 +64,7 @@ impl State {
             hand_size,
             hands: vec![Vec::new(); player_count],
             deck: Vec::new(),
+            assigned_for_search: 0,
             current_player: 0,
             clue_tokens: 8,
             project_unavailable_clues: false,
@@ -188,6 +192,26 @@ impl State {
             return Err("inconsistent rewind identity".into());
         }
         Ok(())
+    }
+
+    pub(crate) fn assign_for_search(&mut self, order: usize, id: Identity) -> Result<(), String> {
+        let was_hidden = self
+            .deck
+            .get(order)
+            .is_some_and(|card| card.identity.is_none());
+        self.identify_for_rewind(order, id)?;
+        if was_hidden {
+            self.assigned_for_search |= 1 << order;
+        }
+        Ok(())
+    }
+
+    /// The physical branch deck includes our hypothesised hidden hand. Player
+    /// notes retain the face, if any, visible when that order was drawn.
+    pub(crate) fn observed_face(&self, order: usize) -> Option<Identity> {
+        (self.assigned_for_search & (1 << order) == 0)
+            .then_some(self.deck[order].identity)
+            .flatten()
     }
 
     /// Hand off a search branch after the projected clue or replacement.
@@ -382,6 +406,7 @@ impl State {
                 self.deck[order].identity = Some(id);
                 self.deck[order].possible = IdentitySet::singleton(id);
                 self.hands[player_index].remove(slot);
+                self.assigned_for_search &= !(1 << order);
                 if played {
                     self.stacks[suit_index as usize] = rank;
                     if rank == 5 {

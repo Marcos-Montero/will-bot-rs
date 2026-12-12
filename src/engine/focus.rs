@@ -3100,13 +3100,32 @@ pub fn connected(
         let direct = if clue.kind == 0 {
             // Colour clues skip ranks supplied by known connections on both
             // the actual and the symmetric routes. A blind play can be optional.
+            let blind_in_our_hand = steps.iter().any(|step| {
+                s.deck[step.order].owner == s.seat
+                    && s.deck[step.order].identity.is_none()
+                    && matches!(step.kind, Kind::Finesse(_))
+            });
             direct
                 .iter()
                 .filter(|&id| {
                     let mut connectors = steps
                         .iter()
                         .chain(symmetric.iter().flat_map(|(_, path)| path));
+                    // An unseen finesse makes the true focus indirect. A
+                    // symmetric route through our own ambiguous playable
+                    // also leaves the directly playable other suit open.
+                    let direct_other_suit = blind_in_our_hand
+                        && id.suit_index != actual.suit_index
+                        && search.known_order(id, |order| order != focus).is_none()
+                        && symmetric.iter().any(|(_, path)| {
+                            path.iter().any(|step| {
+                                step.id == id
+                                    && s.deck[step.order].owner == s.seat
+                                    && matches!(step.kind, Kind::Playable(_))
+                            })
+                        });
                     saved(id)
+                        || direct_other_suit
                         || !connectors.any(|step| {
                             step.id == id
                                 && match step.kind {
@@ -3243,14 +3262,20 @@ pub fn connected(
                     && possible.contains(step.id)
                 {
                     direct = direct.union(IdentitySet::singleton(step.id));
-                    game.connections.record(
-                        s,
-                        focus,
-                        step.id,
-                        true,
-                        &steps[..prefix],
-                        &game.thoughts,
-                    );
+                    // When a bystander must reconstruct the actual focus
+                    // through their blind card, find_own_finesses supplies
+                    // the shorter readings by slot index, including layers.
+                    // The initial physical search's prefixes are superseded.
+                    if own_blind == 0 || giver == s.seat || target == s.seat {
+                        game.connections.record(
+                            s,
+                            focus,
+                            step.id,
+                            true,
+                            &steps[..prefix],
+                            &game.thoughts,
+                        );
+                    }
                 }
                 if !matches!(step.kind, Kind::Hidden | Kind::HiddenPrompt) {
                     prefix = index + 1;
@@ -3398,7 +3423,8 @@ pub fn connected(
         // A shorter interpretation with the same visible focus also writes
         // its notes. Its saved connectors constrain hidden layers in the
         // longer follow-up when the two interpretations share a prefix.
-        if let Some(end) = actual_prefix {
+        // The prefix also stops at the first ambiguous receiver slot.
+        if let Some(end) = actual_prefix.filter(|&end| end <= assign_through) {
             assignment.apply_path(game, steps[..end].iter().copied(), &mut assigned);
         }
         assignment.apply_path(game, steps.into_iter().take(assign_through), &mut assigned);

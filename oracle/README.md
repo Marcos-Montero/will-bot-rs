@@ -2,6 +2,26 @@
 
 The pinned engine under `reference/` reproduces the Will-Bot 1.12.0 decision worker adapted by Finesse. It uses no npm packages. Run these commands from the repository root with Node 24 or newer.
 
+The recorded synthetic trajectories fix the history and order of each action even on
+machines where the endgame search reaches a different deadline. They include the 130
+full games at base seed 1200, 130 openings at 7717 and six independent full games at
+30419, 32602 and 33106. Each line contains a game configuration and physical moves
+between observations. Replaying a seed reconstructs the deck and masks the actor's
+own draws. JS recomputes the expected decision, reason and beliefs at each checkpoint.
+
+```sh
+node oracle/compare.mjs --recorded --seed 32602 --turns 150 --combined --budget 0 \
+  --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+node scripts/audit-full.mjs --recorded --seed 1200 --turns 150 --combined --budget 0 \
+  --cache /tmp/will-recorded --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+```
+
+To capture new histories, save the output of `oracle/compare.mjs --matrix --dump`
+to NDJSON files with distinct games, then run `node oracle/trajectories.mjs --record
+file1.ndjson file2.ndjson`. Recording verifies that each replay reproduces every
+masked observation in the input. Omit `--recorded` when testing newly generated trajectories.
+
+
 ```sh
 node --test tests/parity-oracle.test.mjs
 cargo build --locked --release --bin will-bot
@@ -95,6 +115,16 @@ history and reference draws.
 
 On [two Rainbow H7 turns at fc94818](reports/fc94818-search-deadlines.json), all three engines used the same fallback with 0 ms and 100 ms. At 30 seconds JS expired in both positions. Native and WASM completed the search and selected a clue. On turn 76 JS discarded order 46. On turn 79 all three gave rank 4 to seat 0, with different reasons. The timings include observation reconstruction. Reproduce each observation with `oracle/diagnose.mjs`, passing the table cache, turn ID and `--budget 0`, `100` or `30000`.
 
+Four [deadline trials at revision 52a6d61](reports/52a6d61-search-budgets.json) replay three positions with a different move and one with only a different explanation. JS, native and WASM agreed on all four moves and explanations at 0, 100 and 1,000 ms. At 30 seconds both compiled engines completed a search. The JS solver reported `timed out` in a separate call for every position. It also timed out at 120 seconds in the two positions rerun with the extended deadline. These four cases were selected because the live results differed.
+
+To capture both the selected move and the underlying JS solver result, run the diagnostic on a cached observation. It runs the direct solver separately and records its winning probability or the precise fallback exception.
+
+```sh
+node oracle/diagnose.mjs --input target/oracle-cache/table.ndjson \
+  --id base-2p-5c-h3-s1200-t57 --budgets 0,100,1000,30000 --trace-solver \
+  --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+```
+
 ### Endgame decisions on complete games
 
 Generate the 130 seeded JS trajectories and audit the endgame decisions from
@@ -114,6 +144,8 @@ and `--strict` to return a failure on any difference. The audit reports the
 source and binary digests, the number of unique games and turns, and each
 differing synthetic turn. The generated JS observations use the live 30-second
 search budget. The audit's `--budget` sets the target budget.
+
+The [five-seat H8, H9 and H10 search regression](reports/95fc257-search-branch.json) records a disagreement at turn 43 of Base seed 1600. All 42 hypothetical hands had the same identities and weights. In nine, a yellow five assigned to the observer's hidden hand also entered the model of player 2. That player then treated order 47 as safe for a positional discard. Preserving each player's original notes restores the upstream discard of order 32 and the root play of order 24. Exercise that branch directly with `cargo test --locked hidden_yellow_five_does_not_make_another_seats_slot_discardable`.
 
 The `endgame-search` category contains physical plays and discards chosen by
 the solver. In `endgame-clue`, the solver chooses to spend a clue and the

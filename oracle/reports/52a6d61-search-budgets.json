@@ -1,0 +1,666 @@
+{
+  "revision": "52a6d61d85623f9c74ffd7920cf9693d8e2f10cd",
+  "environment": {
+    "os": "darwin",
+    "release": "25.5.0",
+    "arch": "arm64",
+    "cpu": "Apple M3 Pro",
+    "node": "v26.5.1"
+  },
+  "sourceSha256": "a27b4edff039556f2a165ec96487e8a176cbf27899e76f1a4eb82a45bbd864de",
+  "corpusSha256": "81770426d1f4b9d26455a547dfdf7d56271cf469307598aacf24262720196ce0",
+  "referenceTree": "8e3f32ad6e2c3650a11b898bc65b73c3d7d22e25",
+  "nativeSha256": "af00fb3be2a0ae6ca5402e065f3cea1c8798bda50bd7c4916cd613dd48a9364b",
+  "wasmSha256": "d722428641b3d155bc960a856844f43cddd58aba1773e5fa4b0bc64493b1061b",
+  "sample": "Four pre-turn observations selected from the 130 original seed-1200 trajectories: three changed actions and one changed explanation in a comparison with a live 30-second search deadline. This selection does not estimate a frequency.",
+  "measurement": "JavaScript times take_action after observation replay. Native includes process start and replay. WebAssembly includes replay in an already loaded instance. Timings use local monotonic clocks and include ordinary H-Group work outside the search deadline. Each jsSolver entry is a separate direct call to the upstream solver; fallback records its UnsolvedGame message. Durations use milliseconds. The system was also running migration validation jobs.",
+  "decisionTrials": [
+    {
+      "id": "base-2p-5c-h3-s1200-t57",
+      "recorded": {
+        "action": {
+          "type": 1,
+          "target": 36
+        },
+        "reason": "chop"
+      },
+      "trials": [
+        {
+          "endgameBudgetMs": 0,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 36
+            },
+            "reason": "chop",
+            "elapsedMs": 20.21
+          },
+          "native": {
+            "action": {
+              "target": 36,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 5.13
+          },
+          "wasm": {
+            "action": {
+              "target": 36,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 22.02
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 1.15
+          }
+        },
+        {
+          "endgameBudgetMs": 100,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 36
+            },
+            "reason": "chop",
+            "elapsedMs": 115.57
+          },
+          "native": {
+            "action": {
+              "target": 36,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 106.46
+          },
+          "wasm": {
+            "action": {
+              "target": 36,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 104.43
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 102.56
+          }
+        },
+        {
+          "endgameBudgetMs": 1000,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 36
+            },
+            "reason": "chop",
+            "elapsedMs": 1011.81
+          },
+          "native": {
+            "action": {
+              "target": 36,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 1010.31
+          },
+          "wasm": {
+            "action": {
+              "target": 36,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 1008.18
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 1001.18
+          }
+        },
+        {
+          "endgameBudgetMs": 30000,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 36
+            },
+            "reason": "chop",
+            "elapsedMs": 30019.17
+          },
+          "native": {
+            "action": {
+              "target": 0,
+              "type": 3,
+              "value": 5
+            },
+            "reason": "endgame-clue",
+            "elapsedMs": 11977.08
+          },
+          "wasm": {
+            "action": {
+              "target": 0,
+              "type": 3,
+              "value": 5
+            },
+            "reason": "endgame-clue",
+            "elapsedMs": 16423.74
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 30006.17
+          }
+        }
+      ],
+      "extendedJsSolver": {
+        "endgameBudgetMs": 120000,
+        "fallback": "timed out",
+        "elapsedMs": 120137.88
+      }
+    },
+    {
+      "id": "base-5p-4c-h4-s1600-t41",
+      "recorded": {
+        "action": {
+          "type": 1,
+          "target": 4
+        },
+        "reason": "chop"
+      },
+      "trials": [
+        {
+          "endgameBudgetMs": 0,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 4
+            },
+            "reason": "chop",
+            "elapsedMs": 145.98
+          },
+          "native": {
+            "action": {
+              "target": 4,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 18.51
+          },
+          "wasm": {
+            "action": {
+              "target": 4,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 56.44
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 0.62
+          }
+        },
+        {
+          "endgameBudgetMs": 100,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 4
+            },
+            "reason": "chop",
+            "elapsedMs": 215.8
+          },
+          "native": {
+            "action": {
+              "target": 4,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 118.24
+          },
+          "wasm": {
+            "action": {
+              "target": 4,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 126.88
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 100.42
+          }
+        },
+        {
+          "endgameBudgetMs": 1000,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 4
+            },
+            "reason": "chop",
+            "elapsedMs": 1272.0
+          },
+          "native": {
+            "action": {
+              "target": 4,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 1016.25
+          },
+          "wasm": {
+            "action": {
+              "target": 4,
+              "type": 1
+            },
+            "reason": "chop",
+            "elapsedMs": 1019.82
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 1102.12
+          }
+        },
+        {
+          "endgameBudgetMs": 30000,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 4
+            },
+            "reason": "chop",
+            "elapsedMs": 30181.12
+          },
+          "native": {
+            "action": {
+              "target": 4,
+              "type": 1
+            },
+            "reason": "endgame-search",
+            "elapsedMs": 3758.08
+          },
+          "wasm": {
+            "action": {
+              "target": 4,
+              "type": 1
+            },
+            "reason": "endgame-search",
+            "elapsedMs": 4846.45
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 30057.81
+          }
+        }
+      ]
+    },
+    {
+      "id": "rainbow-3p-5c-h4-s1401-t63",
+      "recorded": {
+        "action": {
+          "type": 0,
+          "target": 54
+        },
+        "reason": "five"
+      },
+      "trials": [
+        {
+          "endgameBudgetMs": 0,
+          "js": {
+            "action": {
+              "type": 0,
+              "target": 54
+            },
+            "reason": "five",
+            "elapsedMs": 115.47
+          },
+          "native": {
+            "action": {
+              "target": 54,
+              "type": 0
+            },
+            "reason": "five",
+            "elapsedMs": 20.56
+          },
+          "wasm": {
+            "action": {
+              "target": 54,
+              "type": 0
+            },
+            "reason": "five",
+            "elapsedMs": 54.71
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 6.25
+          }
+        },
+        {
+          "endgameBudgetMs": 100,
+          "js": {
+            "action": {
+              "type": 0,
+              "target": 54
+            },
+            "reason": "five",
+            "elapsedMs": 157.35
+          },
+          "native": {
+            "action": {
+              "target": 54,
+              "type": 0
+            },
+            "reason": "five",
+            "elapsedMs": 126.02
+          },
+          "wasm": {
+            "action": {
+              "target": 54,
+              "type": 0
+            },
+            "reason": "five",
+            "elapsedMs": 117.09
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 100.56
+          }
+        },
+        {
+          "endgameBudgetMs": 1000,
+          "js": {
+            "action": {
+              "type": 0,
+              "target": 54
+            },
+            "reason": "five",
+            "elapsedMs": 1129.31
+          },
+          "native": {
+            "action": {
+              "target": 54,
+              "type": 0
+            },
+            "reason": "five",
+            "elapsedMs": 1028.03
+          },
+          "wasm": {
+            "action": {
+              "target": 54,
+              "type": 0
+            },
+            "reason": "five",
+            "elapsedMs": 1020.19
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 1001.66
+          }
+        },
+        {
+          "endgameBudgetMs": 30000,
+          "js": {
+            "action": {
+              "type": 0,
+              "target": 54
+            },
+            "reason": "five",
+            "elapsedMs": 30132.56
+          },
+          "native": {
+            "action": {
+              "target": 1,
+              "type": 3,
+              "value": 4
+            },
+            "reason": "endgame-clue",
+            "elapsedMs": 24515.4
+          },
+          "wasm": {
+            "action": {
+              "target": 1,
+              "type": 3,
+              "value": 4
+            },
+            "reason": "endgame-clue",
+            "elapsedMs": 20344.61
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 30092.52
+          }
+        }
+      ]
+    },
+    {
+      "id": "rainbow-5p-4c-h2-s1601-t54",
+      "recorded": {
+        "action": {
+          "type": 0,
+          "target": 18
+        },
+        "reason": "priority-play"
+      },
+      "trials": [
+        {
+          "endgameBudgetMs": 0,
+          "js": {
+            "action": {
+              "type": 0,
+              "target": 18
+            },
+            "reason": "priority-play",
+            "elapsedMs": 99.93
+          },
+          "native": {
+            "action": {
+              "target": 18,
+              "type": 0
+            },
+            "reason": "priority-play",
+            "elapsedMs": 11.49
+          },
+          "wasm": {
+            "action": {
+              "target": 18,
+              "type": 0
+            },
+            "reason": "priority-play",
+            "elapsedMs": 31.68
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 0.51
+          }
+        },
+        {
+          "endgameBudgetMs": 100,
+          "js": {
+            "action": {
+              "type": 0,
+              "target": 18
+            },
+            "reason": "priority-play",
+            "elapsedMs": 249.97
+          },
+          "native": {
+            "action": {
+              "target": 18,
+              "type": 0
+            },
+            "reason": "priority-play",
+            "elapsedMs": 109.59
+          },
+          "wasm": {
+            "action": {
+              "target": 18,
+              "type": 0
+            },
+            "reason": "priority-play",
+            "elapsedMs": 112.93
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 169.54
+          }
+        },
+        {
+          "endgameBudgetMs": 1000,
+          "js": {
+            "action": {
+              "type": 0,
+              "target": 18
+            },
+            "reason": "priority-play",
+            "elapsedMs": 1111.23
+          },
+          "native": {
+            "action": {
+              "target": 18,
+              "type": 0
+            },
+            "reason": "priority-play",
+            "elapsedMs": 1013.79
+          },
+          "wasm": {
+            "action": {
+              "target": 18,
+              "type": 0
+            },
+            "reason": "priority-play",
+            "elapsedMs": 1010.45
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 1039.99
+          }
+        },
+        {
+          "endgameBudgetMs": 30000,
+          "js": {
+            "action": {
+              "type": 0,
+              "target": 18
+            },
+            "reason": "priority-play",
+            "elapsedMs": 30095.39
+          },
+          "native": {
+            "action": {
+              "target": 3,
+              "type": 2,
+              "value": 4
+            },
+            "reason": "endgame-clue",
+            "elapsedMs": 2657.68
+          },
+          "wasm": {
+            "action": {
+              "target": 3,
+              "type": 2,
+              "value": 4
+            },
+            "reason": "endgame-clue",
+            "elapsedMs": 3005.12
+          },
+          "jsSolver": {
+            "fallback": "timed out",
+            "elapsedMs": 30043.75
+          }
+        }
+      ],
+      "extendedJsSolver": {
+        "endgameBudgetMs": 120000,
+        "fallback": "timed out",
+        "elapsedMs": 120086.44
+      }
+    }
+  ],
+  "allLiveActionDifferences": {
+    "from": "52a6d61-full-games.json",
+    "referenceSearch": "Direct upstream solve_game in separate Node processes, four simultaneous trials at most. The observed 30-second fallback is reproducible on all eight non-solving turns. A 120-second limit on the remaining three permits their search to complete. Elapsed times cover the direct call after replay.",
+    "trials": [
+      {
+        "id": "base-2p-5c-h3-s1200-t57",
+        "endgameBudgetMs": 30000,
+        "fallback": "timed out",
+        "elapsedMs": 30006.57
+      },
+      {
+        "id": "base-5p-4c-h10-s1600-t43",
+        "endgameBudgetMs": 120000,
+        "action": {
+          "type": 0,
+          "target": 24,
+          "playerIndex": 3
+        },
+        "winrate": "7/60",
+        "elapsedMs": 21284.81
+      },
+      {
+        "id": "base-5p-4c-h8-s1600-t43",
+        "endgameBudgetMs": 120000,
+        "action": {
+          "type": 0,
+          "target": 24,
+          "playerIndex": 3
+        },
+        "winrate": "7/60",
+        "elapsedMs": 21062.66
+      },
+      {
+        "id": "base-5p-4c-h9-s1600-t43",
+        "endgameBudgetMs": 120000,
+        "action": {
+          "type": 0,
+          "target": 24,
+          "playerIndex": 3
+        },
+        "winrate": "7/60",
+        "elapsedMs": 20718.64
+      },
+      {
+        "id": "rainbow-2p-5c-h7-s1201-t76",
+        "endgameBudgetMs": 30000,
+        "fallback": "timed out",
+        "elapsedMs": 30005.09
+      },
+      {
+        "id": "rainbow-2p-5c-h8-s1201-t76",
+        "endgameBudgetMs": 30000,
+        "fallback": "timed out",
+        "elapsedMs": 30003.11
+      },
+      {
+        "id": "rainbow-3p-5c-h4-s1401-t63",
+        "endgameBudgetMs": 30000,
+        "fallback": "timed out",
+        "elapsedMs": 30040.75
+      },
+      {
+        "id": "rainbow-3p-5c-h5-s1401-t63",
+        "endgameBudgetMs": 30000,
+        "fallback": "timed out",
+        "elapsedMs": 30015.94
+      },
+      {
+        "id": "rainbow-5p-4c-h1-s1601-t56",
+        "endgameBudgetMs": 30000,
+        "fallback": "timed out",
+        "elapsedMs": 30016.57
+      },
+      {
+        "id": "rainbow-5p-4c-h2-s1601-t54",
+        "endgameBudgetMs": 30000,
+        "fallback": "timed out",
+        "elapsedMs": 30103.63
+      },
+      {
+        "id": "rainbow-5p-4c-h3-s1601-t54",
+        "endgameBudgetMs": 30000,
+        "fallback": "timed out",
+        "elapsedMs": 30018.1
+      }
+    ]
+  }
+}

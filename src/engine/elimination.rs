@@ -326,7 +326,7 @@ impl View {
             })
             .or_else(|| {
                 (!symmetric && self.seat.is_some() && self.seat != Some(s.deck[o].owner))
-                    .then_some(s.deck[o].identity)
+                    .then(|| s.observed_face(o))
                     .flatten()
             })
             .or_else(|| {
@@ -961,11 +961,10 @@ impl View {
         let mut changed = 0;
         for order in orders(std::mem::take(&mut self.eliminated[index(id)])) {
             let t = &mut self.thoughts[order];
-            if !t.focused
-                && !t.inferred.contains(id)
-                && t.possible.contains(id)
-                && t.info_lock.is_none_or(|set| set.contains(id))
-            {
+            // Will 1.12.0 restores each recorded elimination on an unfocused
+            // card. Its JS filter returns a predicate function, so possible
+            // and info_lock do not restrict this inferred-only restoration.
+            if !t.focused {
                 t.inferred = t.inferred.union(IdentitySet::singleton(id));
                 changed |= bit(order);
             }

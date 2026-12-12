@@ -1,0 +1,124 @@
+{
+  "revision": "95fc2578344adeb42583a65f41ed79402ba3a6f3",
+  "oracleRevision": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+  "seed": 30419,
+  "endgameBudgetMs": 0,
+  "generatedGames": [
+    "base-2p-5c-h1-s30419",
+    "rainbow-3p-4c-h5-s30520"
+  ],
+  "results": {
+    "base-2p-5c-h1-s30419": [
+      {
+        "pair": "JS/native",
+        "observations": 64,
+        "matched": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      {
+        "pair": "JS/wasm",
+        "observations": 64,
+        "matched": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      {
+        "pair": "native/wasm",
+        "observations": 64,
+        "matched": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      }
+    ],
+    "rainbow-3p-4c-h5-s30520": [
+      {
+        "pair": "JS/native",
+        "id": "rainbow-3p-4c-h5-s30520-t12",
+        "different": [
+          "beliefs"
+        ],
+        "first": "beliefs",
+        "want": {
+          "order": 16,
+          "possible": 1040187423,
+          "inferred": 469762051
+        },
+        "got": {
+          "inferred": 402653187,
+          "order": 16,
+          "possible": 1040187423
+        }
+      },
+      {
+        "pair": "JS/native",
+        "observations": 69,
+        "matched": {
+          "action": 69,
+          "reason": 69,
+          "beliefs": 68,
+          "chopMoved": 69,
+          "all": 68
+        }
+      },
+      {
+        "pair": "JS/wasm",
+        "id": "rainbow-3p-4c-h5-s30520-t12",
+        "different": [
+          "beliefs"
+        ],
+        "first": "beliefs",
+        "want": {
+          "order": 16,
+          "possible": 1040187423,
+          "inferred": 469762051
+        },
+        "got": {
+          "inferred": 402653187,
+          "order": 16,
+          "possible": 1040187423
+        }
+      },
+      {
+        "pair": "JS/wasm",
+        "observations": 69,
+        "matched": {
+          "action": 69,
+          "reason": 69,
+          "beliefs": 68,
+          "chopMoved": 69,
+          "all": 68
+        }
+      },
+      {
+        "pair": "native/wasm",
+        "observations": 69,
+        "matched": {
+          "action": 69,
+          "reason": 69,
+          "beliefs": 69,
+          "chopMoved": 69,
+          "all": 69
+        }
+      }
+    ]
+  },
+  "commands": [
+    "cargo build --release --locked --bin will-bot",
+    "scripts/build-wasm.sh",
+    "node oracle/compare.mjs --matrix --seed 30419 --filter base-2p-5c-h1-s30419 --turns 150 --budget 0 --combined --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm",
+    "node oracle/compare.mjs --matrix --seed 30419 --filter rainbow-3p-4c-h5-s30520 --turns 150 --budget 0 --combined --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm"
+  ]
+}
