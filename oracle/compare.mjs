@@ -11,7 +11,7 @@ import { cases } from "./cases.mjs";
 const { values } = parseArgs({ options: {
   matrix: { type: "boolean" }, turns: { type: "string", default: "2" }, seed: { type: "string", default: "1200" },
   filter: { type: "string", default: "" }, native: { type: "string" }, wasm: { type: "string" },
-  input: { type: "string" }, dump: { type: "boolean" }, equivalence: { type: "boolean" },
+  combined: {type:"boolean"}, input: { type: "string" }, dump: { type: "boolean" }, equivalence: { type: "boolean" },
 } });
 if (!values.native && !values.wasm && !values.dump) throw Error("Specify --native PATH, --wasm PATH or --dump.");
 if (values.equivalence && !(values.native && values.wasm)) throw Error("--equivalence requires both --native and --wasm.");
@@ -39,7 +39,7 @@ for await (const row of corpus) {
   rows.push(row);
 }
 if (!rows.length) throw Error("No matching observations.");
-const requests = rows.flatMap(({ observation }) => [observation, { op: "inspect", observation }, { op: "inspect-conventions", observation }]);
+const requests = values.combined ? rows.map(({observation})=>({op:"analyze",observation})) : rows.flatMap(({ observation }) => [observation, { op: "inspect", observation }, { op: "inspect-conventions", observation }]);
 const outputs = {};
 if (values.native) {
   const process = spawnSync(resolve(values.native), [], {
@@ -89,7 +89,7 @@ function compare(name, expected, actual, required = true) {
 
 function replies(list) {
   return rows.map((_, i) => {
-    const [decision, inspection, conventions] = list.slice(3*i, 3*i+3);
+    const [decision, inspection, conventions] = values.combined ? [list[i],list[i],list[i]] : list.slice(3*i, 3*i+3);
     const error = decision.error ?? inspection.error ?? conventions.error ?? (
       !decision.action || typeof decision.reason !== "string" || !Array.isArray(inspection.beliefs) || !Array.isArray(conventions.chopMoved)
         ? "Malformed engine response" : undefined);

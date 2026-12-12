@@ -112,7 +112,7 @@ pub struct Connections {
     ignored: Vec<(usize, usize, Identity)>,
     identified: Vec<(usize, IdentitySet)>,
     bluffs: Vec<usize>,
-    shown_bluffs: Vec<(usize, IdentitySet)>,
+    demonstrated_focus: Vec<(usize, IdentitySet)>,
 }
 
 impl Connections {
@@ -128,7 +128,7 @@ impl Connections {
         if steps.iter().any(|step| {
             matches!(
                 step.kind,
-                Kind::Finesse | Kind::Bluff | Kind::Hidden | Kind::Prompt | Kind::HiddenPrompt
+                Kind::Finesse | Kind::Bluff(_) | Kind::Hidden | Kind::Prompt | Kind::HiddenPrompt
             )
         }) && !self.chains.iter().any(|chain| {
             chain.focus == focus
@@ -146,7 +146,7 @@ impl Connections {
                 while seat != giver {
                     if steps.iter().any(|s| {
                         state.deck[s.order].owner == seat
-                            && matches!(s.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden)
+                            && matches!(s.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden)
                     }) {
                         self.important_turn = Some(state.turn);
                         break;
@@ -179,6 +179,41 @@ impl Connections {
                     .collect(),
             });
         }
+    }
+
+    /// Reinterpret a physical connection if a later clue focuses its exact
+    /// identity instead. The player waiting for their own focus may still give
+    /// a clue, and a hidden connector cannot see their own card.
+    pub(super) fn clue_revision(
+        &self,
+        game: &Game,
+        event: &Event,
+    ) -> Option<(usize, usize, Identity)> {
+        let Event::Clue {
+            giver,
+            target,
+            list,
+            clue,
+        } = event
+        else {
+            return None;
+        };
+        let s = &game.state;
+        let focus = game.focus(*target, list, *clue)?;
+        let face = s.deck[focus].identity?;
+        self.chains
+            .iter()
+            .filter(|c| !c.symmetric && s.deck[c.focus].owner != *giver)
+            .find_map(|chain| {
+                let step = chain.steps.iter().find(|step| {
+                    step.id == face
+                        && !matches!(step.kind,Kind::Bluff(ids) if ids.len()>1)
+                        && !(matches!(step.kind, Kind::Hidden | Kind::HiddenPrompt)
+                            && s.deck[step.order].owner == *giver)
+                })?;
+                let entry = (chain.turn, step.order, step.id);
+                (!self.ignored.contains(&entry)).then_some(entry)
+            })
     }
 
     pub(super) fn identified(&self) -> &[(usize, IdentitySet)] {
@@ -225,7 +260,7 @@ impl Connections {
                 chain.symmetric
                     && chain.steps.iter().any(|s| {
                         s.order != 0
-                            && matches!(s.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden)
+                            && matches!(s.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden)
                             && before.common.thoughts[s.order].finesse.is_none()
                             && after.common.thoughts[s.order].finesse.is_some()
                     })
@@ -269,7 +304,7 @@ impl Connections {
                     && chain
                         .steps
                         .iter()
-                        .any(|s| matches!(s.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden))
+                        .any(|s| matches!(s.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden))
             })
     }
 
@@ -289,9 +324,13 @@ impl Connections {
         self.chains.iter().any(|chain| chain.focus == order)
     }
 
-    pub(super) fn conflicts_with_play(&self, game: &Game, player: usize, order: usize) -> bool {
-        let s = &game.state;
-        let possible = game.players[player].thoughts[order].possible;
+    pub(super) fn conflicts_with_play(
+        &self,
+        s: &State,
+        player: usize,
+        order: usize,
+        possible: IdentitySet,
+    ) -> bool {
         let mut dependent = false;
         let mut replaceable = true;
         for chain in self
@@ -340,7 +379,7 @@ impl Connections {
         })
     }
 
-    fn advance_chains(&mut self, state: &State, event: &Event) {
+    fn advance_chains(&mut self, state: &State, thoughts: &[Thought], event: &Event) {
         if let Event::Play {
             order,
             suit_index,
@@ -351,16 +390,20 @@ impl Connections {
             let face = Identity { suit_index, rank };
             for chain in &self.chains {
                 let step = chain.steps[0];
-                if matches!(step.kind, Kind::Bluff) && step.order == order && step.id == face {
+                if matches!(step.kind, Kind::Bluff(_) | Kind::Finesse | Kind::Hidden)
+                    && !state.deck[order].clued
+                    && step.order == order
+                    && step.accepts(face)
+                {
                     let ids = IdentitySet::singleton(chain.inference);
                     if let Some((_, set)) = self
-                        .shown_bluffs
+                        .demonstrated_focus
                         .iter_mut()
                         .find(|(o, _)| *o == chain.focus)
                     {
                         *set = set.union(ids);
                     } else {
-                        self.shown_bluffs.push((chain.focus, ids));
+                        self.demonstrated_focus.push((chain.focus, ids));
                     }
                 }
             }
@@ -379,14 +422,40 @@ impl Connections {
                         suit_index: *suit_index,
                         rank: *rank,
                     };
-                    if *order == chain.focus || *order == step.order && face != step.id {
+                    if *order == chain.focus || *order == step.order && !step.accepts(face) {
                         return false;
                     }
-                    if *order == step.order || *player_index != reacts && face == step.id {
+                    let t = &thoughts[step.order];
+                    let identified = t
+                        .possible
+                        .only()
+                        .or(t.rewind_face)
+                        .or(t.demonstrated)
+                        .or(state.deck[step.order].identity)
+                        .or_else(|| t.info_lock.and_then(IdentitySet::only))
+                        .or_else(|| t.inferred.only());
+                    let other_play = *player_index != reacts
+                        && step.accepts(face)
+                        && identified == Some(face)
+                        && !matches!(step.kind, Kind::Hidden | Kind::HiddenPrompt);
+                    if *order == step.order || other_play {
                         chain.steps.remove(0);
                         chain
                             .steps
                             .retain(|s| state.hands[state.deck[s.order].owner].contains(&s.order));
+                        // Demonstrating the focus releases its waiting connection
+                        // once only clued continuations or a self-finesse remain.
+                        if *order == step.order
+                            && !state.deck[*order].clued
+                            && matches!(step.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden)
+                            && chain.steps.iter().all(|later| {
+                                !matches!(later.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden)
+                                    || state.deck[later.order].owner
+                                        == state.deck[chain.focus].owner
+                            })
+                        {
+                            return false;
+                        }
                         return !chain.steps.is_empty();
                     }
                 }
@@ -414,7 +483,7 @@ impl Connections {
         else {
             return;
         };
-        for (focus, alternatives) in self.shown_bluffs.drain(..) {
+        for (focus, alternatives) in self.demonstrated_focus.drain(..) {
             let t = &mut common[focus];
             let literal = state.deck[focus]
                 .identity
@@ -442,7 +511,8 @@ impl Connections {
             .chains
             .iter()
             .map(|chain| {
-                if !refused
+                if !(refused || previous == state.seat && matches!(last, Some(Event::Play { .. })))
+                    || chain.turn >= turn
                     || chain.self_passback
                     || state.deck[chain.steps[0].order].owner != previous
                 {
@@ -490,8 +560,10 @@ impl Connections {
                     && !may_hesitate
                     && c.turn < turn
                     && state.deck[first.order].owner == previous
-                    && matches!(first.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden)
-                    && state.is_playable(first.id)
+                    && matches!(first.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden)
+                    && state.deck[first.order].identity.is_none_or(|face| {
+                        face.rank <= state.stacks[usize::from(face.suit_index)] + 1
+                    })
                     && common[first.order].rewind_face.is_none()
                     && !state.deck[first.order]
                         .clues
@@ -505,13 +577,7 @@ impl Connections {
         });
         for chain in &removed {
             for s in &chain.steps {
-                if chain.symmetric
-                    || matches!(s.kind, Kind::Known | Kind::Playable(_))
-                    || self
-                        .chains
-                        .iter()
-                        .any(|c| c.steps.iter().any(|step| step.order == s.order))
-                {
+                if chain.symmetric || matches!(s.kind, Kind::Known | Kind::Playable(_)) {
                     continue;
                 }
                 let t = &mut common[s.order];
@@ -522,7 +588,7 @@ impl Connections {
                         .iter()
                         .find(|(order, _)| *order == s.order)
                         .map_or(t.possible, |(_, old)| old.intersect(t.possible));
-                    t.finesse = None;
+                    t.finesse = t.previous_finesse.take();
                     t.chop_moved = chain.old_chop_moves & (1 << s.order) != 0;
                     t.hidden = false;
                 } else {
@@ -564,8 +630,8 @@ impl Connections {
             if state.deck[chain.focus].owner == state.seat
                 && step.order == order
                 && state.deck[order].owner == player_index
-                && step.id == face
-                && (matches!(step.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden)
+                && step.accepts(face)
+                && (matches!(step.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden)
                     || state.level < 5 && matches!(step.kind, Kind::Prompt))
                 && !state.deck[order].clues.iter().any(|r| r.turn > chain.turn)
                 && !demonstrated.contains(&(chain.focus, chain.inference))
@@ -594,7 +660,7 @@ impl Connections {
         event: &Event,
         focus: Option<(usize, bool, bool)>,
     ) {
-        self.advance_chains(state, event);
+        self.advance_chains(state, thoughts, event);
         match (event, focus) {
             (
                 Event::Clue {
@@ -809,8 +875,9 @@ impl Connections {
             suit_index: id.suit_index,
             rank: state.stacks[usize::from(id.suit_index)] + 1,
         };
-        let intermediate = state.level >= 13 && id.rank == 3
-            || clue.kind == 0 && id.rank == 4 && state.is_critical(id);
+        let intermediate = id.rank == needed.rank + 2
+            && (state.level >= 13 && id.rank == 3
+                || clue.kind == 0 && id.rank == 4 && state.is_critical(id));
         // A bluff may start a longer truthful connection when every later
         // card can be prompted or is already known.
         let longer = self.chains.iter().any(|c| {
@@ -913,7 +980,7 @@ impl Connections {
         thoughts[order]
             .first_touch
             .get_or_insert((state.current_player, state.turn));
-        thoughts[order].finesse = Some(state.turn);
+        thoughts[order].mark_finesse(state.turn);
         self.mark_bluff(order);
         if longer {
             return;
@@ -939,6 +1006,11 @@ impl Connections {
 /// turn. The original clue inherits an ignore at the connecting suit and rank,
 /// so a different legal connection can still be found during replay.
 pub(super) fn rewind_if_refused(game: &Game, event: &Event) -> Result<Option<Game>, String> {
+    if let Some(entry) = game.connections.clue_revision(game, event) {
+        let mut ignored = game.connections.ignored.clone();
+        ignored.push(entry);
+        return super::rewind::rebuild_with_ignores(game, event, ignored).map(Some);
+    }
     if !matches!(event, Event::Turn { .. }) {
         return Ok(None);
     }
@@ -967,7 +1039,7 @@ pub(super) fn rewind_if_refused(game: &Game, event: &Event) -> Result<Option<Gam
         if chain.symmetric
             || chain.turn >= s.turn
             || s.deck[step.order].owner != actor
-            || !matches!(step.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden)
+            || !matches!(step.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden)
             || !s.is_playable(step.id)
             || game.common.thoughts[step.order].focused
             || game.connections.important_turn == Some(s.turn)

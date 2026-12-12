@@ -9,7 +9,7 @@ import { parseArgs, isDeepStrictEqual } from 'node:util';
 import { Table,seededDeck } from './table.mjs';
 
 const { values } = parseArgs({options:{
-  input:{type:'string'}, native:{type:'string'}, wasm:{type:'string'}, dump:{type:'boolean'},
+  input:{type:'string'}, native:{type:'string'}, wasm:{type:'string'}, dump:{type:'boolean'}, decisions:{type:'boolean'},
 }});
 const fixURL = new URL('./reference/src/conventions/h-group/clue-finder/fix-clues.js',import.meta.url).href;
 registerHooks({ load(url,ctx,next) {
@@ -56,8 +56,8 @@ function fixtures() {
 const rows=values.input?rowsFrom(values.input):fixtures();
 if (!values.native&&!values.wasm&&!values.dump) throw Error('Provide --native path, --wasm path, or --dump');
 const requests=rows.map(({observation})=>({op:'inspect-fixes',observation}));
-const selected=rows.find(r=>r.id==='urgent-fix-decision');
-if(selected) requests.push(selected.observation);
+const decisionRows = values.decisions ? rows : rows.filter(r => r.id === 'urgent-fix-decision');
+for (const row of decisionRows) requests.push(row.observation);
 const outputs={};
 if(values.native){
   const res=spawnSync(resolve(values.native),[],{encoding:'utf8',input:requests.map(r=>JSON.stringify(r)).join('\n')+'\n',maxBuffer:128*1024*1024});
@@ -83,15 +83,25 @@ for (const [i,row] of rows.entries()){
     else {process.exitCode=1; console.error(JSON.stringify({id:row.id,target,expected,got}));}
   }
 }
-if(selected){
-  const {action,reason}=await decision(selected.observation);
-  if(reason!=='fix') throw Error('Expected JS to take the urgent fix');
-  for(const [target,results] of Object.entries(outputs)){
-    if(!isDeepStrictEqual(results.at(-1),{action,reason})) {
-      process.exitCode=1; console.error(JSON.stringify({id:selected.id,target,decision:{action,reason},actual:results.at(-1)}));
+const decisionSummary = { js: 0, matched: {} };
+const isFix = reason => reason === 'fix' || reason === 'trash-fix';
+for (const [i,row] of decisionRows.entries()) {
+  const { action, reason } = await decision(row.observation);
+  if (row.id === 'urgent-fix-decision' && reason !== 'fix') throw Error('Expected JS to take the urgent fix');
+  if (isFix(reason)) decisionSummary.js++;
+  for (const [target,results] of Object.entries(outputs)) {
+    const actual = results[rows.length + i];
+    if (!actual?.action) throw Error('Missing decision for ' + row.id);
+    if (!isFix(reason) && !isFix(actual.reason)) continue;
+    if (isDeepStrictEqual(actual,{ action, reason })) {
+      decisionSummary.matched[target] = (decisionSummary.matched[target] ?? 0) + 1;
+    } else {
+      process.exitCode = 1;
+      console.error(JSON.stringify({ id:row.id, target, decision:{action,reason}, actual }));
     }
   }
 }
+totals.decisions = decisionSummary;
 if(!values.input && !(totals.direct && totals.indirect && totals.bad && totals.trash && totals.urgent && totals.withFix < totals.positions)) {
   throw Error('A named JS fixture no longer exercises its convention');
 }

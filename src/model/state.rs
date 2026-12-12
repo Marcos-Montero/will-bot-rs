@@ -206,6 +206,32 @@ impl State {
         }
         Ok(())
     }
+    pub(crate) fn check_clue(
+        &self,
+        giver: usize,
+        target: usize,
+        clue: Clue,
+        list: &[usize],
+    ) -> Result<(), String> {
+        self.check_actor(giver)?;
+        if self.clue_tokens <= 0 && !self.project_unavailable_clues
+            || !clue.valid()
+            || target >= self.player_count()
+            || target == giver
+            || list.is_empty()
+        {
+            return Err("invalid clue".into());
+        }
+        let hand = &self.hands[target];
+        if list
+            .iter()
+            .enumerate()
+            .any(|(i, order)| !hand.contains(order) || list[..i].contains(order))
+        {
+            return Err("invalid touched orders".into());
+        }
+        Ok(())
+    }
     /// All checks for an event precede its mutation, so a failed replay step is retryable.
     pub fn apply(&mut self, event: &Event) -> Result<(), String> {
         self.apply_event(event, false)
@@ -339,23 +365,8 @@ impl State {
                 clue,
                 ref list,
             } => {
-                self.check_actor(giver)?;
-                if self.clue_tokens <= 0 && !self.project_unavailable_clues
-                    || !clue.valid()
-                    || target >= self.player_count()
-                    || target == giver
-                    || list.is_empty()
-                {
-                    return Err("invalid clue".into());
-                }
+                self.check_clue(giver, target, clue, list)?;
                 let hand = &self.hands[target];
-                if list
-                    .iter()
-                    .enumerate()
-                    .any(|(i, order)| !hand.contains(order) || list[..i].contains(order))
-                {
-                    return Err("invalid touched orders".into());
-                }
                 let matches = clue.possibilities(self.variant);
                 let mut updates = Vec::with_capacity(hand.len());
                 for &order in hand {

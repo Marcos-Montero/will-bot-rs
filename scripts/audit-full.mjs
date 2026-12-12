@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 const { values } = parseArgs({options: {
   cache: {type:"string"}, seed: {type:"string",default:"1200"}, turns:{type:"string",default:"150"},
   native:{type:"string",default:"target/release/will-bot"}, wasm:{type:"string"},
-  filter:{type:"string",default:""},
+  filter:{type:"string",default:""}, combined:{type:"boolean"},
 }});
 if (!values.cache) throw Error("Supply a directory for the generated reference corpus with --cache DIR.");
 const cache=resolve(values.cache);
@@ -44,7 +44,7 @@ async function collect(filter,path) {
   } finally {await rm(temp,{force:true});}
 }
 async function compare(path) {
-  const child=spawn(process.execPath,["oracle/compare.mjs","--input",path,"--native",native,...(wasm?["--wasm",wasm]:[])],{stdio:["ignore","ignore","pipe"]});
+  const child=spawn(process.execPath,["oracle/compare.mjs","--input",path,"--native",native,...(values.combined?["--combined"]:[]),...(wasm?["--wasm",wasm]:[])],{stdio:["ignore","ignore","pipe"]});
   const exit=complete(child);
   const aggregates={}, first={};
   for await (const line of createInterface({input:child.stderr,crlfDelay:Infinity})) {

@@ -146,6 +146,53 @@
       }
     },
     {
+      "variant": "base",
+      "players": 4,
+      "handSize": 4,
+      "seed": 1500,
+      "turnsByLevel": {
+        "1": 59,
+        "2": 57,
+        "3": 57,
+        "4": 58,
+        "5": 58,
+        "6": 58,
+        "7": 58,
+        "8": 58,
+        "9": 58,
+        "10": 58,
+        "11": 58,
+        "13": 58,
+        "14": 57
+      },
+      "matched": {
+        "JS/native": {
+          "observations": 752,
+          "action": 613,
+          "reason": 630,
+          "beliefs": 551,
+          "chopMoved": 696,
+          "all": 482
+        },
+        "JS/wasm": {
+          "observations": 752,
+          "action": 613,
+          "reason": 630,
+          "beliefs": 551,
+          "chopMoved": 696,
+          "all": 482
+        },
+        "native/wasm": {
+          "observations": 752,
+          "action": 752,
+          "reason": 752,
+          "beliefs": 752,
+          "chopMoved": 752,
+          "all": 752
+        }
+      }
+    },
+    {
       "variant": "rainbow",
       "players": 2,
       "handSize": 5,
@@ -238,6 +285,103 @@
           "all": 923
         }
       }
+    },
+    {
+      "variant": "rainbow",
+      "players": 3,
+      "handSize": 5,
+      "seed": 1401,
+      "turnsByLevel": {
+        "1": 72,
+        "2": 71,
+        "3": 71,
+        "4": 72,
+        "5": 72,
+        "6": 44,
+        "7": 44,
+        "8": 44,
+        "9": 68,
+        "10": 68,
+        "11": 69,
+        "13": 69,
+        "14": 68
+      },
+      "matched": {
+        "JS/native": {
+          "observations": 832,
+          "action": 663,
+          "reason": 661,
+          "beliefs": 538,
+          "chopMoved": 778,
+          "all": 457
+        },
+        "JS/wasm": {
+          "observations": 832,
+          "action": 663,
+          "reason": 663,
+          "beliefs": 538,
+          "chopMoved": 778,
+          "all": 459
+        },
+        "native/wasm": {
+          "observations": 832,
+          "action": 832,
+          "reason": 830,
+          "beliefs": 832,
+          "chopMoved": 832,
+          "all": 830
+        }
+      }
+    },
+    {
+      "variant": "rainbow",
+      "players": 4,
+      "handSize": 4,
+      "seed": 1501,
+      "turnsByLevel": {
+        "1": 72,
+        "2": 72,
+        "3": 72,
+        "4": 75,
+        "5": 75,
+        "6": 75,
+        "7": 75,
+        "8": 75,
+        "9": 76,
+        "10": 76,
+        "11": 72,
+        "13": 75,
+        "14": 74
+      },
+      "matched": {
+        "JS/native": {
+          "observations": 964,
+          "action": 768,
+          "reason": 804,
+          "beliefs": 544,
+          "chopMoved": 925,
+          "all": 474
+        },
+        "JS/wasm": {
+          "observations": 964,
+          "action": 768,
+          "reason": 804,
+          "beliefs": 544,
+          "chopMoved": 925,
+          "all": 474
+        },
+        "native/wasm": {
+          "observations": 964,
+          "action": 964,
+          "reason": 964,
+          "beliefs": 964,
+          "chopMoved": 964,
+          "all": 964
+        }
+      }
     }
-  ]
+  ],
+  "groupsMeasured": 8,
+  "gamesMeasured": 104,
+  "comparisonNote": "Real-time endgame budgets may expire at different nodes. In rainbow 3p/5c the two compiled targets chose the same physical actions on all 832 turns. Two reason codes differed."
 }

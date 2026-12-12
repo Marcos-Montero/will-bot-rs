@@ -10,7 +10,7 @@ pub(super) enum Kind {
     Prompt,
     HiddenPrompt,
     Finesse,
-    Bluff,
+    Bluff(IdentitySet),
     Hidden,
 }
 
@@ -19,6 +19,15 @@ pub(super) struct Step {
     pub order: usize,
     pub id: Identity,
     pub kind: Kind,
+}
+
+impl Step {
+    pub fn accepts(self, face: Identity) -> bool {
+        match self.kind {
+            Kind::Bluff(ids) => ids.contains(face),
+            _ => self.id == face,
+        }
+    }
 }
 
 fn complexity(game: &Game, target: usize, steps: &[Step]) -> (bool, usize, usize) {
@@ -34,7 +43,7 @@ fn complexity(game: &Game, target: usize, steps: &[Step]) -> (bool, usize, usize
         true,
         steps
             .iter()
-            .filter(|s| own(s) && matches!(s.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden))
+            .filter(|s| own(s) && matches!(s.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden))
             .count(),
         steps
             .iter()
@@ -47,7 +56,7 @@ fn after_giver(game: &Game, giver: usize, seat: usize) -> usize {
     (seat + game.state.player_count() - giver) % game.state.player_count()
 }
 
-fn prompt(game: &Game, order: usize, id: Identity) -> bool {
+pub(super) fn prompt(game: &Game, order: usize, id: Identity) -> bool {
     let card = &game.state.deck[order];
     let thought = &game.thoughts[order];
     card.clued
@@ -241,6 +250,12 @@ impl Search<'_> {
                                 if game.level < 5
                                     || seat == self.target
                                     || stacks[usize::from(face.suit_index)] + 1 != face.rank
+                                    || self.giver == s.seat
+                                        && s.hands[self.giver].iter().any(|&v| {
+                                            let thought = &game.players[self.giver].thoughts[v];
+                                            thought.touched(s.deck[v].clued)
+                                                && thought.inferred.contains(needed)
+                                        })
                                 {
                                     break None;
                                 }
@@ -351,11 +366,12 @@ impl Search<'_> {
 }
 
 /// A visible direct play may share the clue with a second identity built
-/// entirely on cards the recipient already expects to be played.
+/// on known plays or on a visible chain outside the recipient’s hand.
 fn direct_alternatives(
     search: &Search<'_>,
     focus: usize,
     actual: Identity,
+    clue: Clue,
 ) -> Vec<(Identity, Vec<Step>)> {
     let game = search.game;
     let state = &game.state;
@@ -370,26 +386,23 @@ fn direct_alternatives(
             let known = steps
                 .iter()
                 .all(|step| matches!(step.kind, Kind::Known | Kind::Playable(_)));
-            let visible_layer = steps
-                .iter()
-                .any(|step| matches!(step.kind, Kind::HiddenPrompt))
-                && steps.iter().all(|step| {
-                    let card = &state.deck[step.order];
-                    card.owner != state.seat
-                        && card.owner != search.target
-                        && card.identity == Some(step.id)
-                });
-            if !known && !visible_layer {
+            let visible_chain = steps.iter().all(|step| {
+                let card = &state.deck[step.order];
+                card.owner != state.seat
+                    && card.owner != search.target
+                    && card.identity == Some(step.id)
+            });
+            if !known && !visible_chain {
                 return None;
             }
-            if id.rank < state.max_ranks[id.suit_index as usize] {
+            if clue.kind == 0 && id.rank < state.max_ranks[id.suit_index as usize] {
                 let next = Identity {
                     rank: id.rank + 1,
                     ..id
                 };
                 if search.path(focus, next).is_some_and(|next_steps| {
                     next_steps.last().is_some_and(|step| {
-                        !matches!(step.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden)
+                        !matches!(step.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden)
                             || state.is_critical(id)
                     })
                 }) {
@@ -474,7 +487,7 @@ fn visible_bluff(
         || !s.is_playable(blind)
         || ordinary
             .and_then(|path| path.first())
-            .is_some_and(|step| step.order != order)
+            .is_some_and(|step| step.order != order && s.deck[step.order].identity.is_some())
         || (blind.rank < 5
             && !(clue.kind == 1 && clue.value != successor.rank)
             && game.thoughts[focus].possible.contains(successor))
@@ -510,7 +523,7 @@ fn visible_bluff(
     let mut path = vec![Step {
         order,
         id: blind,
-        kind: Kind::Bluff,
+        kind: Kind::Bluff(IdentitySet::singleton(blind)),
     }];
     if !(intermediate && clue.kind == 0 && actual.rank == missing + 2) {
         for rank in missing + 1..actual.rank {
@@ -527,7 +540,13 @@ fn visible_bluff(
                         && prompt(game, o, id)
                 });
                 let linked = clued.clone().fold(0, |mask, o| mask | (1 << o));
-                if let Some(order) = clued.clone().find(|&o| s.deck[o].identity == Some(id)) {
+                if let Some(order) = clued.clone().find(|&o| {
+                    s.deck[o].identity == Some(id)
+                        || seat == s.seat
+                            && !game.hypothetical
+                            && s.deck[o].identity.is_none()
+                            && game.players[seat].thoughts[o].possible.contains(id)
+                }) {
                     connection = Some(Step {
                         order,
                         id,
@@ -558,7 +577,7 @@ fn trash_finesse(
     if game.level < 14
         || !steps
             .iter()
-            .any(|s| matches!(s.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden))
+            .any(|s| matches!(s.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden))
         || steps
             .iter()
             .find(|step| !matches!(step.kind, Kind::Known | Kind::Playable(_)))
@@ -616,7 +635,7 @@ fn trash_finesse(
     } else {
         steps[prefix..]
             .iter()
-            .filter(|step| matches!(step.kind, Kind::Finesse | Kind::Bluff | Kind::Hidden))
+            .filter(|step| matches!(step.kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden))
             .map(|step| step.id)
             .collect()
     };
@@ -659,15 +678,140 @@ fn trash_finesse(
     trash
 }
 
-struct Assignment {
+/// A rank clue can extend past its printed rank when another player's blind
+/// slot contains that rank. The focus is then allowed to be a spent identity.
+fn rank_trash_finesse(
+    game: &mut Game,
     giver: usize,
-    focus: usize,
+    target: usize,
     clue: Clue,
-    ambiguous: bool,
+    list: &[usize],
+    focus: usize,
+    actual: Option<Identity>,
+    direct: IdentitySet,
+) -> IdentitySet {
+    let state = &game.state;
+    if game.level < 14
+        || clue.kind != 1
+        || clue.value >= 5
+        || !state.deck[focus]
+            .clues
+            .last()
+            .is_some_and(|c| c.turn == state.turn)
+    {
+        return direct;
+    }
+    let possible = game.thoughts[focus].possible;
+    if !possible.iter().any(|id| state.is_basic_trash(id)) {
+        return direct;
+    }
+    let search = Search {
+        game,
+        giver,
+        target,
+        list,
+        direct: true,
+        symmetric: false,
+        receiver_ranks: 0,
+    };
+    let mut paths: Vec<_> = possible
+        .iter()
+        .filter(|id| id.rank == clue.value && !state.is_basic_trash(*id))
+        .filter_map(|id| {
+            let beyond = Identity {
+                rank: id.rank + 1,
+                ..id
+            };
+            let ordinary = search.path(focus, beyond);
+            if let Some(bluff) = visible_bluff(&search, focus, beyond, clue, ordinary.as_deref()) {
+                return Some(bluff);
+            }
+            let path = ordinary?;
+            (path.last().is_some_and(|last| last.id == id)
+                && path
+                    .iter()
+                    .all(|step| state.deck[step.order].identity.is_some()))
+            .then_some(path)
+        })
+        .collect();
+    if paths.is_empty()
+        && actual.is_some()
+        && state.next_player(giver) == state.seat
+        && possible
+            .iter()
+            .all(|id| state.is_playable(id) || state.is_basic_trash(id))
+    {
+        if let Some(order) = state.hands[state.seat]
+            .iter()
+            .copied()
+            .find(|&o| !game.thoughts[o].touched(state.deck[o].clued))
+        {
+            let ids: IdentitySet = game.thoughts[order]
+                .possible
+                .iter()
+                .filter(|&id| state.is_playable(id))
+                .collect();
+            if let Some(id) = ids.iter().next() {
+                paths.push(vec![Step {
+                    order,
+                    id,
+                    kind: Kind::Bluff(ids),
+                }]);
+            }
+        }
+    }
+    for path in paths {
+        let trash = trash_finesse(game, giver, target, list, focus, &path);
+        if trash.is_empty() || actual.is_some_and(|id| !trash.contains(id)) {
+            continue;
+        }
+        let s = &game.state;
+        for inference in trash
+            .iter()
+            .filter(|id| actual.is_none_or(|face| face == *id))
+        {
+            game.connections
+                .record(s, focus, inference, false, &path, &game.thoughts);
+        }
+        let mut assigned = 0;
+        let assignment = Assignment {
+            giver,
+            focus,
+            clue,
+            ambiguous: direct.union(trash).len() > 1,
+        };
+        if let Some(oldest) = s.hands[target]
+            .iter()
+            .rposition(|o| list.contains(o) && s.deck[*o].clues.len() == 1)
+        {
+            let saved = s.hands[target][oldest + 1..]
+                .iter()
+                .copied()
+                .filter(|&o| !s.deck[o].clued && !game.thoughts[o].chop_moved)
+                .collect();
+            super::chop_moves::ChopMove::Clue {
+                saved,
+                trash: vec![],
+            }
+            .apply(game);
+        }
+        for step in path {
+            assignment.apply(game, step, &mut assigned);
+        }
+        return direct.union(trash);
+    }
+    direct
+}
+
+pub(super) struct Assignment {
+    pub giver: usize,
+    pub focus: usize,
+    pub clue: Clue,
+    pub ambiguous: bool,
 }
 
 impl Assignment {
-    fn apply(&self, game: &mut Game, step: Step, assigned: &mut u64) {
+    pub(super) fn apply(&self, game: &mut Game, step: Step, assigned: &mut u64) {
         let Step { order, id, kind } = step;
         match kind {
             Kind::Playable(linked) => {
@@ -679,7 +823,7 @@ impl Assignment {
         }
         let state = &game.state;
         let me = &game.players[state.seat];
-        let blind = matches!(kind, Kind::Finesse | Kind::Bluff | Kind::Hidden);
+        let blind = matches!(kind, Kind::Finesse | Kind::Bluff(_) | Kind::Hidden);
         let hidden = matches!(kind, Kind::Hidden | Kind::HiddenPrompt);
         let doubtful = if state.deck[order].owner == state.seat {
             state.hands[state.seat]
@@ -700,11 +844,11 @@ impl Assignment {
                 && !(state.is_critical(id) && state.deck[self.focus].identity.is_some()
                     || self.clue.kind == 0 && !me.thoughts[self.focus].possible.contains(id))
         };
-        if matches!(kind, Kind::Bluff) {
+        if matches!(kind, Kind::Bluff(_)) {
             game.connections.mark_bluff(order);
         }
         let t = &mut game.thoughts[order];
-        let ids = if hidden || matches!(kind, Kind::Bluff) {
+        let ids = if hidden || matches!(kind, Kind::Bluff(_)) {
             t.possible
                 .iter()
                 .filter(|&v| state.is_playable(v))
@@ -724,7 +868,7 @@ impl Assignment {
             t.was_chop_moved |= t.chop_moved;
             t.chop_moved = false;
             t.first_touch.get_or_insert((self.giver, state.turn));
-            t.finesse = Some(state.turn);
+            t.mark_finesse(state.turn);
             t.hidden = hidden;
         }
         if self.giver != state.seat && doubtful && t.rewind_face.is_none() {
@@ -750,7 +894,12 @@ pub fn connected(
 ) -> IdentitySet {
     let s = &game.state;
     let possible = game.thoughts[focus].possible;
-    let visible = s.deck[focus].identity;
+    // A historical draw can have a face in deck_ids after a later reveal.
+    // For a clue to ourselves that does not match a direct interpretation,
+    // find_own_finesses still considers every possibility in our thoughts.
+    let visible = s.deck[focus].identity.filter(|&face| {
+        target != s.seat || direct.contains(face) || game.thoughts[focus].rewind_face.is_some()
+    });
     let saved = |id: Identity| {
         chop && (s.is_critical(id) && (clue.kind == 1 || id.rank != 5)
             || clue.kind == 1 && id.rank == 2 && !s.is_basic_trash(id))
@@ -768,11 +917,23 @@ pub fn connected(
         receiver_ranks: 0,
     };
     if let Some(actual) = visible {
-        if saved(actual) || s.is_basic_trash(actual) {
+        if saved(actual) {
             return direct;
         }
+        if s.is_basic_trash(actual) {
+            return rank_trash_finesse(
+                game,
+                giver,
+                target,
+                clue,
+                list,
+                focus,
+                Some(actual),
+                direct,
+            );
+        }
         if s.is_playable(actual) {
-            let alternatives = direct_alternatives(&search, focus, actual);
+            let alternatives = direct_alternatives(&search, focus, actual, clue);
             // The receiver also considers chains through our unseen hand.
             // These alternatives are fake when they require additional blind
             // plays, but still matter to the other players' action ordering.
@@ -809,7 +970,7 @@ pub fn connected(
                                 s.deck[step.order].owner == s.seat
                                     && matches!(
                                         step.kind,
-                                        Kind::Finesse | Kind::Bluff | Kind::Hidden
+                                        Kind::Finesse | Kind::Bluff(_) | Kind::Hidden
                                     )
                             })
                             .then_some((id, path))
@@ -821,7 +982,9 @@ pub fn connected(
                 }
             }
             let ids = alternatives.iter().map(|(id, _)| *id).collect();
-            for (_, steps) in alternatives {
+            for (id, steps) in alternatives {
+                game.connections
+                    .record(s, focus, id, true, &steps, &game.thoughts);
                 for step in steps {
                     if let Kind::Playable(linked) = step.kind {
                         game.common.record_play_link(focus, linked, step.id);
@@ -855,7 +1018,13 @@ pub fn connected(
             blind.was_chop_moved |= blind.chop_moved;
             blind.chop_moved = false;
             blind.first_touch.get_or_insert((giver, s.turn));
-            blind.finesse = Some(s.turn);
+            blind.mark_finesse(s.turn);
+            for step in &path[1..] {
+                if let Kind::Playable(linked) = step.kind {
+                    game.common.record_play_link(focus, linked, step.id);
+                    playable_connection::assign(game, step.order, step.id, linked);
+                }
+            }
             return possible_focus;
         }
         let Some(steps) = ordinary else {
@@ -967,6 +1136,10 @@ pub fn connected(
             return direct.union(IdentitySet::singleton(actual));
         }
         let trash = trash_finesse(game, giver, target, list, focus, &steps);
+        for id in trash.iter().filter(|&id| id != actual) {
+            game.connections
+                .record(&game.state, focus, id, true, &steps, &game.thoughts);
+        }
         game.connections
             .record(&game.state, focus, actual, false, &steps, &game.thoughts);
         for step in steps
@@ -999,6 +1172,26 @@ pub fn connected(
             .union(other_possibilities)
             .union(IdentitySet::singleton(actual));
     }
+    if game.level >= 14 && possible.iter().any(|id| s.is_basic_trash(id)) {
+        let combined = rank_trash_finesse(game, giver, target, clue, list, focus, None, direct);
+        if game.thoughts[focus].trash {
+            return combined;
+        }
+    }
+    let s = &game.state;
+    let search = Search {
+        game,
+        giver,
+        target,
+        list,
+        direct: looks_direct,
+        symmetric: false,
+        receiver_ranks: 0,
+    };
+    let saved = |id: Identity| {
+        chop && (s.is_critical(id) && (clue.kind == 1 || id.rank != 5)
+            || clue.kind == 1 && id.rank == 2 && !s.is_basic_trash(id))
+    };
     let mut paths: Vec<_> = possible
         .iter()
         .filter(|&id| !saved(id))
@@ -1030,7 +1223,7 @@ pub fn connected(
             // noncritical blind play can be the focus as well as a connection.
             matches!(
                 continuation.kind,
-                Kind::Finesse | Kind::Bluff | Kind::Hidden
+                Kind::Finesse | Kind::Bluff(_) | Kind::Hidden
             ) && !s.is_critical(*id)
         });
     }
@@ -1050,7 +1243,21 @@ pub fn connected(
         });
     }
     let connections: IdentitySet = paths.iter().map(|(id, _)| *id).collect();
+    let mut trash = IdentitySet(0);
+    for (_, steps) in &paths {
+        let interpretations = trash_finesse(game, giver, target, list, focus, steps);
+        for id in interpretations.iter() {
+            game.connections
+                .record(&game.state, focus, id, false, steps, &game.thoughts);
+        }
+        trash = trash.union(interpretations);
+    }
     for (id, steps) in &paths {
+        for step in steps {
+            if let Kind::Playable(linked) = step.kind {
+                game.common.record_play_link(focus, linked, step.id);
+            }
+        }
         game.connections
             .record(&game.state, focus, *id, false, steps, &game.thoughts);
     }
@@ -1066,5 +1273,5 @@ pub fn connected(
             assignment.apply(game, step, &mut assigned);
         }
     }
-    direct.union(connections)
+    direct.union(connections).union(trash)
 }

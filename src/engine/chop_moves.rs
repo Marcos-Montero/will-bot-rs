@@ -14,6 +14,20 @@ pub enum ChopMove {
 }
 
 impl ChopMove {
+    /// The five may remove the only useful identities from the chop by
+    /// negative information. Check the common possibilities after that clue.
+    pub fn valid_after(&self, game: &Game) -> bool {
+        match self {
+            Self::Clue { saved, trash } if trash.is_empty() => saved.iter().any(|&o| {
+                game.thoughts[o]
+                    .possible
+                    .iter()
+                    .any(|id| !trash_identity(game, o, id))
+            }),
+            _ => true,
+        }
+    }
+
     pub fn apply(self, game: &mut Game) {
         match self {
             Self::Order(order) => game.thoughts[order].chop_moved = true,
@@ -192,12 +206,7 @@ pub fn interpret(
                 .iter()
                 .filter(|&&o| !state.deck[o].clued)
                 .count();
-            if distance == 1
-                && state.deck[chop]
-                    .possible
-                    .iter()
-                    .any(|id| !trash_identity(game, chop, id))
-            {
+            if distance == 1 {
                 Some(ChopMove::Clue {
                     saved: vec![chop],
                     trash: vec![],

@@ -35,7 +35,7 @@ impl Stall {
         let common = &game.common;
         let playable = hand
             .iter()
-            .any(|&o| common.playable(s, o) && !common.thoughts[o].uncertain);
+            .any(|&o| super::play_order::certain_play(game, s, common, *giver, o));
         let trash = hand.iter().any(|&o| common.trash(s, o));
         if playable || (trash && s.clue_tokens < 8) {
             return None;

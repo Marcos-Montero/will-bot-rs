@@ -1,5 +1,34 @@
 # Browser measurement, 12 December 2026
 
+## Browser results at 2fbce8f
+
+Measured on 2026-12-12 on an Apple M3 Pro running macOS 26.5.2, with Chromium
+152 reporting 12 logical CPUs. The browser loaded the Linux CI WASM into a
+module worker. Each decision cell is the median of three new workers. Each
+forecast cell shows two trials with the same physical deal sequence and a
+10-second window. Other migration tests were running on the host.
+
+| Position | Engine | Decision | First full score | Completed games / 10 s |
+|---|---|---:|---:|---:|
+| H1 base, 2 seats, opening | JS | 34.1 ms | 931.9, 919.9 ms | 11, 11 |
+| H1 base, 2 seats, opening | WASM | 18.2 ms | 92.0, 80.4 ms | 59, 59 |
+| H5 base, 4 seats, empty deck | JS | 502.6 ms | 1661.9, 1684.0 ms | 6, 6 |
+| H5 base, 4 seats, empty deck | WASM | 43.3 ms | 99.1, 83.2 ms | 141, 142 |
+
+Both engines chose the same opening action. The first five opening
+continuations scored 16, 22, 12, 20, 17 in JS and 16, 23, 12, 20, 21 in WASM.
+Every measured final-round continuation scored 18. These counts describe the
+two implementations at this revision and include their search fallbacks.
+[Opening trials](2fbce8f-opening.json) · [Final-round trials](2fbce8f-last-round.json)
+
+In the Finesse React component, the first histogram appeared after 572.8,
+1082.3 and 267.0 ms for JS and 36.6, 34.1 and 37.5 ms for WASM. This exercised
+the normal sampler and component commit, with separate deals per trial.
+The Android 16 emulator remained occupied after an additional 60-second
+acquisition attempt. [React trials](2fbce8f-react-histogram.json) ·
+[Downloadable artifact and matching source](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0-preview.2)
+
+
 ## Revision 38bb263
 
 Chromium 152 ran in T3 on an Apple M3 Pro with macOS 26.5.2. Each engine had

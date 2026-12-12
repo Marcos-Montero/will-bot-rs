@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { conventionCases, lowTokenSafety } from "./upstream-cases.mjs";
+import { conventionCases, lowTokenSafety, trashPushViews } from "./upstream-cases.mjs";
 import { blueFour, cases, upstreamFocusCases } from "./cases.mjs";
 import { reference, replay } from "./reference.mjs";
 import { clue_safe } from "./reference/src/conventions/h-group/clue-finder/clue-safe.js";
@@ -42,6 +42,13 @@ for (const [name, run] of engines) {
       assert.deepEqual(run(observation), {action: expected.action, reason: expected.reason}, name+" "+label);
     }
   }
+  for (const {observation, order, mask} of trashPushViews()) {
+    const js = replay(observation);
+    assert.equal(js.common.thoughts[order].status, "finessed");
+    assert.equal(js.me.thoughts[order].inferred.value, mask);
+    const card = run({op:"inspect",observation}).beliefs.find(b => b.order === order);
+    assert.equal(card.inferred, mask, name + " H14 trash push seat " + observation.seat);
+  }
   for (const {label, observation, focus} of upstreamFocusCases()) {
     const row = run({op:"inspect",observation}).beliefs.find(row => row.order === focus);
     assert.equal(row.inferred, 1, name+" "+label);
@@ -51,11 +58,26 @@ for (const [name, run] of engines) {
   // These seeded openings exercise forward finesses (H1), a chop save while
   // finessed (H5), a visible connector followed by a self-finesse (H2), and
   // a rainbow intermediate bluff versus an ordinary layered finesse.
-  for (const filter of ["base-3p-4c-h1-", "base-3p-4c-h5-", "base-5p-4c-h2-", "rainbow-4p-4c-h13-", "rainbow-5p-4c-h11-"]) {
-    for await (const {id, observation, expected} of cases({matrix:true, filter, turns:2})) {
+  for (const [filter, turns] of [
+    ["base-3p-4c-h1-", 2], ["base-3p-4c-h5-", 2], ["base-5p-4c-h2-", 2],
+    ["rainbow-4p-4c-h13-", 4], ["rainbow-5p-4c-h11-", 2], ["base-4p-4c-h14-", 4],
+  ]) {
+    for await (const {id, observation, expected} of cases({matrix:true, filter, turns})) {
       assert.deepEqual(run(observation), {action: expected.action, reason: expected.reason}, name + " " + id);
       assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, name + " " + id);
     }
+  }
+  // Check a bluff which needs a second, previously clued connector. Its
+  // public reveal refines the focus and the later prompt in each seat's view.
+  const checkpoints = new Set([36, 39, 42, 43, 45, 50, 53]);
+  for await (const {id, observation, expected} of cases({
+    matrix: true, filter: "rainbow-3p-4c-h11-", turns: 54,
+  })) {
+    const turn = Number(id.split("-t").at(-1));
+    if (!checkpoints.has(turn)) continue;
+    assert.deepEqual(run(observation), {action: expected.action, reason: expected.reason}, name + " " + id);
+    assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, name + " " + id);
+    assert.deepEqual(run({op:"inspect-conventions",observation}).chopMoved, expected.chopMoved, name + " " + id);
   }
   for (const level of [5, 11]) {
     const observation = lowTokenSafety(level);

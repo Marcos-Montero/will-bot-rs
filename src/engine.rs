@@ -16,6 +16,7 @@ mod playable_connection;
 mod rewind;
 mod signals;
 mod simulation;
+mod trash_push;
 mod urgent;
 
 use crate::model::{Action, Identity, Observation};
@@ -328,6 +329,23 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     )
 }
 
+fn beliefs_json(game: &Game) -> Value {
+    let mut orders: Vec<_> = game.state.hands.iter().flatten().copied().collect();
+    orders.sort_unstable();
+    json!(orders.into_iter().map(|o|json!({"order":o,"possible":game.thoughts[o].possible.0,"inferred":game.thoughts[o].inferred.0})).collect::<Vec<_>>())
+}
+
+fn chop_moves_json(game: &Game) -> Value {
+    json!(game
+        .state
+        .deck
+        .iter()
+        .filter(|c| game.state.hands[c.owner].contains(&c.order)
+            && game.common.thoughts[c.order].chop_moved)
+        .map(|c| c.order)
+        .collect::<Vec<_>>())
+}
+
 pub fn decide_json(input: &str) -> Result<String, String> {
     let value: Value = serde_json::from_str(input).map_err(|e| e.to_string())?;
     let op = value
@@ -460,13 +478,11 @@ pub fn decide_json(input: &str) -> Result<String, String> {
             let (safe, discard) = clue_safety::inspect(&game, target, clue)?;
             json!({"safe":safe,"discard":discard})
         }
-        "inspect-conventions" => {
-            json!({"chopMoved":game.state.deck.iter().filter(|c| game.state.hands[c.owner].contains(&c.order) && game.common.thoughts[c.order].chop_moved).map(|c|c.order).collect::<Vec<_>>()})
-        }
-        "inspect" => {
-            let mut orders: Vec<_> = game.state.hands.iter().flatten().copied().collect();
-            orders.sort_unstable();
-            json!({"beliefs":orders.into_iter().map(|o|json!({"order":o,"possible":game.thoughts[o].possible.0,"inferred":game.thoughts[o].inferred.0})).collect::<Vec<_>>()})
+        "inspect-conventions" => json!({"chopMoved":chop_moves_json(&game)}),
+        "inspect" => json!({"beliefs":beliefs_json(&game)}),
+        "analyze" => {
+            let decision = select_budget(&game, endgame_budget.unwrap_or(30_000))?;
+            json!({"action":decision.action,"reason":decision.reason,"beliefs":beliefs_json(&game),"chopMoved":chop_moves_json(&game)})
         }
         _ => return Err(format!("unknown operation {op}")),
     };

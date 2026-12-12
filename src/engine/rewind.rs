@@ -231,6 +231,17 @@ fn rebuild(
     ignores: Vec<(usize, usize, Identity)>,
     demonstrations: Vec<(usize, Identity)>,
 ) -> Result<Game, String> {
+    rebuild_at_depth(g, event, new_identity, ignores, demonstrations, 0)
+}
+
+fn rebuild_at_depth(
+    g: &Game,
+    event: Option<&Event>,
+    new_identity: Option<(usize, Identity)>,
+    ignores: Vec<(usize, usize, Identity)>,
+    demonstrations: Vec<(usize, Identity)>,
+    depth: usize,
+) -> Result<Game, String> {
     let s = &g.state;
     let blank = Observation {
         variant: s.variant,
@@ -260,8 +271,27 @@ fn rebuild(
             trigger.insert(0, (o, face, inferred));
         }
     }
+    let revision = |rebuilt: &Game, before: &Event| {
+        if depth + usize::from(g.layers.depth) > 3 {
+            return None;
+        }
+        let entry = rebuilt.connections.clue_revision(rebuilt, before)?;
+        let mut ignored = rebuilt.connections.ignored().to_vec();
+        ignored.push(entry);
+        Some(rebuild_at_depth(
+            g,
+            event,
+            new_identity,
+            ignored,
+            demonstrations.clone(),
+            depth + 1,
+        ))
+    };
     for event in &s.history {
         let before = rebuilt.state.turn;
+        if let Some(revised) = revision(&rebuilt, event) {
+            return revised;
+        }
         rebuilt.apply_event(event)?;
         if rebuilt.layers.conflict.is_some() && rebuilt.layers.depth <= 3 {
             resolve_layers(&mut rebuilt, event)?;
@@ -307,6 +337,9 @@ fn rebuild(
     }
     rebuilt.hypothetical = g.hypothetical;
     if let Some(event) = event {
+        if let Some(revised) = revision(&rebuilt, event) {
+            return revised;
+        }
         rebuilt.apply_event(event)?;
     }
     rebuilt.layers.depth = g.layers.depth;

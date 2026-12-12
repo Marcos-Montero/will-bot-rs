@@ -91,6 +91,9 @@ pub(super) fn certain_play(
         return false;
     }
     let t = &view.thoughts[order];
+    if t.assume_playable && t.possible.iter().any(|id| state.is_playable(id)) {
+        return true;
+    }
     let known = |ids: IdentitySet| {
         ids.iter()
             .all(|i| state.is_playable(i) || state.is_basic_trash(i))
@@ -99,7 +102,9 @@ pub(super) fn certain_play(
     known(t.possible)
         || t.focused && t.info_lock.is_some_and(known) && !game.connections.waiting_on_focus(order)
         || (!t.uncertain || seat == state.seat)
-            && !game.connections.conflicts_with_play(game, seat, order)
+            && !game
+                .connections
+                .conflicts_with_play(state, seat, order, t.possible)
 }
 
 pub fn locked_discard(game: &Game, hand: &[usize]) -> usize {

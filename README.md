@@ -34,6 +34,7 @@ The browser equivalent is a module worker created from dist/worker.mjs.
 | Request | Additional input | Output |
 |---|---|---|
 | Raw observation | — | action, reason |
+| op=analyze | observation, optional endgameBudgetMs | action, reason, beliefs and chopMoved in one replay |
 | op=inspect | observation | beliefs by live order, with possible and inferred bitmasks |
 | op=candidates | observation | distinct candidate actions, including eligible stalls |
 | op=sample | observation, integer seed | compatible ordered deck |
@@ -59,12 +60,12 @@ A real deadline can expire at a different search node on another machine.
 | Final round | The bounded solver, weighted arrangements, fallback and last-draw ordering have fixtures. Strict checks include the final winning play. |
 | Browser | Public CI rebuilds the WASM offline from its source archive, exercises a real Chrome worker and compares both compiled targets. See the [benchmark report](benchmarks/README.md) for measured environments, revisions and trial data. |
 
-The [downloadable development build](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0-preview.1) contains the worker, loader and corresponding source. At that build, native and WASM agreed on all 281 audit positions. JS matched 203 actions, 230 reason codes and 253 complete belief snapshots. Named regressions include the H5 blue four and empty-deck positions. [Differential harness](oracle/README.md) · [Pinned upstream suite](oracle/upstream-suite/README.md)
+The [downloadable development build](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0-preview.2) includes the versioned browser worker and corresponding source. At revision `2fbce8f`, the JS oracle, native and WASM agree on all four fields in all 281 observations of the two-turn matrix. Complete-game comparisons have additional divergences. Named regressions include the H5 blue four and empty-deck positions. [Differential harness](oracle/README.md) · [Pinned upstream suite](oracle/upstream-suite/README.md)
 
 To audit complete games at all supported tables, run the following command after building the CLI and WASM. The script caches seeded public-oracle observations per table, writes per-field counts and the first disagreement to `audit.json`, and exits nonzero for any remaining difference. Use `--filter base-2p-5c-` to run a single table. Timing figures and sample counts are tied to the revision that produced them.
 
 ```sh
-node scripts/audit-full.mjs --cache /tmp/will-bot-audit --seed 1200 --turns 150 \
+node scripts/audit-full.mjs --combined --cache /tmp/will-bot-audit --seed 1200 --turns 150 \
   --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
 ```
 

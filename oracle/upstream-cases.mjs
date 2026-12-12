@@ -49,6 +49,17 @@ export function conventionCases() {
   for (const order of [4, 9, 3, 8, 2]) trash.move({type:0, target:order});
   trash.move({type:3, target:0, value:1});
   save("trash-cm-h4", trash, 0, "chop moved");
+  // H14 level-14.js trash push, reached through real draws and five plays.
+  // The rank-one clue touches only physical order 0. The untouched red two
+  // immediately to its left is the new chop and must play.
+  const pushed = deal(14, ["p1 g1 r1 r2 r1", "b1 y1 b4 g3 y4"], "g2 y3 r3 b2 p3");
+  for (const order of [2,8,3,9,4]) pushed.move({type:0,target:order});
+  // Spend two tokens before the push: at eight tokens this is a locked stall.
+  pushed.move({type:3,target:0,value:3});
+  pushed.move({type:3,target:1,value:4});
+  pushed.move({type:3,target:0,value:1});
+  rows.push({label:"trash-push-h14",observation:pushed.observe(),order:1,status:"finessed",
+    inference:[1,[0,1,2,3,4].reduce((mask,suit)=>mask | (1 << (5*suit+1)),0)]});
   // H5 "understands a fake finesse" from test/h-group/level-5.js. Rotate the
   // original first actor to seat zero to match the browser history protocol.
   const fake = deal(5, ["r4 r4 g4 r5 b4", "g1 b3 r2 y3 p3", "b2 g1 r3 y4 y5"], "r1");
@@ -98,4 +109,16 @@ export function lowTokenSafety(level) {
     table.move({type: 3, target, value});
   }
   return table.observe();
+}
+
+// The giver sees the intermediate red two, the next player cannot see it,
+// and the target cannot see the pushed red three. The three histories share
+// public actions but their inference masks must remain distinct.
+export function trashPushViews() {
+  const table = deal(14, ["r1 b1 g5 y4 r4", "y1 p1 r5 r3 y1", "g1 y3 p4 g2 b5"], "g3 b2 p3 r2 g4");
+  for (const target of [4,9,14,3,8]) table.move({type:0,target});
+  for (const [target,value] of [[0,3],[2,3],[2,2],[1,1]]) table.move({type:3,target,value});
+  return [2299974,2164806,2164804].map((mask,seat) => ({
+    observation:table.observe(seat), order:6, mask,
+  }));
 }

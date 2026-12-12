@@ -177,23 +177,6 @@ pub fn shout(game: &Game, has_play: bool, trash: Option<usize>) -> Option<Action
     (value_for(game, &moved, s.deck[new].identity?, new) == 0).then_some(Action::discard(discard))
 }
 
-fn certain_playable(game: &Game, seat: usize, order: usize) -> bool {
-    let s = &game.state;
-    let view = &game.players[seat];
-    if !view.playable(s, order) {
-        return false;
-    }
-    let t = &view.thoughts[order];
-    let known = |ids: IdentitySet| {
-        ids.iter().all(|i| s.is_basic_trash(i) || s.is_playable(i))
-            && ids.iter().any(|i| s.is_playable(i))
-    };
-    known(t.possible)
-        || t.focused && t.info_lock.is_some_and(known) && !game.connections.waiting_on_focus(order)
-        || (!t.uncertain || seat == s.seat)
-            && !game.connections.conflicts_with_play(game, seat, order)
-}
-
 // Forecast a play using the acting player's belief. The replacement is unknown
 // to the forecast, as in simulate_action with an empty future-deck identity.
 fn after_play(game: &Game, seat: usize, order: usize, id: Identity) -> Option<Game> {
@@ -242,7 +225,7 @@ pub(super) fn connectable_simple(
     let mut playables = s.hands[start]
         .iter()
         .copied()
-        .filter(|&o| certain_playable(game, start, o));
+        .filter(|&o| super::play_order::certain_play(game, s, &game.players[start], start, o));
     if start == target {
         return playables.next().is_some();
     }

@@ -38,3 +38,16 @@ node oracle/fix-cases.mjs --native target/release/will-bot --wasm dist/will_bot_
 [Measured complete-game groups at revision 687daad](reports/687daad-full-games.json)
 include per-level turn counts and independent comparisons of decisions,
 reason codes, private belief snapshots and common chop moves.
+
+For a turn-by-turn audit of the benchmark's opening, run
+`node oracle/forecast-parity.mjs 5 100`. The two engines see the same seat
+observation on each reference move. The report also runs a complete native
+continuation on the same physical deck. The second argument is the endgame
+budget in milliseconds. Use zero to compare the deterministic fallback.
+
+The complete-game cache at seed 1200 contains 8,203 pre-turn observations
+from 130 games. Each of the 13 H-Group levels is run in both variants, at
+each of the five supported table configurations. The corpus is generated
+from the public oracle with `scripts/audit-full.mjs`. Its `--combined` flag
+compares decision, beliefs and chop moves from one Rust reconstruction per
+actor and target. Omit the flag for binaries predating the analyze operation.

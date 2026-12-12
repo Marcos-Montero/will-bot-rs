@@ -244,9 +244,7 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
             super::play_order::saved_elsewhere(game, &game.players[s.seat], id, o)
         })
     };
-    let direct_save = chop == Some(focus)
-        && (s.is_critical(actual) && (actual.rank != 5 || clue.kind == 1)
-            || actual.rank == 2 && clue.kind == 1 && !s.is_basic_trash(actual));
+    let direct_save = after.last_clue_save;
     let stall_five = after.last_clue_stall == Some(0);
     let focused_ok = after.common.thoughts[focus].inferred.contains(actual)
         && (!after.common.thoughts[focus].reset || game.common.thoughts[focus].reset);
@@ -290,7 +288,7 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
         && playables > 0
         && !stall_five
         && !(bad > 0 && bad == raw_new_touched);
-    let stall = after.last_clue_stall.or_else(|| {
+    let mut stall = after.last_clue_stall.or_else(|| {
         if !after.last_clue_matches {
             return Some(5);
         }
@@ -305,13 +303,36 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
         .copied()
         .filter(|&o| after.common.thoughts[o].chop_moved && !game.common.thoughts[o].chop_moved)
         .collect();
+    let retouch_cm = moved && list.iter().all(|&o| s.deck[o].clued);
     let cm_save = moved
+        && !retouch_cm
         && chop.is_some_and(|o| {
             s.deck[o]
                 .identity
                 .is_some_and(|id| card_value(game, id, o) > 0)
         });
-    let tempo_chop = moved && list.iter().all(|&o| s.deck[o].clued);
+    let mut tempo_chop = false;
+    if retouch_cm {
+        if !safe {
+            return None;
+        }
+        let prompt = s.hands[target]
+            .iter()
+            .rev()
+            .copied()
+            .find(|&o| super::focus::prompt(game, o, actual));
+        let new_play = s.hands.iter().flatten().copied().any(|o| {
+            gained_orders & (1 << o) != 0
+                && !(s.deck[o].owner == target && game.players[target].playable(s, o))
+                && game.players[target]
+                    .identity(s, o, true, false)
+                    .is_none_or(|id| Some(id) != s.deck[o].identity)
+        });
+        let tempo = prompt.is_some() && new_play;
+        let valuable = playables > 1 || actual.rank != 5 && prompt != Some(focus);
+        tempo_chop = tempo && !valuable;
+        stall = Some(if tempo { 1 } else { 2 });
+    }
     let next_chop_value = after
         .chop(target)
         .and_then(|o| s.deck[o].identity.map(|id| card_value(game, id, o)))

@@ -628,6 +628,66 @@ mod tests {
     }
 
     #[test]
+    fn search_offers_conventional_clues_in_order_and_unspecified_clue_after_discards() {
+        let mut opening = Observation {
+            variant: crate::model::Variant::Base,
+            level: 1,
+            seat: 0,
+            player_count: 2,
+            hand_size: 5,
+            events: vec![],
+        };
+        for o in 0..10 {
+            opening.events.push(Event::Draw {
+                order: o,
+                player_index: o / 5,
+                suit_index: if o < 5 { -1 } else { (o - 5) as i8 },
+                rank: if o < 5 {
+                    -1
+                } else if o == 9 {
+                    5
+                } else {
+                    1
+                },
+            });
+        }
+        let game = Game::replay(&opening).unwrap();
+        let deal = simulation::sample(&opening, 1310).unwrap();
+        let search = Search {
+            goal: 25,
+            start: Instant::now(),
+            budget: Duration::from_secs(5),
+        };
+        let candidates = clues::candidates(&game);
+        let hints = clues::all_actions(&candidates);
+        assert!(hints.len() > 1);
+        let choices = search.moves(&game, &deal, &candidates);
+        assert_eq!(
+            choices,
+            hints
+                .into_iter()
+                .map(SearchMove::Physical)
+                .collect::<Vec<_>>()
+        );
+
+        let obs: Observation =
+            serde_json::from_str(include_str!("../../oracle/fixtures/last-winning-play.json"))
+                .unwrap();
+        let game = Game::replay(&obs).unwrap();
+        let deck = simulation::sample(&obs, 24).unwrap();
+        let choices = search.moves(&game, &deck, &[]);
+        assert!(choices
+            .iter()
+            .any(|a| matches!(a, SearchMove::Physical(action) if action.kind == 1)));
+        assert_eq!(choices.last(), Some(&SearchMove::UnspecifiedClue));
+        let fallback = SearchMove::UnspecifiedClue.choice(&game.state).unwrap();
+        assert_eq!(
+            (fallback.kind, fallback.target),
+            (3, game.state.next_player(game.state.seat))
+        );
+    }
+
+    #[test]
     fn final_five_after_last_draw_and_clue() {
         let obs: Observation =
             serde_json::from_str(include_str!("../../oracle/fixtures/last-winning-play.json"))

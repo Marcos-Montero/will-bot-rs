@@ -27,9 +27,9 @@ jobs:
           cmp dist/will_bot_rs_bg.wasm "$source_dir/will-bot-rs/dist/will_bot_rs_bg.wasm"
       - name: Compare module worker in Chrome with native binary
         run: node scripts/browser-smoke.mjs
-      - name: Compare native and WASM across variants, seats, and levels
+      - name: Require JS, native and WASM parity across variants, seats, and levels
         run: >-
-          node oracle/compare.mjs --matrix --turns 2 --equivalence
+          node oracle/compare.mjs --matrix --turns 2
           --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Require parity on named convention and endgame regressions
         run: >-

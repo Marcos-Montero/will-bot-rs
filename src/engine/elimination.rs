@@ -318,6 +318,8 @@ impl View {
             .filter(|&o| {
                 let t = &self.thoughts[o];
                 (self.seat.is_none() || s.player_count() != 2 || self.seat == Some(s.deck[o].owner))
+                    && !t.trash
+                    && !t.certain_finessed
                     && t.possible.len() > 1
                     && !t.inferred.is_empty()
                     && (t.touched(s.deck[o].clued) || t.chop_moved)
@@ -429,7 +431,7 @@ impl View {
                         continue;
                     }
                     if t.finesse.is_some_and(|turn| {
-                        s.turn.saturating_sub(turn) <= 1
+                        turn != 0 && s.turn.saturating_sub(turn) <= 1
                             || (holder == s.seat
                                 && !orders(matches).any(|m| self.thoughts[m].focused))
                     }) {
@@ -632,6 +634,9 @@ impl View {
         let t = &self.thoughts[o];
         if t.trash && t.possible.iter().any(|id| s.is_basic_trash(id)) {
             return false;
+        }
+        if t.assume_playable && t.possible.iter().any(|id| s.is_playable(id)) {
+            return true;
         }
         if self.older_queued_finesse(s, o) {
             return false;
