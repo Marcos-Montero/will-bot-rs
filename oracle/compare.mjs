@@ -87,7 +87,10 @@ function compare(name, expected, actual, required = true) {
   const matched = { action: 0, reason: 0, beliefs: 0, chopMoved: 0, all: 0 };
   for (const [index, { id }] of rows.entries()) {
     const want = expected[index], got = actual[index];
-    const fields = ["action", "reason", "beliefs", "chopMoved"];
+    // Upstream Sieve policies return an action without the Finesse H-Group reason callback.
+    const fields = ["action", "beliefs", "chopMoved"];
+    if (want.reason !== undefined || !rows[index].observation.convention ||
+        rows[index].observation.convention === "HGroup") fields.push("reason");
     const different = fields.filter(field => {
       if (!isDeepStrictEqual(want[field], got[field])) return true;
       matched[field]++;

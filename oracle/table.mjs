@@ -2,13 +2,15 @@
 // Test referee: physical identities are held here; only observations cross the engine boundary.
 import assert from "node:assert/strict";
 
-const copies = [3, 2, 2, 2, 1];
+import { resolveVariant } from "./reference/finesse-variants.js";
+import { cardCount, cardTouched, colourableSuits } from "./reference/src/variants.js";
 
 export function seededDeck(variant, seed) {
   const deck = [];
-  for (let suitIndex = 0; suitIndex < (variant === "rainbow" ? 6 : 5); suitIndex++) {
+  const rules = resolveVariant(variant);
+  for (let suitIndex = 0; suitIndex < rules.suits.length; suitIndex++) {
     for (let rank = 1; rank <= 5; rank++) {
-      for (let i = 0; i < copies[rank - 1]; i++) deck.push({ suitIndex, rank });
+      for (let i = 0; i < cardCount(rules, { suitIndex, rank }); i++) deck.push({ suitIndex, rank });
     }
   }
   for (let i = deck.length - 1; i > 0; i--) {
@@ -28,7 +30,7 @@ export class Table {
     Object.assign(this, { variant, level, playerCount, handSize, deck });
     this.events = [];
     this.hands = Array.from({ length: playerCount }, () => []);
-    this.stacks = Array(variant === "rainbow" ? 6 : 5).fill(0);
+    this.stacks = Array(resolveVariant(variant).suits.length).fill(0);
     this.tokens = 8;
     this.strikes = 0;
     this.turn = 0;
@@ -77,10 +79,13 @@ export class Table {
     } else {
       assert.ok(type === 2 || type === 3);
       assert.ok(this.tokens > 0 && target !== playerIndex && this.hands[target]);
-      assert.ok(Number.isInteger(value) && value >= type - 2 && value <= type + 2);
+      const rules = resolveVariant(this.variant);
+      assert.ok(Number.isInteger(value) && (type === 2
+        ? value >= 0 && value < colourableSuits(rules).length
+        : (rules.clueRanks ?? [1, 2, 3, 4, 5]).includes(value)));
       const list = this.hands[target].filter(order => {
         const { suitIndex, rank } = this.deck[order];
-        return type === 2 ? suitIndex === value || suitIndex === 5 : rank === value;
+        return cardTouched({ suitIndex, rank }, rules, { type: type - 2, value });
       });
       assert.ok(list.length, "empty clue");
       this.tokens--;

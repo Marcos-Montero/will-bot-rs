@@ -121,3 +121,33 @@ On every build CI fetches the pinned upstream revision, reconstructs all 169
 decisions and 337 additional perspectives, and requires complete agreement
 with JS on native and WASM. The smaller stored fixture set permits an offline
 check without the upstream checkout.
+
+## Whole-engine collection
+
+Pass `--full` to collect the conventionless, H-Group, Playful Sieve and
+Referential Sieve test directories together. This mode retains original suit
+identities, table size, physical order and starting seat. It records
+unavailable fixture state in the eligibility report. The default mode
+reproduces the historical Finesse release corpus.
+
+```sh
+node oracle/upstream-suite/collect.mjs --full --upstream /tmp/will-upstream \
+  --out /tmp/turns.ndjson --views /tmp/views.ndjson --report /tmp/eligibility.json
+node oracle/upstream-suite/reference.mjs --input /tmp/turns.ndjson --budget 0 \
+  --out /tmp/expected.ndjson --errors /tmp/reference-errors.ndjson
+node oracle/compare.mjs --combined --input /tmp/expected.ndjson \
+  --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+node oracle/upstream-suite/views.mjs --input /tmp/views.ndjson \
+  --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+```
+
+Generate separate seeded, legal games with `oracle/upstream-profiles.mjs`.
+It accepts comma-separated `--seed`, `--players`, `--levels`, `--variant` and
+`--convention` selections. `--turns 150 --budget 0` runs each game to its end
+or the turn cap. With `--errors PATH`, a JavaScript exception is written
+with its observation. Other games continue and the generator exits nonzero.
+A reference exception supplies no move to compare. For Sieve the upstream
+decision API returns only the action. The strict comparison checks the
+action, every private mask and shared chop-moved orders. H-Group also checks
+the reason from the Finesse JS adaptation. Native/WASM comparison includes
+the reason for all conventions.

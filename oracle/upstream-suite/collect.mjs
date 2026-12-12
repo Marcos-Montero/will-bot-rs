@@ -9,7 +9,7 @@ import { legal } from './legal.mjs';
 
 export const revision = '7fe96649b09476ed6f5b8f5bd53004ced3b3b396';
 const { values } = parseArgs({ options: {
-  upstream: { type: 'string' }, out: { type: 'string' }, report: { type: 'string' }, views: { type: 'string' },
+  full: { type: 'boolean' }, upstream: { type: 'string' }, out: { type: 'string' }, report: { type: 'string' }, views: { type: 'string' },
 } });
 if (!values.upstream || !values.out) throw Error('Specify --upstream <git checkout> --out <observations.ndjson>');
 const temp = mkdtempSync(join(tmpdir(), 'will-upstream-suite-'));
@@ -41,10 +41,12 @@ try {
     patch(helper, 'Object.assign(game, game.handle_action(' + arg + '));', 'capture.act(game, ' + arg + ');');
   }
   patch(helper, 'game.catchup = false;', 'game.catchup = false;\n\tcapture.finish(game);');
-  const files = readdirSync(join(temp, 'test/h-group'), { recursive: true }).filter(f => f.endsWith('.js')).sort();
+  const suites = values.full ? ['h-group', 'playful-sieve', 'ref-sieve', 'conventionless'] : ['h-group'];
+  const files = suites.flatMap(suite => readdirSync(join(temp, 'test', suite), { recursive: true })
+    .filter(f => f.endsWith('.js')).sort().map(f => 'test/' + suite + '/' + f));
   const raw = join(temp, 'calls.ndjson'), log = openSync(join(temp, 'suite.tap'), 'w');
-  const res = spawnSync(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...files.map(f => 'test/h-group/' + f)], {
-    cwd: temp, env: { ...process.env, NO_COLOR: '1', HANABI_LEVEL: '1', WILL_SUITE_CAPTURE: raw },
+  const res = spawnSync(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...files], {
+    cwd: temp, env: { ...process.env, NO_COLOR: '1', HANABI_LEVEL: '1', WILL_SUITE_CAPTURE: raw, WILL_SUITE_FULL: values.full ? '1' : '0' },
     stdio: ['ignore', log, log],
   });
   closeSync(log);

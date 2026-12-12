@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Check whether at least one physical deck realizes every public clue and reveal
 // in the prefix. Never use a later turn or fill an observer's hidden cards.
-export function legal({ playerCount, handSize, variant, seat, events }, expectedActor = seat) {
-  const suits = variant === 'base' ? 5 : 6;
-  const copies = [3,2,2,2,1];
-  const cards = Array.from({ length: suits }, (_, s) => copies.flatMap((n, r) =>
-    Array.from({ length: n }, () => ({ suitIndex: s, rank: r + 1 })))).flat();
+import { resolveVariant } from "../reference/finesse-variants.js";
+import { cardCount, cardTouched, colourableSuits } from "../reference/src/variants.js";
+
+export function legal({ playerCount, handSize, variant, seat, events, startingSeat = 0 }, expectedActor = seat) {
+  const rules = resolveVariant(variant), suits = rules.suits.length;
+  const cards = [];
+  for (let suitIndex = 0; suitIndex < suits; suitIndex++) {
+    for (let rank = 1; rank <= 5; rank++) {
+      const identity = { suitIndex, rank };
+      for (let copy = 0; copy < cardCount(rules, identity); copy++) cards.push(identity);
+    }
+  }
   const slots = [], hands = Array.from({ length: playerCount }, () => []), stacks = Array(suits).fill(0);
-  let actor = 0, tokens = 8, strikes = 0, finalTurns, turn = 0, phase = 'deal';
+  let actor = startingSeat, tokens = 8, strikes = 0, finalTurns, turn = 0, phase = 'deal';
   const all = cards.map((_, i) => i);
   const known = (a,b) => a.rank === b.rank && a.suitIndex === b.suitIndex;
   for (const e of events) {
@@ -33,12 +40,10 @@ export function legal({ playerCount, handSize, variant, seat, events }, expected
         if (e.giver !== actor || e.target === actor || !hands[e.target] || !tokens ||
             !e.list.length || new Set(e.list).size !== e.list.length || !e.list.every(o => hands[e.target].includes(o))) return 'invalid clue';
         const { type, value } = e.clue;
-        if (!(type === 0 && value >= 0 && value < 5 || type === 1 && value >= 1 && value <= 5)) return 'invalid clue';
+        if (!(type === 0 && value >= 0 && value < colourableSuits(rules).length || type === 1 && (rules.clueRanks ?? [1,2,3,4,5]).includes(value))) return 'invalid clue';
         for (const o of hands[e.target]) {
           const touched = e.list.includes(o);
-          slots[o] = slots[o].filter(i => (type === 0
-            ? cards[i].suitIndex === value || cards[i].suitIndex === 5
-            : cards[i].rank === value) === touched);
+          slots[o] = slots[o].filter(i => cardTouched(cards[i], rules, e.clue) === touched);
         }
         tokens--; phase = 'turn';
       } else {

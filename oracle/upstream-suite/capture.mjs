@@ -3,6 +3,9 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 
+import { variants } from '../reference/finesse-variants.js';
+const exact = process.env.WILL_SUITE_FULL === '1';
+const variantKeys = new Map(Object.entries(variants).map(([key, rules]) => [rules.id, key]));
 const games = new WeakMap();
 const write = record => appendFileSync(process.env.WILL_SUITE_CAPTURE, JSON.stringify(record) + '\n');
 
@@ -18,9 +21,9 @@ function fingerprint(game) {
 }
 
 function locate() {
-  const match = new Error().stack.match(/\/test\/h-group\/([^()\s]+?\.js):(\d+):\d+/);
+  const match = new Error().stack.match(/\/test\/(h-group|playful-sieve|ref-sieve|conventionless)\/([^()\s]+?\.js):(\d+):\d+/);
   if (!match) throw Error('Could not identify upstream setup site');
-  return match[1] + ':' + match[2];
+  return (exact ? match[1] + '/' : '') + match[2] + ':' + match[3];
 }
 
 export function start(game, hands, options) {
@@ -35,15 +38,18 @@ export function start(game, hands, options) {
   else if (options.play_stacks?.some(Boolean)) excluded = 'preset stacks';
   else if (options.discarded?.length) excluded = 'preset discards';
   else if (options.strikes || (options.clue_tokens ?? 8) !== 8) excluded = 'preset strikes or clues';
-  else if (![0,16].includes(variant)) excluded = 'different variant';
-  else if (!(n >= 2 && n <= 5 && hands.every(h => h.length === size) &&
+  else if (exact ? !variantKeys.has(variant) : ![0,16].includes(variant)) excluded = 'different variant';
+  else if (exact && !['HGroup', 'PlayfulSieve', 'RefSieve'].includes(game.convention_name)) excluded = 'non-decision test class';
+  else if (exact ? !(n >= 2 && n <= 6 && hands.every(h => h.length === size) &&
+      Math.abs([0,0,5,5,4,4,3][n] - size) <= 1) : !(n >= 2 && n <= 5 && hands.every(h => h.length === size) &&
       (n === 2 ? size === 5 : n === 3 ? [4,5].includes(size) : size === 4))) excluded = 'different hand size';
   write({ origin, setup: true, excluded });
   if (excluded) return;
   const events = game.state.deck.map(({ order, suitIndex, rank }, i) => ({
     type: 'draw', order, playerIndex: Math.floor(i / size), suitIndex, rank,
   }));
-  games.set(game, { origin, variant: variant === 0 ? 'base' : 'rainbow', level: game.level,
+  games.set(game, { origin, variant: exact ? variantKeys.get(variant) : variant === 0 ? 'base' : 'rainbow', level: game.level ?? 1,
+    convention: game.convention_name,
     playerCount: n, handSize: size, initialSeat: options.starting ?? 0, events, turn: 0 });
   finish(game);
 }
@@ -84,13 +90,13 @@ function emit(row, turn, actor, seat) {
   }
   const visible = events.map(e => {
     if (e.type === 'draw' && e.playerIndex === seat) return { ...e, suitIndex: -1, rank: -1 };
-    if (variant === 'rainbow' && e.suitIndex === 4) return { ...e, suitIndex: 5 };
+    if (!exact && variant === 'rainbow' && e.suitIndex === 4) return { ...e, suitIndex: 5 };
     return e;
   });
   const adaptations = [];
-  if (variant === 'rainbow') adaptations.push('upstream-five-suit-rainbow-to-six');
-  const player = s => (s + playerCount - initialSeat) % playerCount;
-  if (initialSeat !== 0) {
+  if (!exact && variant === 'rainbow') adaptations.push('upstream-five-suit-rainbow-to-six');
+  const player = s => exact ? s : (s + playerCount - initialSeat) % playerCount;
+  if (!exact && initialSeat !== 0) {
     // The Finesse referee always starts at seat zero and deals in seat blocks.
     // Keep a labelled derived case for scenarios that upstream starts elsewhere.
     adaptations.push('rotate-starting-seat');
@@ -106,5 +112,5 @@ function emit(row, turn, actor, seat) {
     const deal = visible.slice(0, dealSize).sort((a,b) => a.order - b.order);
     visible.splice(0, dealSize, ...deal);
   }
-  write({ origin, turn, decision, actor: player(actor), adaptations, observation: { variant, playerCount, level, handSize, seat: player(seat), events: visible } });
+  write({ origin, turn, decision, actor: player(actor), adaptations, observation: { variant, ...(exact ? { convention: row.convention, startingSeat: initialSeat } : {}), playerCount, level, handSize, seat: player(seat), events: visible } });
 }
