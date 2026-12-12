@@ -50,16 +50,15 @@ impl State {
             starting_seat,
             ..
         } = *observation;
-        if !(2..=6).contains(&player_count) || seat >= player_count || starting_seat >= player_count
+        let invalid_start = starting_seat >= player_count;
+        #[cfg(feature = "upstream-fixtures")]
+        let invalid_start = invalid_start && !crate::engine::fixture::allows_unseated_inspection();
+        if !(2..=6).contains(&player_count) || seat >= player_count || invalid_start
         {
             return Err("invalid table or observer".into());
         }
         // HAND_SIZE and the oneLessCard / oneExtraCard options in upstream State.
-        let normal_hand_size = match player_count {
-            2 | 3 => 5usize,
-            4 | 5 => 4,
-            _ => 3,
-        };
+        let normal_hand_size = super::normal_hand_size(player_count)?;
         if hand_size.abs_diff(normal_hand_size) > 1 {
             return Err("unsupported hand size".into());
         }
@@ -119,6 +118,33 @@ impl State {
             if board.discards[suit][rank] == copies {
                 self.max_ranks[suit] = self.max_ranks[suit].min(id.rank - 1);
             }
+        }
+        for pre in &board.pre_clues {
+            let card = self.deck.get_mut(pre.order).ok_or("preClues order outside initial hands")?;
+            let mut possible = IdentitySet::all(self.variant);
+            for hint in &pre.clues {
+                if !hint.clue.valid_in(self.variant) || hint.giver >= self.hands.len() || hint.giver == card.owner {
+                    return Err("invalid preClues hint".into());
+                }
+                possible = possible.intersect(hint.clue.possibilities(self.variant));
+                card.clues.push(ClueRecord {
+                    clue: hint.clue,
+                    giver: hint.giver,
+                    // Normal clues start at turn 1. Fixture clues precede all of them.
+                    turn: 0,
+                });
+            }
+            if possible.is_empty() || card.identity.is_some_and(|id| !possible.contains(id)) {
+                return Err("preClues contradicts the card".into());
+            }
+            card.clued = true;
+            card.possible = card.possible.intersect(possible);
+            if card.possible.is_empty() {
+                return Err("contradictory opening clues".into());
+            }
+        }
+        if board.chop_moved.iter().any(|&order| order >= self.deck.len()) {
+            return Err("chopMoved order outside initial hands".into());
         }
         if self.cards_left == 0 { self.endgame_turns = Some(self.player_count()) }
         Ok(())
@@ -407,6 +433,8 @@ impl State {
                     self.phase = Phase::Advance;
                 } else if self.deck.len() == self.hand_size * self.player_count() {
                     self.finish_opening()?;
+                    #[cfg(feature = "upstream-fixtures")]
+                    crate::engine::fixture::apply_board(self)?;
                     self.phase = Phase::Act;
                     self.turn = 1;
                 }

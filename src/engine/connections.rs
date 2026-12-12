@@ -152,6 +152,7 @@ struct SubstitutedPlay {
 pub struct Connections {
     pub(super) intentional_discard: Option<usize>,
     waiting: Vec<Waiting>,
+    positional: Vec<(usize, Vec<(usize, IdentitySet)>)>,
     chains: Vec<Chain>,
     important_turn: Option<usize>,
     ignored: Vec<(usize, usize, Identity)>,
@@ -163,6 +164,10 @@ pub struct Connections {
 }
 
 impl Connections {
+    pub(super) fn record_positional(&mut self, turn: usize, steps: Vec<(usize, IdentitySet)>) {
+        self.positional.push((turn, steps));
+    }
+
     /// Reactors whose private hand could hide why an alternative clue works.
     /// The literal clue may already rule out a formerly available connection.
     pub(super) fn stall_reactors(&self, literal: &Game) -> u8 {
@@ -466,6 +471,15 @@ impl Connections {
             .map(|c| c.inference)
     }
 
+    pub(super) fn proving_finesse(&self, game: &Game, seat: usize) -> bool {
+        let state = &game.state;
+        self.chains.iter().any(|chain| state.deck[chain.focus].owner == state.seat
+            && chain.steps.iter().any(|step| {
+                state.deck[step.order].owner == seat && game.thoughts[step.order].uncertain
+                    && matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+            }))
+    }
+
     pub(super) fn unverified_connection(&self, state: &State, order: usize) -> bool {
         self.chains.iter().any(|chain| {
             state.deck[chain.focus].owner == state.seat
@@ -680,15 +694,11 @@ impl Connections {
                         return !chain.steps.is_empty();
                     }
                 }
-                Event::Discard {
-                    order,
-                    suit_index,
-                    rank,
-                    ..
-                } if *order == chain.focus
-                    && (chain.inference.suit_index != *suit_index
-                        || chain.inference.rank != *rank)
-                    || chain.steps.iter().any(|s| s.order == *order) =>
+                // Revealing the focus disproves other readings at the start of
+                // the next turn. Keep them until that update restores the notes
+                // on their connecting cards, including reverse trash finesses.
+                Event::Discard { order, .. }
+                    if chain.steps.iter().any(|s| s.order == *order) =>
                 {
                     return false;
                 }
@@ -1438,6 +1448,23 @@ pub(super) fn refused_revisions(
         }
         _ => return None,
     };
+    if let Some(Event::Discard { order: discarded, .. }) = last {
+        if actor != s.seat && game.discard_state.is_none() && game.connections.intentional_discard != Some(*discarded) {
+            for (turn, steps) in &game.connections.positional {
+                let Some(&(order, ids)) = steps.iter().find(|&&(o, _)| s.hands[s.deck[o].owner].contains(&o)) else { continue };
+                if s.deck[order].owner == actor && ids.iter().all(|id| s.is_basic_trash(id) || s.is_playable(id)) {
+                    // Passing a positional play sends the original discard to the next eligible slot.
+                    let Some(face) = s.deck[order].identity else { continue };
+                    let entry = (*turn, order, face);
+                    if !game.connections.ignored.contains(&entry) {
+                        let mut ignored = game.connections.ignored.clone();
+                        ignored.push(entry);
+                        return Some(ignored);
+                    }
+                }
+            }
+        }
+    }
     if actor == s.seat {
         return None;
     }

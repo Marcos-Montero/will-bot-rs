@@ -242,3 +242,27 @@ fn another_players_unknown_draw_is_only_accepted_in_lookahead() {
     state.apply_hypothetical(&future).unwrap();
     assert!(state.deck[0].identity.is_none());
 }
+
+#[test]
+fn opening_hints_constrain_only_the_named_cards_without_revealing_hidden_faces() {
+    let (mut obs, deck) = deal(Variant::Base, 2, 5, 0);
+    obs.opening = Some(serde_json::from_value(serde_json::json!({
+        "stacks":vec![0u8; 5],
+        "discards":vec![[0u8; 5]; 5],
+        "clueTokens":8, "strikes":0,
+        "preClues":[
+            {"order":0, "clues":[{"type":0,"value":0,"giver":1},{"type":1,"value":1,"giver":1}]},
+            {"order":2, "clues":[]}
+        ]
+    })).unwrap());
+    for seat in 0..2 {
+        let state = State::replay(&obs.for_seat(seat, &deck).unwrap()).unwrap();
+        assert_eq!(state.deck[0].identity, (seat != 0).then_some(deck[0]));
+        assert_eq!(state.deck[0].possible.only(), Some(deck[0]));
+        assert_eq!(state.deck[0].clues.len(), 2);
+        assert!(state.deck[0].clued && state.deck[2].clued);
+        assert!(!state.deck[1].clued);
+        assert!(state.deck[1].possible.contains(deck[0]));
+        assert_eq!((state.clue_tokens, state.turn), (8, 1));
+    }
+}

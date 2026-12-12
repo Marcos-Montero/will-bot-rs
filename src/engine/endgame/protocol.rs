@@ -1,7 +1,7 @@
 use super::{solve_raw, Game, Rate, SearchGame, SearchMove};
 use crate::engine::elimination::View;
-use crate::model::{Clue, ClueRecord, IdentitySet, Observation, State};
-use serde::Deserialize;
+pub(crate) use crate::model::PreClue;
+use crate::model::{Observation, Opening, State};
 use serde_json::{json, Value};
 
 fn json_integer(r: &Rate, numerator: bool) -> Value {
@@ -35,18 +35,6 @@ pub(crate) fn solve_json(
     )
 }
 
-#[derive(Deserialize)]
-pub(crate) struct PreClue {
-    pub order: usize,
-    clues: Vec<Hint>,
-}
-#[derive(Deserialize)]
-struct Hint {
-    #[serde(flatten)]
-    clue: Clue,
-    giver: usize,
-}
-
 /// test-utils.preClue adds positive evidence to just the designated card, then
 /// runs elimination. These fixture annotations are independent of turn history.
 pub(crate) fn prepare_notes(
@@ -55,43 +43,43 @@ pub(crate) fn prepare_notes(
     players: &mut [View],
     pre_clues: &[PreClue],
 ) -> Result<(), String> {
+    let mut patched = Vec::new();
     for pre in pre_clues {
-        let players_count = state.player_count();
         let card = state
             .deck
-            .get_mut(pre.order)
+            .get(pre.order)
             .ok_or("preClues order outside initial hands")?;
-        if pre.clues.is_empty() || !state.hands[card.owner].contains(&pre.order) {
-            return Err("preClues requires a held order and at least one clue".into());
-        }
-        let mut possible = IdentitySet::all(state.variant);
-        for hint in &pre.clues {
-            if !hint.clue.valid_in(state.variant)
-                || hint.giver >= players_count
-                || hint.giver == card.owner
-            {
-                return Err("invalid preClues hint".into());
-            }
-            possible = possible.intersect(hint.clue.possibilities(state.variant));
-            card.clues.push(ClueRecord {
-                clue: hint.clue,
-                giver: hint.giver,
-                // Real clues start at turn 1; zero orders fixture notes before all of them.
-                turn: 0,
-            });
-        }
-        if possible.is_empty() || card.identity.is_some_and(|id| !possible.contains(id)) {
-            return Err("preClues contradicts the card".into());
-        }
-        card.clued = true;
-        card.possible = card.possible.intersect(possible);
-        for view in std::iter::once(&mut *common).chain(players.iter_mut()) {
-            let t = &mut view.thoughts[pre.order];
-            t.possible = t.possible.intersect(possible);
-            t.inferred = t.possible;
+        common.thoughts[pre.order].possible = card.possible;
+        common.thoughts[pre.order].inferred = card.possible;
+        patched.push(pre.order);
+    }
+    if let Some(board) = &state.opening {
+        for &order in &board.chop_moved {
+            common
+                .thoughts
+                .get_mut(order)
+                .ok_or("chopMoved order outside initial hands")?
+                .mark_chop_moved();
+            patched.push(order);
         }
     }
-    for view in std::iter::once(common).chain(players.iter_mut()) {
+    common.card_elim(state);
+    common.good_touch(state);
+    common.refresh_links(state);
+    // test-utils finalizes the common model before team_elim copies its
+    // annotated orders to each private view. Private two-player Good Touch
+    // otherwise removes trash only from that observer's own hand.
+    patched.sort_unstable();
+    patched.dedup();
+    for view in players {
+        for &order in &patched {
+            let from = &common.thoughts[order];
+            let to = &mut view.thoughts[order];
+            let possible = to.possible;
+            to.possible = from.possible.intersect(possible);
+            to.inferred = from.inferred.intersect(possible);
+            to.chop_moved = from.chop_moved;
+        }
         view.card_elim(state);
         view.good_touch(state);
         view.refresh_links(state);
@@ -100,38 +88,33 @@ pub(crate) fn prepare_notes(
     Ok(())
 }
 
+/// The diagnostic solve_game fixtures use the same opening as puzzle replays.
+pub(crate) fn with_notes(obs: &Observation, extra: &[PreClue]) -> Observation {
+    let mut observation = obs.clone();
+    if !extra.is_empty() {
+        let board = observation.opening.get_or_insert_with(|| Opening {
+            stacks: vec![0; obs.variant.suits()],
+            discards: vec![[0; 5]; obs.variant.suits()],
+            clue_tokens: 8,
+            strikes: 0,
+            pre_clues: vec![],
+            chop_moved: vec![],
+            early_game: None,
+        });
+        board.pre_clues.extend_from_slice(extra);
+    }
+    observation
+}
+
 pub(crate) fn solve_hgroup_json(
     obs: &Observation,
     budget_ms: u64,
     monte_carlo: bool,
     pre_clues: &[PreClue],
 ) -> Result<Value, String> {
-    if pre_clues.is_empty() {
-        return solve_json(&Game::replay(obs)?, budget_ms, monte_carlo);
-    }
-    let dealt = obs
-        .player_count
-        .checked_mul(obs.hand_size)
-        .ok_or("invalid deal")?;
-    let events = obs
-        .events
-        .get(..dealt)
-        .ok_or("preClues requires the initial deal")?
-        .to_vec();
-    let mut game = Game::replay(&Observation {
-        events,
-        ..obs.clone()
-    })?;
-    prepare_notes(
-        &mut game.state,
-        &mut game.common,
-        &mut game.players,
-        pre_clues,
-    )?;
-    game.thoughts
-        .clone_from(&game.players[game.state.seat].thoughts);
-    for e in &obs.events[dealt..] {
-        game.apply(e)?;
-    }
-    solve_json(&game, budget_ms, monte_carlo)
+    solve_json(
+        &Game::replay(&with_notes(obs, pre_clues))?,
+        budget_ms,
+        monte_carlo,
+    )
 }

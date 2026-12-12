@@ -40,3 +40,17 @@ test('combines positive and negative clues across earlier turns', () => {
   sequence[3].list.pop();
   assert.equal(legal(obs), undefined);
 });
+
+test('opening clues constrain one physical order and allow unmarked identical cards', () => {
+  const obs = opening();
+  const redFive = [ {type:0, value:0, giver:1}, {type:1, value:5, giver:1} ];
+  obs.opening = {
+    stacks:Array(5).fill(0), discards:Array.from({length:5}, () => Array(5).fill(0)),
+    clueTokens:8, strikes:0, preClues:[{order:0, clues:redFive}, {order:1, clues:[]}],
+  };
+  assert.equal(legal(obs), undefined);
+  obs.opening.preClues[1].clues = redFive;
+  assert.equal(legal(obs), 'no physical deck matches known clues and reveals');
+  obs.opening.preClues[0].clues = [{type:0, value:0, giver:1}];
+  assert.equal(legal(obs), undefined);
+});

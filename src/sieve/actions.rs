@@ -211,7 +211,10 @@ impl Game {
         }
         if self.rules == Rules::Referential && os.player_count() != 2 {
             for &o in &os.hands[actor] {
-                self.discard_calls &= !bit(o);
+                if self.discard_calls & bit(o) != 0 {
+                    self.pending_notes |= bit(o);
+                    self.discard_calls &= !bit(o);
+                }
             }
             return;
         }

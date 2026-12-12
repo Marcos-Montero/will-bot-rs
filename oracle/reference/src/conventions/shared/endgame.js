@@ -54,6 +54,7 @@ export function solve_game(game, playerTurn, find_clues = () => [], find_discard
 	simple_cache.clear();
 	simpler_cache.clear();
 	const { me } = game;
+	const referential = game.convention_name === 'RefSieve';
 	const { remaining_ids, own_ids } = find_remaining_identities(game);
 
 	if (remaining_ids.filter(i => !game.state.isBasicTrash(i.id) && i.all).length > 2)
@@ -80,7 +81,7 @@ export function solve_game(game, playerTurn, find_clues = () => [], find_discard
 	const total_unknown = state.cardsLeft + unknown_own.length;
 	// A conventional deduction can claim a copy already accounted for by a
 	// visible or played card. Such beliefs cannot define a physical deal.
-	if (remaining_ids.reduce((count, item) => count + item.missing, 0) !== total_unknown)
+	if (!referential && remaining_ids.reduce((count, item) => count + item.missing, 0) !== total_unknown)
 		throw new UnsolvedGame('Card beliefs are inconsistent with the remaining copies.');
 
 	logger.info('unknown_own', unknown_own, 'cards left', state.cardsLeft);
@@ -134,13 +135,19 @@ export function solve_game(game, playerTurn, find_clues = () => [], find_discard
 	for (let i = 0; i < unknown_own.length; i++)
 		arrangements = arrangements.flatMap(expand_arr);
 
-	if (arrangements.length === 0)
+	if (!referential && arrangements.length === 0)
 		throw new UnsolvedGame('No remaining deal matches the hand beliefs.');
 
 	const sum_prob = arrangements.reduce((a, c) => a = a.plus(c.prob), new Fraction(0, 1));
 
-	for (const arr of arrangements)
+	for (const arr of arrangements) {
+		if (referential) {
+			const missing = arr.new_remaining.values().reduce((sum, item) => sum + item.missing, 0);
+			if (missing !== state.cardsLeft)
+				throw new Error(`Invalid reference arrangement: ${missing} cards for ${state.cardsLeft} draws`);
+		}
 		arr.prob = arr.prob.divide(sum_prob);
+	}
 
 	if (monte_carlo) {
 		/** @type {Record<string, Arrangement[]>} */
@@ -169,7 +176,7 @@ export function solve_game(game, playerTurn, find_clues = () => [], find_discard
 		remaining: JSON.stringify(new_remaining)
 	})));
 
-	const arranged_games = arrangements.map(({ ids, prob, new_remaining }) => {
+	const arranged_games = referential && arrangements.length === 0 ? [{ hypo_game: game, prob: 1, remaining: [] }] : arrangements.map(({ ids, prob, new_remaining }) => {
 		const new_deck_ids = game.deck_ids.slice();
 		const new_deck = state.deck.slice();
 
@@ -263,7 +270,10 @@ function find_remaining_identities(game) {
 		for (const order of state.hands[i]) {
 			// Other hands are directly visible. A convention or rewind may
 			// disagree with a visible face, but cannot change that card.
-			const id = i === state.ourPlayerIndex ? me.thoughts[order].identity() : state.deck[order].identity();
+			// Referential Sieve may erase visible faces in its private view.
+			// The original solver counts the faces that view still knows.
+			const id = game.convention_name === 'RefSieve' || i === state.ourPlayerIndex ?
+				me.thoughts[order].identity() : state.deck[order].identity();
 
 			if (id !== undefined) {
 				seen_ids[logCard(id)] ??= 0;

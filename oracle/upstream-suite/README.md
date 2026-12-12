@@ -173,3 +173,105 @@ node oracle/upstream-suite/direct.mjs --input /tmp/direct.ndjson --oracle \
 The compiled engine accepts `opening: {stacks, discards, clueTokens, strikes}`
 on an observation to reproduce these public boards. Discards are counts in
 suit order with five entries per suit. Sampled decks omit spent table cards.
+
+## Puzzle initializers and private test controls
+
+The pinned suite executes 599 setup sites across 48 test files. Hashing the
+canonical serialized initial game objects yields 558 distinct objects. The
+ordinary observation protocol reproduces 581 of the 599 sites, including 67
+custom initializers. For those 67 the collector reruns the original setup
+using the recorded positive clues, early-game flag and chop-moved orders, then
+compares its full object with the original after team elimination. A clue with
+an empty hint list marks a card as clued. Positive hints constrain only the
+designated order and spend no tokens.
+
+The other 18 sites require the private test adapter. Nine edit shared
+inferences, possibilities or mental-card flags. Six write literal card
+properties outside the recorded clues. Three override the remaining stock
+or final-round counter. One elimination test also assigns the starting turn
+to Donald on a three-player table. The adapter can inspect that initial deal.
+These inputs are marked `upstream/internal` in the output.
+
+For every seat, the collector hides the entire observer hand before executing
+the original initializer. It needs the printed faces of every other hand to
+recreate that observer's information. The 67 ordinary initializers supply
+67 such initial perspectives and omit 147. The 18 internal initializers
+supply 18 and omit 38. The omitted perspectives have unidentified cards in
+another player's hand. Captured observations also hide every subsequent own
+draw. The internal adapter receives the changes made inside the test's
+initializer before elimination, including card annotations, per-view belief
+masks, shared patches and explicit counters. The comparator evaluates the
+result after elimination and after the original test actions. Physical
+identities of the observer's own draws are absent from this data.
+
+| Distinct inputs at the pinned revision | Count |
+| --- | ---: |
+| Public observations of the acting seat | 696 |
+| Public observations of nonacting seats | 1,144 |
+| Public observations across both groups | 1,840 |
+| In-memory upstream observations from tests with a redacted observer | 1,833 |
+| In-memory observations including independently redacted initializers | 1,837 |
+| Internal observations with an initializer delta | 31 |
+| Public and internal observations combined | 1,871 |
+| Original public decisions | 100 |
+| Original internal decisions | 6 |
+| Original public and internal decisions combined | 106 |
+| Additional internal calls directly to `solve_game` | 5 |
+
+The public in-memory rows overlap the public acting and nonacting groups.
+The 1,924 capture rows from the live original include repeated setups, as
+do their 103 decision calls. The table counts a public input once by its
+canonical observation and an internal input by its canonical observation
+and initializer delta. The full eligibility report includes raw counts,
+distinct counts and the source locations of the 18 internal fixtures.
+
+Native, WASM and the JS replay reproduce the original private belief masks,
+shared chop moves and both projected stack arrays at all 31 internal
+observations, plus all six original actions and five exact solver results.
+The five solver calls use the upstream defaults with empty convention clue
+and discard finders. In the fifth basic endgame in
+`test/conventionless/endgame.js`, the reported winrate is **2/1**. The
+original representative-deal search counts a group of arrangements without
+trash twice. The diagnostic preserves the returned fraction. The original
+tests and their independently redacted copies agree on all eleven calls.
+
+From the repository root, set `upstream` to a checkout containing the pinned
+revision. The collector reads it through `git archive`. These commands build
+the ordinary artifacts and generate all input sets. They require the Node
+and Rust versions used by CI, the `wasm32-unknown-unknown` target and the
+matching `wasm-bindgen` CLI.
+
+```sh
+upstream=/tmp/will-upstream
+puzzle_dir=$(mktemp -d)
+cargo build --locked --release --bin will-bot
+bash scripts/build-wasm.sh
+cargo test --locked --test upstream-fixture
+node oracle/upstream-suite/collect.mjs --full --presets --initializers \
+  --upstream "$upstream" --out "$puzzle_dir/actors.ndjson" \
+  --views "$puzzle_dir/views.ndjson" --direct "$puzzle_dir/direct.ndjson" \
+  --perspectives "$puzzle_dir/perspectives.ndjson" \
+  --diagnostics "$puzzle_dir/internal.ndjson" --report "$puzzle_dir/report.json"
+node oracle/upstream-suite/direct.mjs --input "$puzzle_dir/perspectives.ndjson" \
+  --oracle --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+```
+
+With the same shell and corpus, these commands build and run the test-only
+native executable and WASM module. Their Cargo output, WASM bindings and
+loader are under the temporary directory. The ordinary production build
+rejects the `upstream-fixture` operation.
+
+```sh
+cargo test --locked --features upstream-fixtures --test upstream-fixture
+cargo build --locked --release --features upstream-fixtures --bin will-bot \
+  --target-dir "$puzzle_dir/target"
+cargo build --locked --release --features upstream-fixtures --lib \
+  --target wasm32-unknown-unknown --target-dir "$puzzle_dir/target"
+wasm-bindgen "$puzzle_dir/target/wasm32-unknown-unknown/release/will_bot_rs.wasm" \
+  --target web --no-typescript --out-dir "$puzzle_dir/wasm"
+cp web/loader.mjs "$puzzle_dir/wasm/"
+printf '%s\n' '{"type":"module","private":true}' > "$puzzle_dir/wasm/package.json"
+node oracle/upstream-suite/internal.mjs --input "$puzzle_dir/internal.ndjson" \
+  --oracle --native "$puzzle_dir/target/release/will-bot" \
+  --wasm "$puzzle_dir/wasm/will_bot_rs_bg.wasm"
+```

@@ -55,6 +55,7 @@ fn path(
     target: usize,
     focus: usize,
     face: Identity,
+    own_finesse: bool,
 ) -> Option<Vec<Step>> {
     let s = &game.state;
     let mut before = target;
@@ -115,7 +116,7 @@ fn path(
         };
         let blind = || {
             seats.clone().find_map(|p| {
-                if game.hypothetical && p == s.seat {
+                if (game.hypothetical || !own_finesse) && p == s.seat {
                     return None;
                 }
                 let hand = &s.hands[p];
@@ -141,7 +142,13 @@ fn path(
                 .then_some(Step { order, id, kind })
             })
         };
-        let step = known.or_else(playable).or_else(blind)?;
+        let own_playable = || {
+            if !seats.clone().any(|seat| seat == s.seat) { return None; }
+            let ignored = excluded | (1 << focus);
+            super::playable_connection::own(game, giver, id, ignored, &s.stacks)
+                .map(|(order, linked)| Step { order, id, kind: Kind::Playable(linked) })
+        };
+        let step = known.or_else(playable).or_else(own_playable).or_else(blind)?;
         before = s.deck[step.order].owner;
         steps.push(step);
     }
@@ -165,7 +172,10 @@ pub(super) fn interpret(
         // A recipient filters possibilities that the giver already considered
         // duplicates before the clue touched the rest of the hand.
         .filter(|&id| !s.is_basic_trash(id) && saved_before.is_none_or(|saved| !saved.contains(id)))
-        .filter_map(|id| path(game, giver, target, focus, id).map(|p| (id, p)))
+        .filter_map(|id| {
+            let steps = path(game, giver, target, focus, id, actual == Some(id))?;
+            Some((id, steps))
+        })
         .collect();
     let identities: IdentitySet = paths.iter().map(|(id, _)| *id).collect();
     game.last_clue_matches =

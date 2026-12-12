@@ -60,10 +60,18 @@ async function record(id, observation, budget = 0) {
     };
     const common = snapshot(game, game.common),
       player = snapshot(game, game.me);
-    const action =
+    const decision =
       game.state.currentPlayerIndex === observation.seat
         ? await game.take_action()
         : null;
+    // The solver sometimes repeats the actor in an otherwise identical action.
+    if (decision?.playerIndex != null && decision.playerIndex !== observation.seat)
+      throw Error("The reference chose an action for another seat");
+    const action = decision && {
+      type: decision.type,
+      target: decision.target,
+      ...(decision.value === undefined ? {} : { value: decision.value }),
+    };
     rows.push({
       id,
       observation,
@@ -129,7 +137,10 @@ if (values.input) {
     }
   }
 }
-if (!rows.length) throw Error("No replayable Sieve observations");
+if (!rows.length) {
+  console.error(JSON.stringify({ observations: 0, matched: 0, oracleErrors }));
+  throw Error("No replayable Sieve observations");
+}
 const input =
   rows
     .map(({ observation, budget }) =>
@@ -189,7 +200,7 @@ console.log(
     observations: rows.length,
     matched: full,
     matches,
-    completedGames,
+    ...(values.input ? {} : { completedGames }),
     oracleErrors,
   }),
 );

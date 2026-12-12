@@ -4,13 +4,16 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { legal } from './legal.mjs';
 
 export const revision = '7fe96649b09476ed6f5b8f5bd53004ced3b3b396';
 const { values } = parseArgs({ options: {
-  direct: { type: 'string' }, presets: { type: 'boolean' }, full: { type: 'boolean' }, upstream: { type: 'string' }, out: { type: 'string' }, report: { type: 'string' }, views: { type: 'string' },
+  initializers: { type: 'boolean' }, perspectives: {type:'string'}, diagnostics: {type:'string'}, direct: { type: 'string' }, presets: { type: 'boolean' }, full: { type: 'boolean' }, upstream: { type: 'string' }, out: { type: 'string' }, report: { type: 'string' }, views: { type: 'string' },
 } });
+if (values.diagnostics && !values.initializers) throw Error('--diagnostics requires --initializers');
+if (values.perspectives && !values.initializers) throw Error('--perspectives requires --initializers');
+if (values.initializers && !values.presets) throw Error('--initializers requires --presets');
 if (values.presets && !values.full) throw Error('--presets requires --full');
 if (!values.upstream || !values.out) throw Error('Specify --upstream <git checkout> --out <observations.ndjson>');
 const temp = mkdtempSync(join(tmpdir(), 'will-upstream-suite-'));
@@ -35,14 +38,19 @@ try {
   const helper = 'test/test-utils.js';
   const file = join(temp, helper);
   writeFileSync(file, 'import * as capture from ' + JSON.stringify(new URL('./capture.mjs', import.meta.url).href) + ';\n' + readFileSync(file, 'utf8'));
-  patch(helper, '\n\treturn game;', '\n\tcapture.start(game, hands, test_options);\n\treturn game;');
+  if (values.initializers) {
+    patch(helper, 'test_options.init(game);', 'capture.initialize(game, test_options.init);');
+    patch(helper, 'export function preClue(game, order, clues, fully_known = false) {',
+      'export function preClue(game, order, clues, fully_known = false) {\n\tcapture.recordPreClue(game, order, clues);');
+  }
+  patch(helper, '\n\treturn game;', '\n\tcapture.start(game, hands, test_options, (masked, seat, initialize) => setup(GameClass, masked, {...test_options, ourPlayerIndex:seat, init:initialize ? g => initialize(g, preClue) : test_options.init}), Utils.globals);\n\treturn game;');
   patch(helper, "export function takeTurn(game, rawAction, draw = 'xx') {", "export function takeTurn(game, rawAction, draw = 'xx') {\n\tcapture.before(game);");
   for (const arg of ['action', "{ type: 'draw', playerIndex: state.currentPlayerIndex, order: state.cardOrder + 1, ...identity }",
     "{ type: 'turn', num: state.turn_count, currentPlayerIndex: nextPlayerIndex }"]) {
     patch(helper, 'Object.assign(game, game.handle_action(' + arg + '));', 'capture.act(game, ' + arg + ');');
   }
   patch(helper, 'game.catchup = false;', 'game.catchup = false;\n\tcapture.finish(game);');
-  if (values.direct) {
+  if (values.direct || values.diagnostics) {
     if (!values.full) throw Error('--direct requires --full');
     for (const name of ['h-group', 'playful-sieve', 'ref-sieve']) {
       const file = 'src/conventions/' + name + '.js';
@@ -51,12 +59,20 @@ try {
         ';\n' + readFileSync(join(temp,file), 'utf8'));
     }
   }
+  if (values.diagnostics) {
+    // These five tests directly supply no convention clue/discard callbacks.
+    const file = 'test/conventionless/endgame.js', source = readFileSync(join(temp,file), 'utf8');
+    const before = 'solve_game(game, PLAYER.ALICE);';
+    if (source.split(before).length !== 6) throw Error('Expected five plain solver calls');
+    writeFileSync(join(temp,file), 'import * as capture from ' + JSON.stringify(new URL('./capture.mjs', import.meta.url).href) +
+      ';' + source.replaceAll(before, 'capture.solve(game, g => solve_game(g, PLAYER.ALICE));'));
+  }
   const suites = values.full ? ['h-group', 'playful-sieve', 'ref-sieve', 'conventionless'] : ['h-group'];
   const files = suites.flatMap(suite => readdirSync(join(temp, 'test', suite), { recursive: true })
     .filter(f => f.endsWith('.js')).sort().map(f => 'test/' + suite + '/' + f));
   const raw = join(temp, 'calls.ndjson'), log = openSync(join(temp, 'suite.tap'), 'w');
   const res = spawnSync(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...files], {
-    cwd: temp, env: { ...process.env, NO_COLOR: '1', HANABI_LEVEL: '1', WILL_SUITE_CAPTURE: raw, WILL_SUITE_FULL: values.full ? '1' : '0', WILL_SUITE_PRESETS: values.presets ? '1' : '0', WILL_SUITE_DIRECT: values.direct ? '1' : '0' },
+    cwd: temp, env: { ...process.env, NO_COLOR: '1', HANABI_LEVEL: '1', WILL_SUITE_CAPTURE: raw, WILL_SUITE_FULL: values.full ? '1' : '0', WILL_SUITE_PRESETS: values.presets ? '1' : '0', WILL_SUITE_INITIALIZERS: values.initializers ? '1' : '0', WILL_SUITE_DIAGNOSTICS: values.diagnostics ? '1' : '0', WILL_SUITE_PERSPECTIVES: values.perspectives ? '1' : '0', WILL_SUITE_DIRECT: values.direct ? '1' : '0' },
     stdio: ['ignore', log, log],
   });
   closeSync(log);
@@ -66,22 +82,54 @@ try {
     throw res.error ?? Error('Upstream suite exited ' + res.status);
   }
   const rejected = {}, setupReasons = {}, output = new Map(), views = new Map(), levels = {}, variantsCount = {};
-  const direct = new Map();
+  const direct = new Map(), perspectives = new Map(), diagnostics = new Map();
+  const diagnosticSetups = {}, setupSites = new Set(), setupStates = new Set();
+  const initializers = {included:0, excluded:{}, sites:[]};
+  const perspectiveSetups = {};
   let setups = 0, eligibleSetups = 0, duplicates = 0;
   const bump = (category, key) => category[key] = (category[key] ?? 0) + 1;
   for (const line of readFileSync(raw, 'utf8').trim().split('\n')) {
     const row = JSON.parse(line);
-    if (row.setup) { setups++; if (row.excluded) bump(setupReasons, row.excluded); else eligibleSetups++; continue; }
+    if (row.diagnosticSetup) { bump(diagnosticSetups, row.reason); continue; }
+    if (row.diagnostic) {
+      const o = row.observation;
+      const key = row.origin + '/' + row.turn + '/' + o.seat;
+      const saved = diagnostics.get(key) ?? {id:'upstream/internal/' + row.origin + '/t' + row.turn + '/s' + o.seat,
+        observation:o, fixture:row.fixture, limitation:row.limitation, expected:{}};
+      Object.assign(saved.expected, row.expected);
+      if (row.originalAction || row.originalSolve) {
+        saved.original ??= {};
+        if (row.originalAction) saved.original.action = row.originalAction;
+        if (row.originalSolve) saved.original.solve = row.originalSolve;
+      }
+      diagnostics.set(key, saved);
+      continue;
+    }
+    if (row.perspectiveSetup) { bump(perspectiveSetups, row.reason); continue; }
+    if (row.setup) {
+      setups++;
+      setupSites.add(row.origin);
+      if (row.setupDigest) setupStates.add(row.setupDigest);
+      if (row.excluded) bump(setupReasons, row.excluded); else eligibleSetups++;
+      if (row.initializer) {
+        if (row.excluded) {
+          bump(initializers.excluded, row.excluded);
+          initializers.sites.push({origin:row.origin, reason:row.excluded});
+        } else initializers.included++;
+      }
+      continue;
+    }
     if (row.excluded) { bump(rejected, row.excluded); continue; }
     const observation = row.observation;
     const problem = legal(observation, row.actor);
     if (problem) { bump(rejected, problem); continue; }
-    if (row.direct) {
+    if (row.direct || row.perspective) {
+      const target = row.perspective ? perspectives : direct;
       const key = row.origin + '/' + row.turn + '/' + JSON.stringify(observation);
-      const id = 'upstream/direct/' + row.origin + '/t' + row.turn + '/s' + observation.seat;
-      const saved = direct.get(key) ?? { id, observation, expected:{} };
+      const id = 'upstream/' + (row.perspective ? 'perspective/' : 'direct/') + row.origin + '/t' + row.turn + '/s' + observation.seat;
+      const saved = target.get(key) ?? { id, observation, expected:{} };
       Object.assign(saved.expected, row.expected);
-      direct.set(key, saved);
+      target.set(key, saved);
       continue;
     }
     const dest = row.decision ? output : views;
@@ -101,11 +149,38 @@ try {
   const rows = sorted(output);
   const writeRows = (path, records) => writeFileSync(path, records.map(r => JSON.stringify(r)).join('\n') + '\n');
   writeRows(values.out, rows);
+  if (values.diagnostics) writeRows(values.diagnostics, sorted(diagnostics));
+  if (values.perspectives) writeRows(values.perspectives, sorted(perspectives));
   if (values.direct) writeRows(values.direct, sorted(direct));
   if (values.views) writeRows(values.views, sorted(views));
   for (const { observation } of rows) { bump(levels, observation.level); bump(variantsCount, observation.variant); }
   const fileset = new Set(rows.map(r => r.origin.split(':')[0]));
-  const report = { revision, upstreamTestFiles: files.length, upstreamResults: tap.split('\n').filter(l => /^# (tests|pass|fail|skipped|todo) /.test(l)),
+  initializers.sites.sort((a,b) => a.origin.localeCompare(b.origin));
+  const keyOf = row => JSON.stringify([row.observation,row.fixture ?? null], (_,value) =>
+    value && typeof value === 'object' && !Array.isArray(value) ?
+      Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value);
+  const unique = (entries, includes = () => true) =>
+    new Set([...entries].filter(includes).map(keyOf)).size;
+  const literal = [...direct.values(), ...perspectives.values()];
+  const synthetic = [...diagnostics.values()];
+  const uniqueCounts = {
+    upstreamSetupSites:setupSites.size, upstreamInitialObjects:setupStates.size,
+    physicalActors:unique(rows), physicalNonactors:unique(views.values()),
+    physicalObservations:unique([...rows,...views.values()]),
+    originalInMemory:unique(direct.values()), originalActions:unique(direct.values(), r => !!r.expected.action),
+    originalWithRedactedInitializers:unique(literal), redactedInitializerViews:unique(perspectives.values()),
+    internalViews:unique(synthetic), internalActions:unique(synthetic,r => !!r.expected.action),
+    internalSolves:unique(synthetic,r => !!r.expected.solve),
+    publicOrInternalObservations:unique([...rows,...views.values(),...synthetic]),
+    publicOrInternalOriginalActions:unique([...direct.values(),...synthetic], r => !!r.expected.action),
+  };
+  const rawChecks = {};
+  for (const row of synthetic) for (const [k,v] of Object.entries(row.original ?? {})) {
+    const stat = rawChecks[k] ??= {compared:0, same:0};
+    stat.compared++;
+    if (isDeepStrictEqual(v,row.expected[k])) stat.same++;
+  }
+  const report = { ...(values.initializers ? {uniqueCounts} : {}), ...(values.diagnostics ? {internalDiagnosticViews:diagnostics.size, diagnosticSetups, rawChecks} : {}), ...(values.perspectives ? {initializerPerspectives:perspectives.size, perspectiveSetups} : {}), ...(values.initializers ? {initializers} : {}), revision, upstreamTestFiles: files.length, upstreamResults: tap.split('\n').filter(l => /^# (tests|pass|fail|skipped|todo) /.test(l)),
     setups, eligibleSetups, setupReasons, excludedSnapshots: rejected, duplicateSnapshots: duplicates, observations: rows.length, levels, variants: variantsCount,
     exact: rows.filter(r => !r.adaptations.length).length, adapted: rows.filter(r => r.adaptations.length).length, filesContributing: fileset.size, otherSeatViews: views.size, directViews: direct.size,
     directActions: [...direct.values()].filter(r => r.expected.action).length };

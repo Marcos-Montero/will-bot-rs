@@ -14,7 +14,7 @@ before(() =>
   }),
 );
 
-function compare(convention, variant, seed, turns) {
+function compare(convention, variant, seed, turns, players = "2") {
   const output = execFileSync(
     process.execPath,
     [
@@ -24,7 +24,7 @@ function compare(convention, variant, seed, turns) {
       "--convention",
       convention,
       "--players",
-      "2",
+      players,
       "--variant",
       variant,
       "--seed",
@@ -52,4 +52,10 @@ test("all common and observer Sieve notes match Will across a complete generated
 test("Playful Sieve reproduces the rotating observer's public and private notes", () => {
   const result = compare("PlayfulSieve", "base", 81001, 8);
   assert.equal(result.observations, 8);
+});
+
+test("three to five players resolve delayed finesses through the end of each deal", () => {
+  const result = compare("RefSieve", "base", 4187, 100, "3,4,5");
+  assert.equal(result.completedGames, 3);
+  assert.equal(result.observations, 179);
 });

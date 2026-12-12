@@ -282,6 +282,12 @@ impl Game {
         true
     }
 
+    pub(super) fn connects_through(&self, order: usize) -> bool {
+        self.waiting
+            .iter()
+            .any(|waiting| waiting.path.iter().any(|step| step.order == order))
+    }
+
     pub(super) fn disproved(&self) -> Vec<(usize, Identity)> {
         self.waiting
             .iter()

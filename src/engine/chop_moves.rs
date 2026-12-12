@@ -145,6 +145,13 @@ pub fn interpret(
                 order,
                 rank: 1,
                 ..
+            }
+            | Event::Discard {
+                player_index,
+                order,
+                rank: 1,
+                failed: true,
+                ..
             },
             _,
         ) => {
@@ -235,7 +242,9 @@ pub fn interpret(
 /// the clue its value depends on how much the hypothetical stacks increased.
 pub struct Tempo {
     focus: usize,
-    chop: usize,
+    target: usize,
+    newly_clued: Vec<usize>,
+    prior_trash: IdentitySet,
     stacks: Vec<u8>,
     unknown: u32,
     old_blind: u64,
@@ -260,22 +269,17 @@ impl Tempo {
         if (!trash_move && (state.level < 6 || state.player_count() < 3)) || state.in_endgame() {
             return None;
         }
-        let chop = game.chop(*target)?;
         let common = &game.common;
-        for &order in list {
-            if state.deck[order].clued {
-                continue;
-            }
-            let possible = common.thoughts[order]
-                .possible
-                .intersect(clue.possibilities(state.variant));
-            if possible
-                .iter()
-                .any(|id| !trash_in_view(state, &common.thoughts, order, id))
-            {
-                return None;
-            }
-        }
+        let newly_clued: Vec<_> = list
+            .iter()
+            .copied()
+            .filter(|&o| !state.deck[o].clued)
+            .collect();
+        let prior_trash = clue
+            .possibilities(state.variant)
+            .iter()
+            .filter(|&id| trash_in_view(state, &common.thoughts, focus, id))
+            .collect();
         let can_prompt = IdentitySet::all(state.variant)
             .iter()
             .filter(|&id| {
@@ -301,7 +305,9 @@ impl Tempo {
             .fold(0, |mask, &order| mask | (1 << order));
         Some(Self {
             focus,
-            chop,
+            target: *target,
+            newly_clued,
+            prior_trash,
             stacks: common.hypo_stacks.clone(),
             unknown: common.unknown_plays.count_ones(),
             old_blind,
@@ -312,6 +318,21 @@ impl Tempo {
     pub fn apply(&self, game: &mut Game) -> bool {
         let state = &game.state;
         let common = &mut game.common;
+        // The literal clue may identify a unique copy in a different slot,
+        // eliminating the last useful possibility on a newly touched card.
+        if self.newly_clued.iter().any(|&o| {
+            !common.thoughts[o]
+                .possible
+                .subtract(self.prior_trash)
+                .is_empty()
+        }) {
+            return false;
+        }
+        let Some(chop) = state.hands[self.target].iter().rev().copied().find(|&o| {
+            !common.thoughts[o].touched(state.deck[o].clued) && !common.thoughts[o].chop_moved
+        }) else {
+            return false;
+        };
         let score = |stacks: &[u8], unknown: u32| {
             stacks.iter().map(|&x| u32::from(x)).sum::<u32>() + unknown
         };
@@ -357,13 +378,13 @@ impl Tempo {
         {
             return false;
         }
-        let inferred = common.thoughts[self.chop]
+        let inferred = common.thoughts[chop]
             .inferred
             .iter()
             .filter(|&id| {
                 !state.is_basic_trash(id)
                     && !state.hands.iter().flatten().any(|&o| {
-                        o != self.chop
+                        o != chop
                             && common.thoughts[o].inferred.only() == Some(id)
                             && state.deck[o].identity.is_none_or(|c| c == id)
                             && (state.deck[o].clued
@@ -372,8 +393,8 @@ impl Tempo {
                     })
             })
             .collect();
-        common.thoughts[self.chop].inferred = inferred;
-        common.thoughts[self.chop].mark_chop_moved();
+        common.thoughts[chop].inferred = inferred;
+        common.thoughts[chop].mark_chop_moved();
         true
     }
 }

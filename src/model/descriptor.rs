@@ -116,20 +116,37 @@ struct JsonDescriptor {
     properties: Properties,
 }
 
+// These literals are the upstream physical regexes and the more specific
+// substrings H-Group uses for special saves. Record each match independently
+// so "Dark ... Pink" cannot become the contiguous "Dark Pink" during replay.
+const SUIT_TERMS: &[&str] = &[
+    "White", "Gray", "Light", "Null", "Rainbow", "Omni", "Brown", "Muddy",
+    "Cocoa", "Pink", "Black", "Dark", "Prism", "Dark Rainbow", "Dark Prism",
+    "Dark Brown", "Dark Pink",
+];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) struct Suit {
     // Official catalog ID, or NAMES.len() + the first slot using a custom name.
     name: u8,
     kind: SuitKind,
+    custom_terms: u32,
 }
 
 impl Suit {
     fn new(name: &str, first_slot: usize) -> Self {
+        let catalog_id = NAMES.binary_search(&name).ok();
+        let custom_terms = if catalog_id.is_some() {
+            0
+        } else {
+            SUIT_TERMS.iter().enumerate().fold(0, |mask, (i, term)| {
+                mask | (u32::from(name.contains(term)) << i)
+            })
+        };
         Self {
-            name: NAMES
-                .binary_search(&name)
-                .unwrap_or(NAMES.len() + first_slot) as u8,
+            name: catalog_id.unwrap_or(NAMES.len() + first_slot) as u8,
             kind: SuitKind::from_name(name),
+            custom_terms,
         }
     }
 
@@ -141,28 +158,22 @@ impl Suit {
         if let Some(name) = NAMES.get(usize::from(self.name)) {
             return (*name).to_owned();
         }
-        // Unlisted names have no semantics in upstream beyond name equality
-        // and the suit regexes. Preserve both when reserializing the descriptor.
         let mut name = format!("Custom{}", usize::from(self.name) - NAMES.len());
-        for (flag, tag) in [
-            (self.kind.whitish(), " White"),
-            (self.kind.rainbowish(), " Rainbow"),
-            (self.kind.brownish(), " Brown"),
-            (self.kind.pinkish(), " Pink"),
-            (self.kind.dark(), " Dark"),
-            (self.kind.prism(), " Prism"),
-        ] {
-            if flag {
-                name.push_str(tag);
+        for (i, term) in SUIT_TERMS.iter().enumerate() {
+            if self.custom_terms & (1 << i) != 0 {
+                name.push('|');
+                name.push_str(term);
             }
         }
         name
     }
 
     pub(super) fn has(self, fragment: &str) -> bool {
-        NAMES
-            .get(usize::from(self.name))
-            .is_some_and(|name| name.contains(fragment))
+        if let Some(name) = NAMES.get(usize::from(self.name)) {
+            return name.contains(fragment);
+        }
+        SUIT_TERMS.iter().position(|&term| term == fragment)
+            .is_some_and(|i| self.custom_terms & (1 << i) != 0)
     }
 
     pub(super) fn is(self, needle: &str) -> bool {

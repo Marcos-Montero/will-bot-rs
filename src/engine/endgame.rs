@@ -3,7 +3,7 @@
 mod optimistic;
 mod protocol;
 use num_rational::BigRational as Rate;
-pub(crate) use protocol::{prepare_notes, solve_hgroup_json, solve_json, PreClue};
+pub(crate) use protocol::{prepare_notes, solve_hgroup_json, solve_json, with_notes, PreClue};
 use super::{
     beliefs::Game,
     clues::{self, Candidate},
@@ -112,6 +112,10 @@ impl SearchGame for Game {
         self.players[seat].playable(&self.state, order)
     }
     fn search_clues(&self) -> Vec<Action> {
+        #[cfg(feature = "upstream-fixtures")]
+        if super::fixture::plain_solver() {
+            return vec![];
+        }
         clues::all_actions(&clues::candidates(self))
     }
     fn search_apply(&mut self, event: &Event) -> Result<(), String> {
@@ -130,6 +134,10 @@ impl SearchGame for Game {
         let s = &self.state;
         let actor = s.current_player;
         let hand = &s.hands[actor];
+        #[cfg(feature = "upstream-fixtures")]
+        if super::fixture::plain_solver() {
+            return hand.iter().copied().find(|&o| s.is_basic_trash(deck[o])).map(Action::discard).into_iter().collect();
+        }
         let expected = hand
             .iter()
             .copied()
@@ -962,6 +970,9 @@ mod tests {
             seat: 0,
             starting_seat: 0,
             opening: Some(Opening {
+                pre_clues: vec![],
+                chop_moved: vec![],
+                early_game: None,
                 stacks,
                 discards,
                 clue_tokens: 7,

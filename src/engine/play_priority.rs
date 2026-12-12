@@ -12,6 +12,7 @@ pub(super) struct Plays {
     pub playable: Vec<usize>,
     pub trash: Vec<usize>,
     pub sarcastic: Vec<usize>,
+    pub playable_trash: Vec<usize>,
     pub buckets: [Vec<usize>; 6],
     pub best: Option<usize>,
     pub priority: Option<usize>,
@@ -86,7 +87,7 @@ fn buckets_for(game: &Game, playable: &[usize]) -> [Vec<usize>; 6] {
     }
     groups[0].sort_by_key(|&o| {
         let t = &me.thoughts[o];
-        (!blind(t), s.deck[o].clued, t.hidden, t.finesse)
+        (!blind(t), s.deck[o].clued, t.hidden, t.finesse_index)
     });
     groups
 }
@@ -161,6 +162,7 @@ pub(super) fn rank(game: &Game) -> Plays {
         playable,
         trash,
         sarcastic,
+        playable_trash,
         buckets,
         best,
         priority,

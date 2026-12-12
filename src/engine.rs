@@ -8,6 +8,8 @@ mod connections;
 mod discard;
 pub(crate) mod elimination;
 pub(crate) mod endgame;
+#[cfg(feature = "upstream-fixtures")]
+pub(crate) mod fixture;
 mod fix_clues;
 mod focus;
 mod play_order;
@@ -122,7 +124,7 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     }) {
         return choose(c.action, "finesse-clue");
     }
-    if let Some(o) = best.filter(|_| priority == 0) {
+    if let Some(o) = best.filter(|o| priority == 0 && !plays.playable_trash.contains(o)) {
         return choose(Action::play(o), "finesse-play");
     }
     if s.cards_left == 0
@@ -351,6 +353,10 @@ pub fn decide_json(input: &str) -> Result<String, String> {
         .and_then(Value::as_str)
         .unwrap_or("decide")
         .to_owned();
+    #[cfg(feature = "upstream-fixtures")]
+    if op == "upstream-fixture" {
+        return fixture::run(&value);
+    }
     let endgame_budget = value
         .get("endgameBudgetMs")
         .map(|v| {
@@ -450,6 +456,8 @@ pub fn decide_json(input: &str) -> Result<String, String> {
             }
             json!({"actions":actions})
         }
+        #[cfg(feature = "upstream-fixtures")]
+        "inspect-fixture-hypo" => fixture::stacks(&game.common, &game.players[obs.seat]),
         "inspect-fixes" => json!({"fixes":fix_clues::find(&game,&clues::candidates(&game))}),
         "inspect-urgent" => {
             let clues = clues::candidates(&game);

@@ -325,7 +325,9 @@ impl Discard {
                     v.hypo_stacks[id.suit_index as usize] + 1 == id.rank
                         && !s.is_basic_trash(id)
                         && !s.hands.iter().flatten().any(|&o| {
-                            (touched(g, o) && g.common.identity(s, o, true, false) == Some(id))
+                            ((touched(g, o) || g.common.thoughts[o].chop_moved)
+                                && s.deck[o].identity.is_none_or(|face| face == id)
+                                && g.common.identity(s, o, true, false) == Some(id))
                                 || ((s.deck[o].owner == p || s.deck[o].owner == self.actor)
                                     && v.hypo_plays & (1 << o) != 0
                                     && s.deck[o]
@@ -345,6 +347,9 @@ impl Discard {
                 continue;
             }
             if let Some(&o) = s.hands[p].get(self.slot) {
+                if g.connections.ignored().iter().any(|&(turn, order, _)| turn == s.turn && order == o) {
+                    continue;
+                }
                 let ids = possibilities(p);
                 if s.deck[o].identity.is_some_and(|id| ids.contains(id)) && !g.common.playable(s, o)
                 {
@@ -367,14 +372,18 @@ impl Discard {
                 return;
             }
         }
-        if !targets.is_empty() {
-            g.connections.intentional_discard = Some(self.order);
-        }
-        for (o, ids) in targets.into_iter().rev().take(count) {
+        let start = targets.len().saturating_sub(count);
+        let mut steps = Vec::new();
+        for &(o, ids) in &targets[start..] {
             let t = &mut g.common.thoughts[o];
             t.inferred = t.inferred.intersect(ids);
             t.focused = true;
             t.called_to_play = !s.deck[o].clued;
+            steps.push((o, t.inferred));
+        }
+        if !steps.is_empty() {
+            g.connections.intentional_discard = Some(self.order);
+            g.connections.record_positional(s.turn, steps);
         }
     }
 

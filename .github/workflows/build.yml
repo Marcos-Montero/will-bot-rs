@@ -35,6 +35,34 @@ jobs:
           cmp dist/will_bot_rs_bg.wasm "$source_dir/will-bot-rs/dist/will_bot_rs_bg.wasm"
       - name: Compare module worker in Chrome with native binary
         run: node scripts/browser-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: will-bot-rs-browser-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: will-bot-rs-native-${{ github.sha }}
+          path: target/release/will-bot
+          if-no-files-found: error
+
+  finesse-parity:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: will-bot-rs-browser-${{ github.sha }}
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: will-bot-rs-native-${{ github.sha }}
+          path: target/release
+      - run: chmod +x target/release/will-bot
       - name: Require JS, native and WASM parity across variants, seats, and levels
         run: >-
           node oracle/compare.mjs --matrix --turns 5 --combined
@@ -79,16 +107,6 @@ jobs:
         run: node scripts/check-rollouts.mjs
       - name: Compare every decision and final score over five full deterministic forecasts
         run: node oracle/forecast-parity.mjs 5 0 --strict --wasm dist/will_bot_rs_bg.wasm
-      - uses: actions/upload-artifact@v4
-        with:
-          name: will-bot-rs-browser-${{ github.sha }}
-          path: dist/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: will-bot-rs-native-${{ github.sha }}
-          path: target/release/will-bot
-          if-no-files-found: error
 
   whole-engine:
     needs: build
@@ -96,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: [upstream-actors, upstream-observers, upstream-direct, hgroup-variants, sieve]
+        corpus: [upstream-actors, upstream-observers, upstream-direct, upstream-perspectives, hgroup-variants, hgroup-games, sieve]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -123,9 +141,10 @@ jobs:
             upstream-*)
               git init -q upstream
               git -C upstream fetch -q --depth=1 https://github.com/will-hanabi-bot/hanabi-bot.git 7fe96649b09476ed6f5b8f5bd53004ced3b3b396
-              node "$root/oracle/upstream-suite/collect.mjs" --upstream upstream --full --presets --out turns.ndjson --views views.ndjson --direct direct.ndjson --report eligibility.json
-              if [[ "$CORPUS" == upstream-direct ]]; then
-                node "$root/oracle/upstream-suite/direct.mjs" --input direct.ndjson --oracle "${targets[@]}" 2>diff.ndjson
+              node "$root/oracle/upstream-suite/collect.mjs" --upstream upstream --full --presets --initializers --out turns.ndjson --views views.ndjson --direct direct.ndjson --perspectives perspectives.ndjson --report eligibility.json
+              if [[ "$CORPUS" == upstream-direct || "$CORPUS" == upstream-perspectives ]]; then
+                input="${CORPUS#upstream-}.ndjson"
+                node "$root/oracle/upstream-suite/direct.mjs" --input "$input" --oracle "${targets[@]}" 2>diff.ndjson
                 exit
               fi
               if [[ "$CORPUS" == upstream-observers ]]; then
@@ -135,6 +154,12 @@ jobs:
               node "$root/oracle/upstream-suite/reference.mjs" --input turns.ndjson --budget 0 --out expected.ndjson --errors errors.ndjson ;;
             hgroup-variants)
               node "$root/oracle/upstream-profiles.mjs" --turns 10 --levels 1,5 --players 2,4,6 --variant base6,black5,white5,rainbow5,prism5,pink5,brown5,black6,white6,prism6,pink6,brown6 --errors errors.ndjson >expected.ndjson ;;
+            hgroup-games)
+              tables=(base:2:1 base6:3:2 black5:4:3 black6:5:4 white5:6:5 white6:2:6 rainbow5:3:7 rainbow:4:8 prism5:5:9 prism6:6:10 pink5:2:11 brown6:5:12 pink6:3:13 brown5:4:14)
+              for table in "${tables[@]}"; do
+                IFS=: read -r variant players level <<<"$table"
+                node "$root/oracle/upstream-profiles.mjs" --variant "$variant" --players "$players" --levels "$level" --seed 93811 --turns 150 --budget 0 >>expected.ndjson
+              done ;;
             sieve)
               node "$root/oracle/upstream-profiles.mjs" --turns 8 --players 2 --convention PlayfulSieve --variant base >expected.ndjson
               node "$root/oracle/upstream-profiles.mjs" --turns 20 --players 2,3,5 --convention RefSieve --variant base,rainbow5 --errors errors.ndjson >>expected.ndjson ;;
@@ -154,3 +179,30 @@ jobs:
           path: |
             ${{ runner.temp }}/parity/*.ndjson
             ${{ runner.temp }}/parity/eligibility.json
+
+  original-internal-tests:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup show active-toolchain
+      - run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+      - name: Check that the ordinary runtime rejects injected internal state
+        run: cargo test --locked --test upstream-fixture
+      - name: Exercise original private model and solver initializers
+        run: |
+          corpus="$RUNNER_TEMP/fixture-comparison"
+          mkdir -p "$corpus/wasm"
+          git init -q "$corpus/upstream"
+          git -C "$corpus/upstream" fetch -q --depth=1 https://github.com/will-hanabi-bot/hanabi-bot.git 7fe96649b09476ed6f5b8f5bd53004ced3b3b396
+          node oracle/upstream-suite/collect.mjs --full --presets --initializers --upstream "$corpus/upstream" --out "$corpus/actors.ndjson" --diagnostics "$corpus/internal.ndjson" --report "$corpus/report.json"
+          cargo test --locked --features upstream-fixtures --test upstream-fixture
+          cargo build --locked --release --features upstream-fixtures --bin will-bot
+          cargo build --locked --release --features upstream-fixtures --target wasm32-unknown-unknown --lib
+          wasm-bindgen target/wasm32-unknown-unknown/release/will_bot_rs.wasm --target web --out-dir "$corpus/wasm" --no-typescript
+          cp web/loader.mjs "$corpus/wasm/"
+          echo '{"type":"module","private":true}' > "$corpus/wasm/package.json"
+          node oracle/upstream-suite/internal.mjs --input "$corpus/internal.ndjson" --oracle --native target/release/will-bot --wasm "$corpus/wasm/will_bot_rs_bg.wasm"

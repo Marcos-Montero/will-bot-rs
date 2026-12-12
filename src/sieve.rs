@@ -35,7 +35,10 @@ pub(crate) fn solve_endgame(
     if Rules::parse(convention)? != Rules::Referential {
         return Err("endgame search is supported for Referential Sieve".into());
     }
-    let game = Game::replay_with_notes(Rules::Referential, observation, pre_clues)?;
+    let game = Game::replay(
+        Rules::Referential,
+        &crate::engine::endgame::with_notes(observation, pre_clues),
+    )?;
     crate::engine::endgame::solve_json(&game, budget_ms, monte_carlo)
 }
 
@@ -57,6 +60,7 @@ struct Game {
     waiting: Vec<connections::Waiting>,
     ignores: Vec<connections::Ignore>,
     pending_ignore: Option<connections::Ignore>,
+    pending_identify: Option<(usize, Identity)>,
     last_move: &'static str,
 }
 
@@ -66,15 +70,11 @@ fn bit(order: usize) -> u64 {
 
 impl Game {
     fn replay(rules: Rules, obs: &Observation) -> Result<Self, String> {
-        Self::replay_with_notes(rules, obs, &[])
-    }
-
-    fn replay_with_notes(
-        rules: Rules,
-        obs: &Observation,
-        pre_clues: &[crate::engine::endgame::PreClue],
-    ) -> Result<Self, String> {
-        if !pre_clues.is_empty()
+        let board_notes = obs
+            .opening
+            .as_ref()
+            .filter(|board| !board.pre_clues.is_empty() || !board.chop_moved.is_empty());
+        if board_notes.is_some()
             && obs.events.len()
                 < obs
                     .player_count
@@ -102,6 +102,7 @@ impl Game {
             waiting: vec![],
             ignores: vec![],
             pending_ignore: None,
+            pending_identify: None,
             last_move: "deal",
         };
         let mut blank = game.clone();
@@ -160,6 +161,15 @@ impl Game {
                     }
                 }
                 game.apply(e).map_err(|s| format!("event {i}: {s}"))?;
+                if let Some((order, id)) = game.pending_identify.take() {
+                    if identified[order].is_none() {
+                        identified[order] = Some(id);
+                        blank.remember_reveals(&game);
+                        game = blank.clone();
+                        restart = true;
+                        break;
+                    }
+                }
                 if let Some(ignore) = game.pending_ignore.take() {
                     if !blank.ignores.contains(&ignore) {
                         blank.ignores.push(ignore);
@@ -173,16 +183,32 @@ impl Game {
                     || matches!(e, Event::Draw { .. })
                         && game.state.deck.len() == obs.player_count * obs.hand_size;
                 if boundary {
-                    if !pre_clues.is_empty() && matches!(e, Event::Draw { .. }) {
+                    if let Some(board) = board_notes.filter(|_| matches!(e, Event::Draw { .. })) {
                         crate::engine::endgame::prepare_notes(
                             &mut game.state,
                             &mut game.common,
                             &mut game.players,
-                            pre_clues,
+                            &board.pre_clues,
+                        )?;
+                        let annotated = board
+                            .pre_clues
+                            .iter()
+                            .fold(0, |mask, pre| mask | bit(pre.order));
+                        game.sync_mask(annotated, false);
+                    }
+                    #[cfg(feature = "upstream-fixtures")]
+                    if matches!(e, Event::Draw { .. }) {
+                        crate::engine::fixture::apply_views(
+                            &game.state,
+                            &mut game.common,
+                            &mut game.players,
                         )?;
                     }
-                    let keys = game.state.hands[obs.seat]
+                    let keys = game
+                        .state
+                        .hands
                         .iter()
+                        .flatten()
                         .copied()
                         .filter(|&o| {
                             identified[o].is_some()
@@ -367,7 +393,7 @@ impl Game {
             }
         }
         let changed = changed | restored | std::mem::take(&mut self.pending_notes);
-        self.common.good_touch(&self.state);
+        self.common.sieve_good_touch(&self.state);
         self.common.refresh_links(&self.state);
         let disproved = self.disproved();
         self.common.update_stacks(&self.state, &disproved);
@@ -390,7 +416,7 @@ impl Game {
             }
             view.card_elim(&self.state);
             if !draw {
-                view.good_touch(&self.state);
+                view.sieve_good_touch(&self.state);
             }
             view.refresh_links(&self.state);
             view.update_stacks(&self.state, &disproved);
@@ -489,8 +515,14 @@ impl Game {
                             .clues
                             .iter()
                             .all(|r| r.clue.kind == 1 && r.clue.value == 1);
+                    let dependent = self.connects_through(o);
                     let card = &mut self.common.thoughts[o];
                     if !before.inferred.is_empty() && card.inferred.is_empty() || pink_reset {
+                        if dependent && card.rewind_face.is_none() {
+                            if let Some(id) = card.possible.only() {
+                                self.pending_identify.get_or_insert((o, id));
+                            }
+                        }
                         fix |= self.rules == Rules::Referential
                             || list.contains(&o) && old.state.deck[o].clued;
                         card.reset_inferences();
@@ -500,7 +532,7 @@ impl Game {
                             .or(before.rewind_face)
                             .or(before.inferred.only())
                         {
-                            self.common.restore_after_reset(o, id);
+                            self.pending_notes |= self.common.restore_after_reset(o, id);
                         }
                     }
                 }
@@ -528,7 +560,7 @@ impl Game {
                     })
                 });
                 if self.rules == Rules::Referential {
-                    self.common.good_touch(&self.state);
+                    self.common.sieve_good_touch(&self.state);
                     self.common.refresh_links(&self.state);
                 }
                 previous = self.common.thoughts.clone();
@@ -634,6 +666,11 @@ pub fn analyze(
         response
     };
     match op {
+        #[cfg(feature = "upstream-fixtures")]
+        "inspect-fixture-hypo" => Ok(crate::engine::fixture::stacks(
+            &game.common,
+            &game.players[observation.seat],
+        )),
         "inspect-sieve" => {
             let cards = |view: &View| {
                 let mut notes = status_for(view);

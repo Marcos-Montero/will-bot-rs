@@ -6,6 +6,8 @@ import { cardCount, cardTouched, colourableSuits } from "../reference/src/varian
 
 export function legal({ playerCount, handSize, variant, seat, events, startingSeat = 0, opening }, expectedActor = seat) {
   const rules = resolveVariant(variant), suits = rules.suits.length;
+  if (opening?.chopMoved?.some(o => !Number.isInteger(o) || o < 0 || o >= playerCount * handSize))
+    return 'invalid opening chop-moved order';
   const cards = [];
   for (let suitIndex = 0; suitIndex < suits; suitIndex++) {
     for (let rank = 1; rank <= 5; rank++) {
@@ -27,6 +29,20 @@ export function legal({ playerCount, handSize, variant, seat, events, startingSe
         : phase !== 'draw' || actor !== e.playerIndex)) return 'invalid draw';
       if (e.playerIndex === seat ? e.suitIndex !== -1 || e.rank !== -1 : !cards.some(c => known(c,e))) return 'unidentified visible draw';
       slots.push(e.playerIndex === seat ? all : all.filter(i => known(cards[i],e)));
+      if (e.order < playerCount * handSize) {
+        for (const pre of opening?.preClues ?? []) {
+          if (!Number.isInteger(pre.order) || pre.order < 0 || pre.order >= playerCount * handSize || !Array.isArray(pre.clues))
+            return 'invalid opening clue order';
+          if (pre.order !== e.order) continue;
+          for (const hint of pre.clues) {
+            if (!Number.isInteger(hint.giver) || hint.giver < 0 || hint.giver >= playerCount || hint.giver === e.playerIndex)
+              return 'invalid opening clue giver';
+            if (!(hint.type === 0 && Number.isInteger(hint.value) && hint.value >= 0 && hint.value < colourableSuits(rules).length ||
+                 hint.type === 1 && legalRankClue(rules, hint.value))) return 'invalid opening clue value';
+            slots[e.order] = slots[e.order].filter(i => cardTouched(cards[i], rules, hint));
+          }
+        }
+      }
       hands[e.playerIndex].push(e.order);
       if (slots.length === cards.length) finalTurns = playerCount;
       if (phase === 'draw') phase = 'turn';

@@ -834,7 +834,8 @@ pub(super) fn revealed_save_play(game: &Game, save: &Candidate) -> Option<(f64, 
     // Its remainder is zero even when the original candidate was penalized.
     // A five or trash chop move returns after team_elim. The common
     // hypothetical plays are refreshed on the next Turn, after this score.
-    if !save.tempo_chop && (save.trash_cm || clue == (Clue { kind: 1, value: 5 }))
+    if !save.tempo_chop
+        && (save.trash_cm || clue == (Clue { kind: 1, value: 5 }))
         && game.state.hands[target].iter().copied().any(|order| {
             !game.common.thoughts[order].chop_moved && after.common.thoughts[order].chop_moved
         })

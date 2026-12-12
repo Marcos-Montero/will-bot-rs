@@ -25,13 +25,23 @@ Finesse corpus, all 263 exact upstream decisions and all 439 additional
 observers on JS, native and WASM. The upstream decisions included 195 H-Group
 reason strings. Sieve also matched all native/WASM reasons.
 
-The additional `--presets --direct` audit reconstructs public starting stacks,
-discards, strikes and clues from upstream puzzles. It admits 514 of 599 test
-setups, yielding 627 distinct decisions and 1,037 further views. It also
-samples the actual in-memory JavaScript objects and the actions returned by the
-original test calls. Its separate JS replay matched the 1,747 original views
-and all 88 such decisions. The new Rust checks have outstanding differences.
-See the direct-audit commands in the upstream suite README.
+The complete audit reconstructs all 599 setup sites exercised upstream,
+including 18 that directly mutate internal state. Production builds accept
+redacted observations. Only the diagnostic builds enable those 18 original
+initializers. The collector produces 696 distinct acting observations and
+1,144 nonacting public observations. It separately records in-memory results
+from the actual upstream tests. The 31 additional private test states cover
+six actual decisions and five solver calls. See the [original-suite
+methodology](oracle/upstream-suite/README.md) for deduplication and setup.
+
+The public CI publishes the production build and corresponding source after
+its offline rebuild and browser-worker test. It then scores the original
+fixtures, full seeded games and Finesse integration regressions in separate
+jobs. A failing behavioral comparison remains visible on the commit.
+Exact search covers win fractions as well as action identity. One contrived
+upstream test produces a raw solver weight of 2/1, which is preserved by the
+diagnostic regression. The ordinary Finesse score bars use observed rollout
+frequencies.
 
 ## Reproduce
 

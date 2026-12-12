@@ -4,12 +4,15 @@ use crate::model::{Clue, Event, Identity, IdentitySet, Observation, State};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Thought {
+    #[cfg(feature = "upstream-fixtures")]
+    pub(crate) fixture_note: Option<crate::engine::fixture::MentalNote>,
     pub possible: IdentitySet,
     pub inferred: IdentitySet,
     pub chop_moved: bool,
     pub was_chop_moved: bool,
     pub finesse: Option<usize>,
     pub previous_finesse: Option<usize>,
+    pub(super) finesse_index: Option<usize>,
     pub first_chop: bool,
     pub first_touch: Option<(usize, usize)>,
     pub focused: bool,
@@ -32,12 +35,15 @@ pub struct Thought {
 impl Thought {
     pub fn new(possible: IdentitySet) -> Self {
         Self {
+            #[cfg(feature = "upstream-fixtures")]
+            fixture_note: None,
             possible,
             inferred: possible,
             chop_moved: false,
             was_chop_moved: false,
             finesse: None,
             previous_finesse: None,
+            finesse_index: None,
             first_chop: false,
             first_touch: None,
             focused: false,
@@ -65,6 +71,9 @@ impl Thought {
         }
     }
     pub fn touched(&self, clued: bool) -> bool {
+        #[cfg(feature = "upstream-fixtures")]
+        let clued = self.fixture_note.as_ref().map_or(clued, |f| f.touched || self.first_touch.is_some());
+
         clued || self.known || self.gd || self.called_to_play || self.finesse.is_some()
     }
     pub fn mark_chop_moved(&mut self) {
@@ -75,6 +84,7 @@ impl Thought {
         self.called_to_play = false;
     }
     pub fn mark_finesse(&mut self, turn: usize) {
+        self.finesse_index = Some(turn);
         self.previous_finesse = self.finesse.replace(turn);
     }
     pub fn reset_inferences(&mut self) {
@@ -146,7 +156,11 @@ impl Game {
             thoughts: Vec::new(),
             level: obs.level,
             connections: Connections::default(),
-            early_game: true,
+            early_game: obs
+                .opening
+                .as_ref()
+                .and_then(|board| board.early_game)
+                .unwrap_or(true),
             last_clue_matches: false,
             last_clue_fix: false,
             last_distribution: false,
@@ -825,6 +839,31 @@ impl Game {
             .thoughts
             .clone_from(&self.thoughts);
         self.players[self.state.seat].update_stacks(&self.state, &disproved);
+        if matches!(event, Event::Draw { .. })
+            && self.state.deck.len() == self.state.hand_size * self.state.player_count()
+        {
+            if let Some(notes) = self
+                .state
+                .opening
+                .as_ref()
+                .filter(|board| !board.pre_clues.is_empty() || !board.chop_moved.is_empty())
+                .map(|board| board.pre_clues.clone())
+            {
+                super::endgame::prepare_notes(
+                    &mut self.state,
+                    &mut self.common,
+                    &mut self.players,
+                    &notes,
+                )?;
+                self.thoughts
+                    .clone_from(&self.players[self.state.seat].thoughts);
+            }
+            #[cfg(feature = "upstream-fixtures")]
+            {
+                super::fixture::apply_views(&self.state, &mut self.common, &mut self.players)?;
+                self.thoughts.clone_from(&self.players[self.state.seat].thoughts);
+            }
+        }
         Ok(())
     }
 
@@ -852,6 +891,9 @@ impl Game {
                 if let Some(old) = old_common.get(o) {
                     if old.previous_finesse != common.previous_finesse {
                         private.previous_finesse = common.previous_finesse;
+                    }
+                    if old.finesse_index != common.finesse_index {
+                        private.finesse_index = common.finesse_index;
                     }
                     if old.finesse != common.finesse {
                         private.finesse = common.finesse;

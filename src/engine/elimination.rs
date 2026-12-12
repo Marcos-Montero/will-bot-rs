@@ -372,6 +372,21 @@ impl View {
     }
 
     pub fn good_touch(&mut self, s: &State) {
+        self.good_touch_mode(s, false);
+    }
+
+    pub(crate) fn sieve_good_touch(&mut self, s: &State) {
+        self.good_touch_mode(s, true);
+    }
+
+    fn good_touch_mode(&mut self, s: &State, sieve: bool) {
+        // Sieve uses the cross-map from the beginning of the pass even when
+        // basic elimination reduces one of its members to a singleton.
+        let mut cross_groups = if sieve && self.seat.is_none() {
+            self.cross_groups(s, false)
+        } else {
+            Vec::new()
+        };
         // Register matches before removing basic trash. A new singleton exposed
         // by that removal can still lose its last inference in this pass.
         let (mut matched, mut hard) = self.good_touch_matches(s);
@@ -446,7 +461,14 @@ impl View {
                 }) {
                     continue;
                 }
+                let mut skip_next = false;
                 for &o in &candidates {
+                    if sieve && protected_orders & bit(o) != 0 {
+                        continue;
+                    }
+                    if std::mem::take(&mut skip_next) {
+                        continue;
+                    }
                     let t = &self.thoughts[o];
                     let holder = s.deck[o].owner;
                     if (matches | protected_orders) & bit(o) != 0 || !t.inferred.contains(id) {
@@ -482,11 +504,13 @@ impl View {
                     {
                         continue;
                     }
-                    if t.finesse
+                    if !sieve && t.finesse
                         .is_some_and(|turn| turn != 0 && s.turn.saturating_sub(turn) <= 1)
                     {
                         self.thoughts[o].certain_finessed = true;
                         protected_orders |= bit(o);
+                        // JS splices the current entry while iterating the candidates.
+                        skip_next = sieve;
                         continue;
                     }
                     if (t.called_to_play || t.finesse.is_some())
@@ -494,6 +518,8 @@ impl View {
                         && !orders(matches).any(|m| self.thoughts[m].focused)
                     {
                         protected_orders |= bit(o);
+                        // JS splices the current entry while iterating the candidates.
+                        skip_next = sieve;
                         continue;
                     }
                     let t = &mut self.thoughts[o];
@@ -519,18 +545,35 @@ impl View {
                 }
             }
             if !changed {
-                break;
+                // A cross elimination can identify a card in one hand. That
+                // new singleton participates in ordinary Good Touch before
+                // H-Group searches the clue's connections.
+                if sieve || self.seat.is_some() || !self.cross_good_touch(s, self.cross_groups(s, true)) {
+                    break;
+                }
             }
             (matched, hard) = self.good_touch_matches(s);
         }
-        if self.seat.is_none() {
-            self.cross_good_touch(s);
+        if sieve && self.seat.is_none() {
+            for (ids, orders) in self.cross_groups(s, false) {
+                if let Some((_, group)) = cross_groups.iter_mut().find(|(p, _)| *p == ids) {
+                    for order in orders {
+                        if !group.contains(&order) { group.push(order); }
+                    }
+                } else {
+                    cross_groups.push((ids, orders));
+                }
+            }
+            self.cross_good_touch(s, cross_groups);
         }
     }
 
-    fn cross_good_touch(&mut self, s: &State) {
+    fn cross_groups(&self, s: &State, only_unknown: bool) -> Vec<(IdentitySet, Vec<usize>)> {
         let mut groups = Vec::<(IdentitySet, Vec<usize>)>::new();
         for &o in s.hands.iter().flatten() {
+            if only_unknown && (self.thoughts[o].uncertain || self.identity(s, o, true, true).is_some()) {
+                continue;
+            }
             let p = self.thoughts[o].inferred;
             if self.thoughts[o].touched(s.deck[o].clued) && (2..5).contains(&p.len()) {
                 if let Some((_, orders)) = groups.iter_mut().find(|(ids, _)| *ids == p) {
@@ -540,6 +583,11 @@ impl View {
                 }
             }
         }
+        groups
+    }
+
+    fn cross_good_touch(&mut self, s: &State, groups: Vec<(IdentitySet, Vec<usize>)>) -> bool {
+        let mut changed = false;
         for (p, group) in groups {
             if p.len() != group.len() {
                 continue;
@@ -564,7 +612,8 @@ impl View {
                             || first.is_some_and(|(giver, _)| {
                                 giver == b.owner && self.thoughts[other].possibilities().len() > 1
                             });
-                    if s.is_critical(id) || !asymmetric {
+                    if (s.is_critical(id) || !asymmetric) && self.thoughts[o].inferred.contains(id) {
+                        changed = true;
                         self.thoughts[o].inferred = self.thoughts[o]
                             .inferred
                             .subtract(IdentitySet::singleton(id));
@@ -572,6 +621,7 @@ impl View {
                 }
             }
         }
+        changed
     }
 
     fn focused_link(&self, orders: &[usize], identities: IdentitySet) -> bool {

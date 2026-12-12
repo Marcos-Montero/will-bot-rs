@@ -285,11 +285,31 @@ pub struct Card {
     pub clues: Vec<ClueRecord>,
 }
 
+/// Positive, card-specific clues installed by the upstream puzzle initializer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreClue {
+    pub order: usize,
+    pub clues: Vec<OpeningHint>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpeningHint {
+    #[serde(flatten)]
+    pub clue: Clue,
+    pub giver: usize,
+}
+
 /// Public board for a puzzle dealt with some cards already spent. Orders in
 /// the observation begin at the first hand card, as in upstream test-utils.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Opening {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pre_clues: Vec<PreClue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chop_moved: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub early_game: Option<bool>,
     pub stacks: Vec<u8>,
     pub discards: Vec<[u8; 5]>,
     pub clue_tokens: u8,
@@ -324,19 +344,79 @@ impl Opening {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", try_from = "WireObservation")]
 pub struct Observation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opening: Option<Opening>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub starting_seat: usize,
-    #[serde(deserialize_with = "catalog::deserialize")]
     pub variant: Variant,
     pub level: u8,
     pub player_count: usize,
     pub hand_size: usize,
     pub seat: usize,
     pub events: Vec<Event>,
+}
+
+// The compact observation can specify normalized fields directly. A client
+// forwarding InitData can instead retain the upstream table options.
+#[derive(Deserialize)]
+struct WireVariant(#[serde(deserialize_with = "catalog::deserialize")] Variant);
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct TableOptions {
+    variant_name: Option<WireVariant>,
+    one_less_card: bool,
+    one_extra_card: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WireObservation {
+    opening: Option<Opening>,
+    #[serde(default)]
+    starting_seat: usize,
+    variant: Option<WireVariant>,
+    level: Option<u8>,
+    player_count: usize,
+    hand_size: Option<usize>,
+    seat: usize,
+    events: Vec<Event>,
+    #[serde(default)]
+    options: TableOptions,
+}
+
+fn normal_hand_size(players: usize) -> Result<usize, &'static str> {
+    match players {
+        2 | 3 => Ok(5),
+        4 | 5 => Ok(4),
+        6 => Ok(3),
+        _ => Err("unsupported player count"),
+    }
+}
+
+impl TryFrom<WireObservation> for Observation {
+    type Error = &'static str;
+
+    fn try_from(raw: WireObservation) -> Result<Self, Self::Error> {
+        let options = raw.options;
+        let size = normal_hand_size(raw.player_count)?;
+        Ok(Self {
+            opening: raw.opening,
+            starting_seat: raw.starting_seat,
+            variant: raw.variant.or(options.variant_name).ok_or("missing variant")?.0,
+            level: raw.level.unwrap_or(1),
+            player_count: raw.player_count,
+            hand_size: raw.hand_size.unwrap_or_else(|| {
+                if options.one_less_card { size - 1 }
+                else if options.one_extra_card { size + 1 }
+                else { size }
+            }),
+            seat: raw.seat,
+            events: raw.events,
+        })
+    }
 }
 
 fn is_zero(value: &usize) -> bool {
