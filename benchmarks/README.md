@@ -1,5 +1,9 @@
 # Browser measurement, 12 December 2026
 
+## Physical Android browser at 369b72a
+
+Chrome Mobile 158 on a Google Pixel 11 Pro running Android 17 completed the same three benchmarks as desktop. Median opening decisions took 175.3 ms in JS and 1425.8 ms in WASM. In the final round those medians were 826.7 ms and 297.9 ms. The median time to the first nonempty React histogram was 1316.7 ms in JS and 209.7 ms in WASM. The complete trial results include ten-second intervals in which JS completed zero simulations. [Mobile measurements and trial conditions](369b72a-pixel-11-pro.md).
+
 ## Desktop browser at 369b72a
 
 Chromium 152 ran the clean build on macOS 26.5.2, Apple M3 Pro, with 12 logical CPUs. Trials alternated engine order, used the same seeded deals and ran in fresh workers. Other conformance checks ran on this host. Each forecast trial ran for ten seconds.
