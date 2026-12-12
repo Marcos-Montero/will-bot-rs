@@ -212,3 +212,59 @@ fn rejected_final_draw_can_be_retried_on_the_same_public_opening() {
     game.apply(&draw(2)).unwrap();
     assert_eq!(game.deck.len(), 10);
 }
+
+#[test]
+fn abbreviation_collisions_preserve_distinct_physical_copies_and_colour_clues() {
+    // All six collisions in upstream getShortForms with the pinned suit catalog.
+    for (name, first, second) in [
+        ("Ambiguous & Brown (5 Suits)", 3, 4),
+        ("Very Ambiguous & Brown (4 Suits)", 1, 3),
+        ("Extremely Ambiguous & Pink (6 Suits)", 0, 5),
+        ("Extremely Ambiguous & Pink (5 Suits)", 0, 4),
+        ("Extremely Ambiguous & Brown (6 Suits)", 4, 5),
+        ("Dual-Color & Pink (6 Suits)", 3, 5),
+    ] {
+        let o: Observation =
+            serde_json::from_value(json!({"variant":name,"seat":0,"playerCount":2,"events":[]}))
+                .unwrap();
+        let v = o.variant;
+        let l = Identity {
+            suit_index: first,
+            rank: 5,
+        };
+        let r = Identity {
+            suit_index: second,
+            rank: 5,
+        };
+        assert_eq!(v.log_index(l), v.log_index(r), "{name}");
+        assert_eq!(v.copies(l) + v.copies(r), 2, "{name}");
+        assert!(Clue {
+            kind: 0,
+            value: first
+        }
+        .matches_in(v, l));
+        assert!(!Clue {
+            kind: 0,
+            value: first
+        }
+        .matches_in(v, r));
+        assert!(Clue {
+            kind: 0,
+            value: second
+        }
+        .matches_in(v, r));
+    }
+
+    let names = ["Pale Mist", "Bright Cloud", "Opaque Fog", "Pale Mist"];
+    let variant: Variant =
+        serde_json::from_value(json!({"suits":names,"shortForms":["x","x","y","z"]})).unwrap();
+    let id = |suit_index| Identity {
+        suit_index,
+        rank: 2,
+    };
+    assert_eq!(variant.log_index(id(0)), variant.log_index(id(1)));
+    assert_ne!(variant.log_index(id(0)), variant.log_index(id(3)));
+    let restored: Variant = serde_json::from_value(serde_json::to_value(variant).unwrap()).unwrap();
+    assert_eq!(restored, variant);
+    assert!(Clue { kind: 0, value: 0 }.matches_in(variant, id(3)));
+}

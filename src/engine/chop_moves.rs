@@ -127,6 +127,48 @@ fn ordered(game: &Game, orders: &[usize], before_clue: bool) -> Vec<usize> {
     ones
 }
 
+/// The target's hand is recorded before the clue. Copy elimination on the
+/// literal clue can establish that the last useful focus identity is elsewhere.
+pub(super) struct TrashClue {
+    giver: usize,
+    target: usize,
+    focus: usize,
+    useful: IdentitySet,
+    saved: Vec<usize>,
+    fresh: Vec<usize>,
+}
+
+impl TrashClue {
+    pub fn before(game: &Game, event: &Event, focus: Option<(usize, bool, bool)>) -> Option<Self> {
+        let Event::Clue {giver,target,clue,list} = event else { return None };
+        let (focus, _, false) = focus? else { return None };
+        let state = &game.state;
+        if game.level < 4 || state.in_endgame() || !list.contains(&focus) { return None; }
+        let hand = &state.hands[*target];
+        let fresh: Vec<_> = list.iter().copied().filter(|&o| !state.deck[o].clued).collect();
+        let oldest = hand.iter().rposition(|o| fresh.contains(o))?;
+        let saved: Vec<_> = hand[oldest+1..].iter().copied()
+            .filter(|&o| !state.deck[o].clued && !game.common.thoughts[o].chop_moved).collect();
+        if saved.is_empty() { return None; }
+        let useful = game.common.thoughts[focus].possible.intersect(clue.possibilities(state.variant))
+            .iter().filter(|&id| (clue.kind != 1 || clue.value == id.rank)
+                && !trash_in_view(state, &game.common.thoughts, focus, id)).collect();
+        Some(Self { giver:*giver, target:*target, focus, useful, saved, fresh })
+    }
+
+    pub fn resolve(self, game: &Game) -> Option<ChopMove> {
+        let state = &game.state;
+        let useful = self.useful.intersect(game.common.thoughts[self.focus].possible);
+        let unseen = game.level >= 14 && useful.only().is_some_and(|id| {
+            state.variant.copies(id) - state.discard_stacks[id.suit_index as usize][id.rank as usize - 1] == 1
+                && (!game.players[self.target].thoughts[self.focus].possible.contains(id)
+                    || self.target != state.seat && self.giver != state.seat
+                    && state.hands[state.seat].iter().any(|&o| game.thoughts[o].possible.contains(id)))
+        });
+        (useful.is_empty() || unseen).then_some(ChopMove::Clue {saved:self.saved,trash:self.fresh})
+    }
+}
+
 /// Use the pre-event hand: the old chop is lost when the new clue registers,
 /// and a played rank one must still be in hand for check_ocm.
 pub fn interpret(
@@ -165,57 +207,18 @@ pub fn interpret(
         }
         (
             Event::Clue {
-                giver,
                 target,
-                clue,
-                list,
+                clue: Clue {kind: 1, value: 5},
+                list, ..
             },
-            Some((focus, _, false)),
-        ) if !state.in_endgame() => {
+            Some((_, _, false)),
+        ) if !state.in_endgame() && !game.early_game => {
             let hand = &state.hands[*target];
             let fresh: Vec<_> = list
                 .iter()
                 .copied()
                 .filter(|&o| !state.deck[o].clued)
                 .collect();
-            let oldest = hand.iter().rposition(|o| fresh.contains(o))?;
-            let possible = game.common.thoughts[focus]
-                .possible
-                .intersect(clue.possibilities(state.variant));
-            let useful: IdentitySet = possible
-                .iter()
-                .filter(|&id| {
-                    (clue.kind != 1 || clue.value == id.rank)
-                        && !trash_in_view(state, &game.common.thoughts, focus, id)
-                })
-                .collect();
-            let one_unseen = useful.only().is_some_and(|id| {
-                state.variant.copies(id)
-                    - state.discard_stacks[id.suit_index as usize][id.rank as usize - 1]
-                    == 1
-                    && (!game.players[*target].thoughts[focus].possible.contains(id)
-                        || (*target != state.seat
-                            && *giver != state.seat
-                            && state.hands[state.seat]
-                                .iter()
-                                .any(|&o| game.thoughts[o].possible.contains(id))))
-            });
-            if useful.is_empty() || game.level >= 14 && one_unseen {
-                let saved: Vec<_> = hand[oldest + 1..]
-                    .iter()
-                    .copied()
-                    .filter(|&o| !state.deck[o].clued && !game.thoughts[o].chop_moved)
-                    .collect();
-                if !saved.is_empty() {
-                    return Some(ChopMove::Clue {
-                        saved,
-                        trash: fresh,
-                    });
-                }
-            }
-            if *clue != (Clue { kind: 1, value: 5 }) || game.early_game {
-                return None;
-            }
             let chop = game.chop(*target)?;
             let chop_index = hand.iter().position(|&o| o == chop)?;
             let left = hand[..=chop_index]

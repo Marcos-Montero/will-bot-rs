@@ -1,5 +1,31 @@
 # Browser measurement, 12 December 2026
 
+## Browser results at 26fd2fe
+
+Chromium 152 ran the clean macOS build in module workers on an Apple M3 Pro
+with 12 logical CPUs. These runs used the upstream-profile development branch.
+Each decision started in a fresh worker. The two ten-second trials used the same
+compatible deals and alternated engine order. Other conformance jobs ran
+on this host during the measurement.
+
+| Position | Engine | Median decision | First completed score | Simulations in ten seconds |
+|---|---|---:|---:|---:|
+| Base H1 opening, 2 seats | JS | 42.0 ms | 937.6 ms, 916.4 ms | 11, 11 |
+| Base H1 opening, 2 seats | WASM | 26.4 ms | 92.4 ms, 69.3 ms | 100, 100 |
+| Base H5 final round, 4 seats | JS | 505.0 ms | 1613.8 ms, 1616.4 ms | 6, 6 |
+| Base H5 final round, 4 seats | WASM | 67.9 ms | 156.8 ms, 128.9 ms | 89, 90 |
+
+The first populated React histogram appeared after 1138.8 ms, 562.5 ms, 619.2 ms on
+JS and 272.9 ms, 33.7 ms, 38.1 ms on WASM. The Finesse app used revision `847be0d`
+with the clean `26fd2fe` package staged locally. The second opening deal scored 22 in JS and 23 in WASM with the
+100 ms live search deadline. Both returned 18 on every sampled final
+round. Individual seeds, decisions,
+scores and browser information appear in the
+[opening](26fd2fe-opening.json), [final round](26fd2fe-last-round.json)
+and [React histogram](26fd2fe-react-histogram.json) measurements. No physical
+mobile device was connected. The Android emulator was in an existing session
+and the iOS simulator was reserved for another project.
+
 ## Browser results at 5e4dc19
 
 Chromium 152 on macOS 26.5.2, Apple M3 Pro, 12 logical CPUs, loaded the Linux release in a browser worker. Each engine saw the same position and physical decks, with a 30-second decision budget and 100 ms per simulated turn. Engine order alternated. Decision trials used fresh workers. Other verification jobs ran on this host.

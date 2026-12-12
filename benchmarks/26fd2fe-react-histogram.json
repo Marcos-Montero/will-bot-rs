@@ -1,0 +1,48 @@
+{
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+  "hardwareConcurrency": 12,
+  "trials": [
+    {
+      "provider": "will-js",
+      "revision": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+      "seed": 122506,
+      "firstHistogramMs": 1138.7999999970198,
+      "summary": "Preliminary \u00b7 1 completed simulation \u00b7 Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-rs",
+      "revision": "26fd2fe7ec4d07e64e69d62f10b87564d553df66",
+      "seed": 122506,
+      "firstHistogramMs": 272.8999999910593,
+      "summary": "Preliminary \u00b7 1 completed simulation \u00b7 Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-rs",
+      "revision": "26fd2fe7ec4d07e64e69d62f10b87564d553df66",
+      "seed": 122507,
+      "firstHistogramMs": 33.70000000298023,
+      "summary": "Preliminary \u00b7 1 completed simulation \u00b7 Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-js",
+      "revision": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+      "seed": 122507,
+      "firstHistogramMs": 562.5,
+      "summary": "Preliminary \u00b7 1 completed simulation \u00b7 Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-js",
+      "revision": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+      "seed": 122508,
+      "firstHistogramMs": 619.2000000029802,
+      "summary": "Preliminary \u00b7 1 completed simulation \u00b7 Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-rs",
+      "revision": "26fd2fe7ec4d07e64e69d62f10b87564d553df66",
+      "seed": 122508,
+      "firstHistogramMs": 38.1000000089407,
+      "summary": "Preliminary \u00b7 1 completed simulation \u00b7 Will-Bot H-Group 1"
+    }
+  ]
+}

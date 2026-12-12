@@ -9,6 +9,8 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { inspect, reference, replay } from './reference.mjs';
 import { resolveVariant } from './reference/finesse-variants.js';
 import { cardTouched, colourableSuits } from './reference/src/variants.js';
+import { solve_game } from './reference/src/conventions/shared/endgame.js';
+import { find_all_clues, find_all_discards } from './reference/src/conventions/h-group/take-action.js';
 import { seededDeck, Table } from './table.mjs';
 
 const { values } = parseArgs({options: {
@@ -74,6 +76,27 @@ for (let n=2; n<=6; n++) for (const delta of [-1,0,1]) {
         const {action} = await reference(o,0);
         checks.push({op:'decide', observation:o, expected:action});
       }
+    }
+  }
+}
+
+// These are the six catalog layouts where a fixed Pink or Brown abbreviation
+// repeats an earlier suit's letter. Include a layout using dynamic conflict resolution.
+const collidingVariants = [
+  'Ambiguous & Brown (5 Suits)', 'Very Ambiguous & Brown (4 Suits)',
+  'Extremely Ambiguous & Pink (6 Suits)', 'Extremely Ambiguous & Pink (5 Suits)',
+  'Extremely Ambiguous & Brown (6 Suits)', 'Dual-Color & Pink (6 Suits)',
+];
+const controlVariant = '6 Suits';
+for (const variant of [...collidingVariants, controlVariant]) {
+  const {suits, shortForms} = resolveVariant(variant);
+  assert.equal(new Set(shortForms).size !== suits.length, variant !== controlVariant);
+  for (let seed=1; seed<=10; seed++) {
+    const table = new Table(variant, 1, 2, 5, seededDeck(variant,seed));
+    for (let seat=0; seat<2; seat++) {
+      const o=table.observe(seat);
+      checks.push({op:'inspect',observation:o,expected:inspect(replay(o))});
+      if(seat===0) checks.push({op:'decide',observation:o,expected:(await reference(o,0)).action});
     }
   }
 }
@@ -196,5 +219,39 @@ for (const [i,{o,score}] of jobs.entries()) {
   const playsFive=action.type===0 && sampled[i].deck[action.target].rank===5;
   assert.equal(policyScores[i].score, score+Number(playsFive), 'upstream policy final turn '+i);
 }
+// A known winning five remains physically distinct even if another suit has
+// the same abbreviation. Compare the exact and Monte Carlo solver endpoints.
+const endgames = [];
+for (const variant of [...collidingVariants, controlVariant]) {
+  const rules = resolveVariant(variant);
+  const firstCollision = rules.shortForms.findIndex((letter,i) => rules.shortForms.lastIndexOf(letter) > i);
+  const fiveSuit = firstCollision < 0 ? 0 : firstCollision;
+  const pool = seededDeck(variant, 714);
+  function take(suit, rank) {
+    const i = pool.findIndex(id => id.suitIndex===suit && id.rank===rank);
+    assert.ok(i>=0);
+    return pool.splice(i,1)[0];
+  }
+  const stacks=rules.suits.map((_, suit) => suit===fiveSuit ? 4 : 5);
+  for(const [suit,top] of stacks.entries()) for(let r=1;r<=top;r++) take(suit,r);
+  const hand=[5,1,1,2].map(rank=>take(fiveSuit,rank));
+  const kept=[...hand,...pool.splice(0,5)];
+  const discards=stacks.map(()=>[0,0,0,0,0]);
+  for(const {suitIndex,rank} of pool) discards[suitIndex][rank-1]++;
+  const opening={stacks,discards,clueTokens:7,strikes:0,preClues:hand.map((id,order)=>(
+    {order,clues:[{type:0,value:fiveSuit,giver:1},{type:1,value:id.rank,giver:1}]}))};
+  const t=new Table(variant,1,2,4,kept);
+  const o={...t.observe(0),startingSeat:1,opening};
+  o.events.push({type:'discard',playerIndex:1,order:4,failed:false,...kept[4]},
+    {type:'draw',playerIndex:1,order:8,...kept[8]}, {type:'turn',num:1,currentPlayerIndex:0});
+  for (const monteCarlo of [false,true]) {
+    const g=replay(o);
+    const {action,winrate} = solve_game(g,0,find_all_clues,find_all_discards,monteCarlo);
+    const expected = {solved:true,action,winrate:{numerator:winrate.numerator,denominator:winrate.denominator}};
+    endgames.push({request:{op:'solve-endgame',observation:o,monteCarlo,endgameBudgetMs:5000},expected});
+  }
+}
+const solved=runBoth(endgames.map(e=>e.request),'abbreviationEndgames');
+for(const [i,{expected}] of endgames.entries()) assert.deepEqual(solved[i],expected);
 console.log(JSON.stringify({uniqueViewsAndDecisions:checks.length, exactWithRepeat:exact, maxOrder:59,
   finalTables:finalTables.length, dealsPerTable:dealCount, scoredPolicyForecasts:dealCount*policies.size, upstreamErrors, elapsed}));

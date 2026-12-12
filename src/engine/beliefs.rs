@@ -150,6 +150,7 @@ pub struct Game {
     pub(super) layers: super::rewind::Layers,
     pub(super) discard_rewind: Option<(usize, usize, Identity)>,
     pending_restores: u64,
+    pending_uncertainty: u64,
     pub players: Vec<View>,
 }
 
@@ -192,6 +193,7 @@ impl Game {
             layers: Default::default(),
             discard_rewind: None,
             pending_restores: 0,
+            pending_uncertainty: 0,
             players: (0..obs.player_count)
                 .map(|p| View::new(obs.variant, Some(p)))
                 .collect(),
@@ -203,8 +205,12 @@ impl Game {
     }
 
     pub fn chop(&self, seat: usize) -> Option<usize> {
-        self.state.hands[seat].iter().rev().copied().find(|&o| {
-            !self.thoughts[o].touched(self.state.deck[o].clued) && !self.thoughts[o].chop_moved
+        self.state.hands[seat].iter().rev().copied().find(|&order| {
+            let card = &self.thoughts[order];
+            // A publicly known face can still have no convention status.
+            // HGroup's chopIndex skips status-bearing cards only.
+            !self.state.deck[order].clued && !card.chop_moved && !card.gd
+                && !card.called_to_play && card.finesse.is_none()
         })
     }
 
@@ -401,10 +407,17 @@ impl Game {
         };
         let stall = super::clue_intent::Stall::before(self, event, focused);
         let cm = super::chop_moves::interpret(self, event, focused);
-        let trash_move = matches!(&cm, Some(super::chop_moves::ChopMove::Clue { trash, .. }) if !trash.is_empty());
-        let tempo = super::chop_moves::Tempo::before(self, event, focused, trash_move);
+        let trash_clue = super::chop_moves::TrashClue::before(self, event, focused);
+        let tempo = super::chop_moves::Tempo::before(self, event, focused, trash_clue.is_some());
         let prior_signal = self.discard_state;
         let discard = super::discard::Discard::before(self, event);
+        if let Event::Play { player_index, order, .. } = event {
+            if self.common.thoughts.get(*order).is_some_and(|card| card.finesse.is_some() || card.called_to_play) {
+                if let Some(faces) = self.connections.finesses_while_finessed.get_mut(*player_index) {
+                    *faces = IdentitySet(0);
+                }
+            }
+        }
         let pending_opening = self.state.defer_opening(event);
         if endgame_search {
             self.state.apply_search_event(event)?;
@@ -610,6 +623,9 @@ impl Game {
         };
         let partial_stall = matches!(stall, Some(super::clue_intent::Result::Partial));
         let stall = stall.filter(|_| !partial_stall);
+        let trash_clue = trash_clue.and_then(|candidate| candidate.resolve(self));
+        let trash_move = trash_clue.is_some();
+        let cm = trash_clue.or(cm);
         let mut before_interp = self.common.thoughts.clone();
         // A newly touched duplicate can already advance the projected stack.
         // The reference checks tempo on the literal clue before marking it trash.
@@ -803,12 +819,6 @@ impl Game {
             }
         }
         let before_discard = self.common.thoughts.clone();
-        if matches!(event,Event::Play{player_index,..}|Event::Discard{player_index,..} if *player_index==self.state.seat)
-        {
-            for &o in &self.state.hands[self.state.seat] {
-                self.common.thoughts[o].uncertain = false;
-            }
-        }
         if let Some(discard) = discard {
             self.discard_rewind = None;
             discard.apply(self, &mut patches);
@@ -816,7 +826,8 @@ impl Game {
         let disproved = self.connections.disproved_foci(&self.state);
         self.common.update_stacks(&self.state, &disproved);
         if let Some(tempo) =
-            tempo.filter(|_| !trash_move && !literal_only && !positional && stall.is_none())
+            tempo.filter(|_| !trash_move && self.level >= 6 && self.state.player_count() > 2
+                && !literal_only && !positional && stall.is_none())
         {
             match tempo.apply(self, partial_stall) {
                 Some(super::chop_moves::TempoResult::Stall) => self.last_clue_stall = Some(1),
@@ -846,6 +857,29 @@ impl Game {
         ) {
             self.pending_demonstrations = self.connections.demonstrated_on_play(&self.state, event);
         }
+        // Clearing the acting player's uncertainty is the last operation in
+        // interpret_play and interpret_discard. The pending common patch reaches
+        // the private views on the next team elimination, after any draw.
+        if matches!(event, Event::Play { player_index, .. } | Event::Discard { player_index, .. }
+            if *player_index == self.state.seat)
+        {
+            for &order in &self.state.hands[self.state.seat] {
+                if std::mem::take(&mut self.common.thoughts[order].uncertain) {
+                    self.pending_uncertainty |= 1 << order;
+                }
+            }
+        }
+        let stomped_play = if let Event::Play { order, player_index, suit_index, rank } = *event {
+            let face = Identity { suit_index, rank };
+            let old = &old_common[order];
+            let explicit_play = old.focused || (
+                self.state.hands[player_index].iter().all(|&o| !self.common.playable(&self.state, o))
+                && old.possible.iter().all(|id| id == face || self.state.is_basic_trash(id) || self.state.is_playable(id))
+            );
+            self.state.deck[order].clues.last().filter(|_| explicit_play).map(|c| c.turn)
+        } else {
+            None
+        };
         let ambiguous_prompt =
             matches!(event, Event::Play { order, .. } if old_common[*order].possible.len() > 1);
         self.connections.update(
@@ -855,6 +889,7 @@ impl Game {
             focused,
             &self.pending_demonstrations,
             ambiguous_prompt,
+            stomped_play,
         );
         self.players[self.state.seat]
             .thoughts
@@ -897,6 +932,10 @@ impl Game {
         patches: u64,
         update: TeamUpdate,
     ) {
+        let cleared = if update == TeamUpdate::Draw { 0 } else {
+            std::mem::take(&mut self.pending_uncertainty)
+        };
+        let patches = patches | cleared;
         let disproved = self.connections.disproved_foci(&self.state);
         for view in &mut self.players {
             for (o, common) in self.common.thoughts.iter().enumerate() {
@@ -924,7 +963,7 @@ impl Game {
                     if old.assume_playable != common.assume_playable {
                         private.assume_playable = common.assume_playable;
                     }
-                    if old.uncertain != common.uncertain {
+                    if old.uncertain != common.uncertain || cleared & (1 << o) != 0 {
                         private.uncertain = common.uncertain;
                     }
                     if old.finesse_ids != common.finesse_ids {

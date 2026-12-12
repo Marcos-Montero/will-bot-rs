@@ -2,7 +2,7 @@
 //! the observed prefix, inserting the newly public face just before the turn
 //! after the draw, as in Will-Bot's identify rewind action.
 use super::beliefs::Game;
-use crate::model::{Event, Identity, Observation};
+use crate::model::{Event, Identity, IdentitySet, Observation};
 
 /// A later clue on the observer's blind-playing hand can constrain which
 /// slot originally connected. These private replay annotations are derived
@@ -48,27 +48,17 @@ impl Layers {
                 if ignored & (1 << order) != 0 {
                     return None;
                 }
-                let face =
-                    game.common
-                        .hypo_stacks
-                        .iter()
-                        .enumerate()
-                        .find_map(|(suit, &stack)| {
-                            let projected = Identity {
-                                suit_index: suit as u8,
-                                rank: stack + 1,
-                            };
-                            let at_needed_rank = Identity {
-                                rank: needed.rank,
-                                ..projected
-                            };
-                            (stack < 5 && (matching || clue.matches_in(s.variant, at_needed_rank)))
-                                .then_some(projected)
-                        })?;
+                let identities: IdentitySet = game.common.hypo_stacks.iter().enumerate()
+                    .filter_map(|(suit, &stack)| {
+                        let projected = Identity { suit_index: suit as u8, rank: stack + 1 };
+                        let at_needed_rank = Identity { rank: needed.rank, ..projected };
+                        (stack < 5 && (matching || clue.matches_in(s.variant, at_needed_rank)))
+                            .then_some(projected)
+                    }).collect();
                 hidden.push(super::focus::Step {
                     order,
-                    id: face,
-                    kind: super::focus::Kind::Hidden,
+                    id: identities.iter().next()?,
+                    kind: super::focus::Kind::Hidden(identities),
                 });
                 order = candidates.next()?;
             }

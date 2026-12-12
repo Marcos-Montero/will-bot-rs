@@ -19,6 +19,7 @@ struct Waiting {
 
 #[derive(Clone, Debug)]
 struct Chain {
+    last_advanced: Option<usize>,
     turn: usize,
     next_rank: u8,
     giver: usize,
@@ -61,7 +62,7 @@ impl Chain {
         let rank = self.next_rank
             + self.steps[..index]
                 .iter()
-                .filter(|s| !matches!(s.kind, Kind::Hidden | Kind::HiddenPrompt))
+                .filter(|s| !matches!(s.kind, Kind::Hidden(_) | Kind::HiddenPrompt))
                 .count() as u8;
         (
             self.turn,
@@ -158,6 +159,8 @@ struct SubstitutedPlay {
 #[derive(Clone, Default, Debug)]
 pub struct Connections {
     pub(super) intentional_discard: Option<usize>,
+    /// Faces this giver has finessed while still owing a blind play.
+    pub(super) finesses_while_finessed: [IdentitySet; 6],
     waiting: Vec<Waiting>,
     positional: Vec<(usize, Vec<(usize, IdentitySet)>)>,
     chains: Vec<Chain>,
@@ -167,6 +170,7 @@ pub struct Connections {
     bluffs: Vec<usize>,
     demonstrated_focus: Vec<(usize, IdentitySet)>,
     substituted: Vec<SubstitutedPlay>,
+    stomped_plays: Vec<Chain>,
     played_alternatives: Vec<(usize, u64)>,
 }
 
@@ -204,7 +208,7 @@ impl Connections {
             while seat != giver {
                 if steps.iter().any(|s| {
                     state.deck[s.order].owner == seat
-                        && matches!(s.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+                        && matches!(s.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden(_))
                 }) {
                     self.important_turn = Some(state.turn);
                     break;
@@ -235,7 +239,7 @@ impl Connections {
                 step.kind,
                 Kind::Finesse(_)
                     | Kind::Bluff(_)
-                    | Kind::Hidden
+                    | Kind::Hidden(_)
                     | Kind::Prompt
                     | Kind::HiddenPrompt
             )
@@ -252,6 +256,7 @@ impl Connections {
                 self.note_important(state, focus, steps);
             }
             self.chains.push(Chain {
+                last_advanced: None,
                 turn: state.turn,
                 ambiguous_passback: false,
                 next_rank: state.stacks[inference.suit_index as usize] + 1,
@@ -300,7 +305,7 @@ impl Connections {
                 let step = chain.steps.iter().find(|step| {
                     step.id == face
                         && !matches!(step.kind,Kind::Bluff(ids) if ids.len()>1)
-                        && !(matches!(step.kind, Kind::Hidden | Kind::HiddenPrompt)
+                        && !(matches!(step.kind, Kind::Hidden(_) | Kind::HiddenPrompt)
                             && s.deck[step.order].owner == *giver)
                 })?;
                 let entry = (chain.turn, step.order, step.id);
@@ -387,7 +392,7 @@ impl Connections {
         before: &Game,
         after: &Game,
         giver: usize,
-        _target: usize,
+        target: usize,
         list: &[usize],
     ) -> bool {
         let stomped = self.chains.iter().any(|chain| {
@@ -402,12 +407,32 @@ impl Connections {
                             .all(|id| after.state.is_playable(id))
                 })
         });
+        let unsaved = after.state.hands[target].iter().copied().filter(|&order| {
+            let card = &after.common.thoughts[order];
+            !card.chop_moved && !card.touched(after.state.deck[order].clued)
+        });
+        let mut unsaved = unsaved.peekable();
+        let fake_lock = unsaved.peek().is_some()
+            && unsaved.all(|order| {
+                after.connections.chains.iter().any(|chain| {
+                    after.state.deck[chain.focus].owner == target
+                        && chain.steps.iter().any(|step| {
+                            step.order == order
+                                && step
+                                    .identities()
+                                    .iter()
+                                    .any(|id| !after.state.is_playable(id))
+                        })
+                })
+            })
+            && !super::play_order::loaded(after, target);
         stomped
+            || fake_lock
             || self.chains.iter().any(|chain| {
                 chain.symmetric
                     && chain.steps.iter().any(|s| {
                         s.order != 0
-                            && matches!(s.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+                            && matches!(s.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden(_))
                             && before.common.thoughts[s.order].finesse.is_none()
                             && after.common.thoughts[s.order].finesse.is_some()
                     })
@@ -445,7 +470,7 @@ impl Connections {
                 && chain
                     .steps
                     .iter()
-                    .any(|s| matches!(s.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden))
+                    .any(|s| matches!(s.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden(_)))
         })
     }
 
@@ -483,7 +508,7 @@ impl Connections {
         self.chains.iter().any(|chain| state.deck[chain.focus].owner == state.seat
             && chain.steps.iter().any(|step| {
                 state.deck[step.order].owner == seat && game.thoughts[step.order].uncertain
-                    && matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+                    && matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden(_))
             }))
     }
 
@@ -552,7 +577,7 @@ impl Connections {
             !chain.symmetric
                 && chain.steps.iter().any(|s| s.order == best)
                 && chain.steps.iter().enumerate().any(|(i, s)| {
-                    matches!(s.kind, Kind::Hidden)
+                    matches!(s.kind, Kind::Hidden(_))
                         && state.deck[s.order].owner == next
                         && chain.steps[i + 1..]
                             .iter()
@@ -562,6 +587,7 @@ impl Connections {
     }
 
     pub(super) fn resolve_other_plays(&mut self, thoughts: &mut [Thought]) {
+        Self::remove_finesses(thoughts, &std::mem::take(&mut self.stomped_plays));
         for replacement in self.substituted.drain(..) {
             let t = &mut thoughts[replacement.order];
             let rest = t
@@ -584,6 +610,7 @@ impl Connections {
         thoughts: &[Thought],
         event: &Event,
         ambiguous_prompt: bool,
+        stomped_play: Option<usize>,
     ) {
         if let Event::Play {
             order,
@@ -607,7 +634,7 @@ impl Connections {
                     self.played_alternatives.push((chain.focus, orders));
                 }
                 let confirms =
-                    matches!(step.kind, Kind::Bluff(_) | Kind::Finesse(_) | Kind::Hidden)
+                    matches!(step.kind, Kind::Bluff(_) | Kind::Finesse(_) | Kind::Hidden(_))
                         && !state.deck[order].clued
                         || state.level < 5 && matches!(step.kind, Kind::Prompt) && ambiguous_prompt;
                 if confirms && step.order == order && step.accepts(face) {
@@ -660,7 +687,7 @@ impl Connections {
                     let other_play = *player_index != reacts
                         && step.accepts(face)
                         && identified == Some(face)
-                        && !matches!(step.kind, Kind::Hidden | Kind::HiddenPrompt);
+                        && !matches!(step.kind, Kind::Hidden(_) | Kind::HiddenPrompt);
                     // Each simultaneous reading removes its expected identity.
                     // A purely symmetric route never wrote a finesse note.
                     if other_play && t.finesse.is_some() && real_connectors & (1 << step.order) != 0
@@ -676,10 +703,23 @@ impl Connections {
                             was_chop_moved: chain.old_chop_moves & (1 << step.order) != 0,
                         });
                     }
+                    if *order == step.order && matches!(step.kind, Kind::Finesse(_) | Kind::Hidden(_))
+                        && stomped_play.is_some_and(|turn| turn > chain.turn)
+                        && chain.steps.get(1).is_some_and(|next| {
+                            let owner = state.deck[next.order].owner;
+                            matches!(next.kind, Kind::Prompt | Kind::Finesse(_) | Kind::Hidden(_) | Kind::HiddenPrompt)
+                                && (owner == state.seat && thoughts[next.order].rewind_face.is_none()
+                                    || chain.symmetric && owner == state.deck[chain.focus].owner
+                                        && state.deck[next.order].identity != Some(next.id))
+                        }) {
+                        self.stomped_plays.push(chain.clone());
+                        return false;
+                    }
                     if *order == step.order || other_play {
-                        if !matches!(step.kind, Kind::Hidden | Kind::HiddenPrompt) {
+                        if !matches!(step.kind, Kind::Hidden(_) | Kind::HiddenPrompt) {
                             chain.next_rank += 1;
                         }
+                        if *order == step.order { chain.last_advanced = Some(state.turn); }
                         chain.steps.remove(0);
                         chain
                             .steps
@@ -688,11 +728,11 @@ impl Connections {
                         // once only clued continuations or a self-finesse remain.
                         if *order == step.order
                             && !state.deck[*order].clued
-                            && matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+                            && matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden(_))
                             && chain.steps.iter().all(|later| {
                                 !matches!(
                                     later.kind,
-                                    Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden
+                                    Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden(_)
                                 ) || state.deck[later.order].owner == state.deck[chain.focus].owner
                             })
                         {
@@ -828,7 +868,7 @@ impl Connections {
             .map(|chain| {
                 let retained_by_receiver = previous == state.deck[chain.focus].owner
                     && last.is_some_and(|action| !matches!(action, Event::Play {order,..} if *order == chain.steps[0].order))
-                    && matches!(chain.steps[0].kind, Kind::Finesse(_) | Kind::Hidden);
+                    && matches!(chain.steps[0].kind, Kind::Finesse(_) | Kind::Hidden(_));
                 if !(refused || previous == state.seat && matches!(last, Some(Event::Play { .. })) || retained_by_receiver)
                     || chain.turn >= turn
                     || chain.self_passback
@@ -858,7 +898,8 @@ impl Connections {
             let (may_hesitate, unplayable_meaning) = deferred.next().unwrap();
             let first = c.steps[0];
             let impossible = c.impossible(common);
-            let skipped_finesse = (c.symmetric || matches!(first.kind, Kind::Bluff(_)))
+            let skipped_finesse = c.last_advanced != Some(turn)
+                && (c.symmetric || matches!(first.kind, Kind::Bluff(_)))
                 && previous == state.seat
                 && matches!(last, Some(Event::Play { order, .. }) if *order != first.order
                 && common[*order].finesse.is_none_or(|played_index| {
@@ -884,7 +925,7 @@ impl Connections {
             // playing another card. An older queued finesse keeps precedence.
             let skipped_layer = previous != state.seat
                 && c.symmetric
-                && matches!(first.kind, Kind::Hidden)
+                && matches!(first.kind, Kind::Hidden(_))
                 && matches!(last, Some(Event::Play { order, .. }) if *order != first.order
                     && !c.old_inferred.iter().any(|(connector, _)| connector == order)
                     && common[*order].finesse.is_none_or(|played| {
@@ -894,7 +935,7 @@ impl Connections {
             // keeping its playable card to discard or give an unimportant clue.
             let external_finesse = previous != state.seat
                 && c.symmetric
-                && matches!(first.kind, Kind::Finesse(_) | Kind::Hidden)
+                && matches!(first.kind, Kind::Finesse(_) | Kind::Hidden(_))
                 && state.deck[first.order].identity == Some(first.id)
                 && (self.important_turn != Some(turn) && matches!(last, Some(Event::Clue { .. }))
                     || matches!(last, Some(Event::Discard { failed: false, .. })));
@@ -918,7 +959,7 @@ impl Connections {
                     && state.deck[first.order].owner == previous
                     && (stalled_prompt
                         || discarded_instead_of_prompt
-                        || matches!(first.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden))
+                        || matches!(first.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden(_)))
                     && state.deck[first.order].identity.is_none_or(|face| {
                         face.rank <= state.stacks[usize::from(face.suit_index)] + 1
                     })
@@ -945,7 +986,7 @@ impl Connections {
                 let t = &mut common[s.order];
                 let expected = s.identities();
                 let retained = t.inferred.subtract(expected);
-                if retained.is_empty() || matches!(s.kind, Kind::Hidden) {
+                if retained.is_empty() || matches!(s.kind, Kind::Hidden(_)) {
                     t.inferred = chain
                         .old_inferred
                         .iter()
@@ -993,11 +1034,11 @@ impl Connections {
         let mut demonstrated = Vec::new();
         for chain in &self.chains {
             let step = chain.steps[0];
-            if state.deck[chain.focus].owner == state.seat
+            if (state.deck[chain.focus].owner == state.seat || player_index == state.seat && matches!(step.kind, Kind::Hidden(_)))
                 && step.order == order
                 && state.deck[order].owner == player_index
                 && step.accepts(face)
-                && (matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+                && (matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden(_))
                     || state.level < 5 && matches!(step.kind, Kind::Prompt))
                 && !state.deck[order].clues.iter().any(|r| r.turn > chain.turn)
                 && !demonstrated.contains(&(chain.focus, chain.inference))
@@ -1027,8 +1068,9 @@ impl Connections {
         focus: Option<(usize, bool, bool)>,
         demonstrated_chains: &[(usize, Identity)],
         ambiguous_prompt: bool,
+        stomped_play: Option<usize>,
     ) {
-        self.advance_chains(state, thoughts, event, ambiguous_prompt);
+        self.advance_chains(state, thoughts, event, ambiguous_prompt, stomped_play);
         match (event, focus) {
             (
                 Event::Clue {
@@ -1575,7 +1617,7 @@ pub(super) fn refused_revisions(
         if chain.symmetric && !involves_us
             || chain.turn >= s.turn
             || s.deck[step.order].owner != actor
-            || !(matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+            || !(matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden(_))
                 || refused_prompt)
             || !s.is_playable(step.id)
             || (matches!(last, Some(Event::Clue { .. }))

@@ -167,10 +167,16 @@ impl SearchGame for Game {
 /// Transpositions use the observer's player models, held order, physical
 /// assignment and recent turn, as in Game.hash in the reference solver.
 #[derive(PartialEq, Eq, Hash)]
+enum BeliefsKey {
+    Physical(Vec<IdentitySet>),
+    Abbreviated(Vec<u8>),
+}
+
+#[derive(PartialEq, Eq, Hash)]
 struct Position {
     hands: Vec<Vec<usize>>,
     deck: Vec<Identity>,
-    beliefs: Vec<IdentitySet>,
+    beliefs: BeliefsKey,
     last_action: Vec<Event>,
     player: usize,
     clues: i16,
@@ -190,15 +196,26 @@ impl Position {
                 )
             })
             .unwrap_or(s.history.len());
+        let beliefs = game.views().iter().chain(std::iter::once(game.common()))
+            .flat_map(|view| view.thoughts.iter().map(|t| t.inferred));
+        let (deck, beliefs) = if s.variant.has_log_collisions() {
+            let cards = deck.iter().map(|&id| Identity {
+                suit_index:(s.variant.log_index(id) / 5) as u8, rank:id.rank,
+            }).collect();
+            // The JS hash keeps both occurrences if two inferred IDs share a letter.
+            let mut keys = Vec::new();
+            for possibilities in beliefs {
+                keys.extend(possibilities.iter().map(|id| s.variant.log_index(id) as u8));
+                keys.push(u8::MAX);
+            }
+            (cards, BeliefsKey::Abbreviated(keys))
+        } else {
+            (deck.to_vec(), BeliefsKey::Physical(beliefs.collect()))
+        };
         Self {
             hands: s.hands.clone(),
-            deck: deck.to_vec(),
-            beliefs: game
-                .views()
-                .iter()
-                .chain(std::iter::once(game.common()))
-                .flat_map(|view| view.thoughts.iter().map(|t| t.inferred))
-                .collect(),
+            deck,
+            beliefs,
             last_action: s.history[last..].to_vec(),
             player: s.current_player,
             clues: s.clue_tokens,
@@ -259,14 +276,25 @@ impl Search {
         let mut deck: Vec<_> = s.deck.iter().map(|card| card.identity).collect();
         let hand = &s.hands[s.seat];
         let me = &game.views()[s.seat];
+        let mut seen = [0usize; 30];
+        for &order in s.hands.iter().flatten() {
+            if s.deck[order].owner != s.seat {
+                if let Some(id) = deck[order] {
+                    seen[s.variant.log_index(id)] += 1;
+                }
+            }
+        }
         let mut slots = Vec::new();
         let mut conventions: Vec<(Identity, Vec<usize>)> = Vec::new();
         for &order in hand {
             deck[order] = me.identity(s, order, false, false);
-            if deck[order].is_some() {
+            if let Some(id) = deck[order] {
+                seen[s.variant.log_index(id)] += 1;
                 continue;
             }
-            if let Some(id) = me.identity(s, order, true, false) {
+            if let Some(inferred) = me.identity(s, order, true, false) {
+                // expandShort(logCard(id)) resolves the first suit with that letter.
+                let id = Identity { suit_index: (s.variant.log_index(inferred) / 5) as u8, rank: inferred.rank };
                 if let Some((_, orders)) = conventions.iter_mut().find(|(face, _)| *face == id) {
                     orders.push(order);
                 } else {
@@ -279,9 +307,10 @@ impl Search {
         // Conflicting conventional identities are released together, in the
         // order their groups first appeared after the naturally unknown slots.
         for (id, orders) in conventions {
-            let known = usize::from(s.opening_count(id))
-                + deck.iter().filter(|face| **face == Some(id)).count();
+            let key = s.variant.log_index(id);
+            let known = usize::from(s.base_count(id)) + seen[key];
             if known + orders.len() <= usize::from(s.variant.copies(id)) {
+                seen[key] += orders.len();
                 for order in orders {
                     deck[order] = Some(id);
                 }
@@ -294,22 +323,16 @@ impl Search {
         // the observer's notes, as find_remaining_identities does upstream.
         // Confirming the physical hand still uses the actual public faces.
         if me.hidden_faces != 0 {
-            let noted: IdentitySet = s
-                .hands
-                .iter()
-                .flatten()
-                .filter_map(|&order| {
-                    if s.deck[order].owner == s.seat {
-                        deck[order]
-                    } else {
-                        me.identity(s, order, false, false)
-                    }
-                })
-                .collect();
-            let missing = IdentitySet::all(s.variant)
-                .subtract(noted)
-                .iter()
-                .filter(|&id| s.base_count(id) == 0 && !s.is_basic_trash(id))
+            let noted = s.hands.iter().flatten().filter_map(|&order| {
+                if s.deck[order].owner == s.seat {
+                    deck[order]
+                } else {
+                    me.identity(s, order, false, false)
+                }
+            }).fold(0u32, |mask, id| mask | (1 << s.variant.log_index(id)));
+            let missing = IdentitySet::all(s.variant).iter()
+                .filter(|&id| noted & (1 << s.variant.log_index(id)) == 0
+                    && s.base_count(id) == 0 && !s.is_basic_trash(id))
                 .count();
             if missing > 2 {
                 return None;
@@ -317,9 +340,8 @@ impl Search {
         }
         let mut pool = Vec::new();
         for id in IdentitySet::all(s.variant).iter() {
-            let known = usize::from(s.opening_count(id))
-                + deck.iter().filter(|face| **face == Some(id)).count();
-            let missing = usize::from(s.variant.copies(id)).checked_sub(known)?;
+            let known = usize::from(s.base_count(id)) + seen[s.variant.log_index(id)];
+            let missing = usize::from(s.variant.copies(id)).saturating_sub(known);
             if missing > 0 {
                 pool.push((id, missing as u8));
             }
@@ -332,11 +354,11 @@ impl Search {
         {
             return None;
         }
-        if pool.iter().map(|(_, n)| usize::from(*n)).sum::<usize>() != s.cards_left + slots.len() {
-            return None;
-        }
         if slots.is_empty() && s.cards_left == 0 {
             return Some(Some(deck.into_iter().collect::<Option<_>>()?));
+        }
+        if pool.iter().map(|(_, n)| usize::from(*n)).sum::<usize>() != s.cards_left + slots.len() {
+            return None;
         }
         self.arrange_slot(
             game,
@@ -402,20 +424,25 @@ impl Search {
         for i in 0..left {
             let hand = &s.hands[(s.current_player + i) % s.player_count()];
             let mut useful = false;
-            let mut must_play = IdentitySet(0);
+            let mut must_play = 0;
+            let mut seen = 0u32;
             for &order in hand {
                 let id = deck[order];
+                let key = s.variant.log_index(id);
+                let first = seen & (1 << key) == 0;
+                seen |= 1 << key;
                 if s.is_basic_trash(id) {
                     continue;
                 }
                 useful = true;
-                if usize::from(s.variant.copies(id) - s.base_count(id))
-                    == hand.iter().filter(|&&o| deck[o] == id).count()
+                // find_must_plays groups by abbreviation and takes its first physical card.
+                if first && usize::from(s.variant.copies(id) - s.base_count(id))
+                    == hand.iter().filter(|&&o| s.variant.log_index(deck[o]) == key).count()
                 {
-                    must_play = must_play.union(IdentitySet::singleton(id));
+                    must_play += 1;
                 }
             }
-            if must_play.len() > 1 {
+            if must_play > 1 {
                 return true;
             }
             useful_turns += usize::from(useful);

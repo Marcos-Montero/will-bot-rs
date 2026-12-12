@@ -275,3 +275,44 @@ node oracle/upstream-suite/internal.mjs --input "$puzzle_dir/internal.ndjson" \
   --oracle --native "$puzzle_dir/target/release/will-bot" \
   --wasm "$puzzle_dir/wasm/will_bot_rs_bg.wasm"
 ```
+
+### Table options and sampled final turns
+
+The observation accepts the public fields from Will's `init` message. Supply
+`events` together with `playerNames`, `ourPlayerIndex` and
+`options.variantName`. Names determine the player count and are discarded
+after parsing. The compact fields `playerCount`, `seat`, `variant` and
+`handSize` take precedence when supplied. H-Group defaults to level 1.
+
+| Setting in the pinned JS | Behaviour |
+| --- | --- |
+| `oneLessCard`, `oneExtraCard` | Apply an adjustment of −1 or +1 to the normal hand size. With both enabled, Will deals one fewer. Normal sizes are 5 for 2–3 players, 4 for 4–5, and 3 for 6. |
+| `startingSeat` | The observation can identify the first actor independently of the observer and the order in which the initial hands were dealt. Original live State starts at seat 0 and consumes public turn events. |
+| `numPlayers`, `startingPlayer`, `deckPlays`, `allOrNothing`, `detrimentalCharacters` | The upstream table typedef lists these settings. The convention engine reads the actual player list and event stream. It implements no independent changes to play from these flags. |
+| `emptyClues` | All three clue finders require a touched card. An incoming empty list gives negative evidence for every card in the recipient's hand. H-Group and Playful Sieve interpret it. RefSieve may raise an error when its re-clue routine needs a target card. |
+| `speedrun` | The upstream live client skips its note display and shortens the action-send delay. Move selection, number of clues, and final-turn count use the same rules. |
+| Hints and the final round | A clue costs one of eight tokens. Drawing the last card gives each player one final action. Normal forecasts stop at three strikes, the end of the last round, or the maximum attainable score. Server-enforced table rules, online clocks, spectator controls and interface hints belong to the host application. |
+
+For a native and WASM build of the same revision, run:
+
+```sh
+cargo test --locked --test table-options
+node oracle/table-contract.mjs --native target/release/will-bot \
+  --wasm dist/will_bot_rs_bg.wasm --deals 128
+```
+
+The audit compares 373 private inspections and decisions with JavaScript and
+repeats them in reverse order in the same engine instance. It deals a six-suit
+deck through order 59 and validates each seat's redacted sample. It compares
+the exact and Monte Carlo solver on seven known endings, including all six
+catalog variants in which two suits receive the same shorthand. Will uses this
+shorthand for some deduction and solver maps. Each suit still has its own
+physical copies and colour clue.
+
+With 128 deals per table, the audit runs 768 forced and 768 unforced
+forecasts per compiled engine. All forced scores have a physical prediction.
+JavaScript also supplies the policy prediction for 640 unforced scores.
+For the remaining RefSieve position (two players, seed 2934, six suits and
+one fewer card), the original worker throws `ERR_ASSERTION: 4 == 0` while
+counting the remaining deck. The audit checks native/WASM agreement and the
+physically attainable score in that position, and reports the exception.

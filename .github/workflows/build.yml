@@ -167,7 +167,8 @@ jobs:
               for table in "${tables[@]}"; do
                 IFS=: read -r variant players level <<<"$table"
                 node "$root/oracle/upstream-profiles.mjs" --variant "$variant" --players "$players" --levels "$level" --seed 93811 --turns 150 --budget 0 >>expected.ndjson
-              done ;;
+              done
+              node "$root/oracle/upstream-profiles.mjs" --variant pink6 --players 3 --levels 11 --seed 314159 --turns 150 --budget 0 >>expected.ndjson ;;
             sieve)
               node "$root/oracle/upstream-profiles.mjs" --turns 8 --players 2 --convention PlayfulSieve --variant base >expected.ndjson
               node "$root/oracle/upstream-profiles.mjs" --turns 20 --players 2,3,5 --convention RefSieve --variant base,rainbow5 --errors errors.ndjson >>expected.ndjson ;;

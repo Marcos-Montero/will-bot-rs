@@ -147,6 +147,9 @@ fn evaluate_mode(
     }
 
     let mut after = game.clone();
+    // Game.simulateClean disables rewinds for both the clue and its projected Turn.
+    after.rewind_enabled = false;
+    after.catchup = true;
     after.hypothetical = stall || giver != s.seat;
     after.no_stall_recurse |= after.hypothetical;
     after
@@ -157,6 +160,7 @@ fn evaluate_mode(
             list: list.clone(),
         })
         .ok()?;
+    after.catchup = false;
     if after.hypothetical && !after.last_clue_matches {
         return None;
     }
@@ -318,6 +322,13 @@ fn evaluate_mode(
     if !focused_ok || invalid_secondary {
         return None;
     }
+    // get_clue_interp rejects an unsafe play before it can be reclassified
+    // as a fill-in because it produced no additional playable cards.
+    if after.last_clue_matches && after.last_clue_stall.is_none()
+        && !after.last_distribution && !direct_save && !moved && !safe
+    {
+        return None;
+    }
     let play = after.last_clue_matches
         && after.last_clue_stall.is_none()
         && safe
@@ -345,7 +356,13 @@ fn evaluate_mode(
         .filter(|&o| after.common.thoughts[o].chop_moved && !game.common.thoughts[o].chop_moved)
         .collect();
     let retouch_cm = moved && list.iter().all(|&o| s.deck[o].clued);
-    let cm_save = moved && !retouch_cm && chop.is_some();
+    let fresh_tempo_cm = after.last_clue_stall == Some(1) && !cm_orders.is_empty() && !retouch_cm;
+    if fresh_tempo_cm {
+        if !safe { return None; }
+        // valuable_tempo_clue requires every touched order to have been clued before.
+        stall = Some(2);
+    }
+    let cm_save = moved && !retouch_cm && !fresh_tempo_cm && chop.is_some();
     let mut tempo_chop = false;
     if retouch_cm {
         if !safe {
@@ -400,18 +417,7 @@ fn evaluate_mode(
             .iter()
             .any(|&o| o < focus && game.common.thoughts[o].finesse.is_some());
     let trash_cm = moved && s.is_basic_trash(actual);
-    let saved_trash = cm_orders
-        .iter()
-        .filter(|&&o| {
-            s.deck[o].identity.is_some_and(|id| {
-                s.is_basic_trash(id)
-                    || s.hands
-                        .iter()
-                        .flatten()
-                        .any(|&n| n != o && s.deck[n].identity == Some(id))
-            })
-        })
-        .count();
+    let saved_trash = cm_orders.iter().filter(|&&o| saved_trash(game,o)).count();
     let mut save_value = -10.0;
     if cm_save {
         let o = chop?;
@@ -848,6 +854,12 @@ pub(super) fn revealed_save_play(game: &Game, save: &Candidate) -> Option<(f64, 
     Some((result.score.value(0), targets))
 }
 
+fn saved_trash(game: &Game, order: usize) -> bool {
+    let s = &game.state;
+    s.deck[order].identity.is_some_and(|id| s.is_basic_trash(id) ||
+        s.hands.iter().flatten().any(|&other| other != order && s.deck[other].identity == Some(id)))
+}
+
 pub fn touches_protection(game: &Game, clue: &Candidate, save: &Candidate) -> bool {
     if save.action.target != clue.action.target {
         return false;
@@ -942,7 +954,11 @@ pub fn candidates(game: &Game) -> Vec<Candidate> {
                     other.action.target == target
                         && (other.play || other.save)
                         && other.bad == 0
-                        && touches_protection(game, other, c)
+                        && game.state.hands[target].iter().all(|&order| {
+                            c.protected & (1 << order) == 0 || saved_trash(game, order)
+                                || game.state.deck[order].identity.is_some_and(|id|
+                                    other.action.as_clue().unwrap().matches_in(game.state.variant, id))
+                        })
                 })
             {
                 continue;

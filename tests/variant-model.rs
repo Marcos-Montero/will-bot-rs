@@ -325,6 +325,7 @@ fn complete_upstream_catalog() {
         import {readFileSync} from "node:fs";
         import {all_identities,cardCount,cardTouched,colourableSuits,direct_clues} from "./oracle/reference/src/variants.js";
         import {State} from "./oracle/reference/src/basics/State.js";
+        import {resolveVariant} from "./oracle/reference/finesse-variants.js";
         const index = c => c.type === 0 ? 5 + c.value : c.value - 1;
         const pack = clues => clues.reduce((bits,c)=>bits | (1 << index(c)), 0);
         const variants = JSON.parse(readFileSync(process.argv[1],"utf8"));
@@ -336,7 +337,9 @@ fn complete_upstream_catalog() {
             const masks = clues.map(c => ids.reduce((bits,id,i)=>bits | (+cardTouched(id,v,c) << i),0));
             const touched = (_,c) => ids.filter(id=>cardTouched(id,v,c));
             const legal = State.prototype.allValidClues.call({variant:v,hands:[ids],clueTouched:touched},0);
-            console.log(JSON.stringify({v, masks, legal:pack(legal), copies:ids.map(id=>cardCount(v,id)),
+            const letters = resolveVariant(v).shortForms;
+            const logKeys = ids.map(({suitIndex,rank})=>5*letters.indexOf(letters[suitIndex])+rank-1);
+            console.log(JSON.stringify({v, masks, logKeys, legal:pack(legal), copies:ids.map(id=>cardCount(v,id)),
                 direct:ids.map(id=>pack(direct_clues(v,0,id)))}));
         }
     "#;
@@ -390,6 +393,7 @@ fn complete_upstream_catalog() {
         let mut size = 0;
         for (i, id) in IdentitySet::all(variant).iter().enumerate() {
             let copies = variant.copies(id);
+            assert_eq!(serde_json::json!(variant.log_index(id)), row["logKeys"][i], "{name} {id:?}");
             size += usize::from(copies);
             assert_eq!(serde_json::json!(copies), row["copies"][i], "{name} {id:?}");
             let direct = variant.direct_clues(id).fold(0, |bits, c| bits | bit(c));

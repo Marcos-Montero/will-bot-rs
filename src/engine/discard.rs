@@ -391,6 +391,10 @@ impl Discard {
         let s = &g.state;
         let next = s.next_player(self.actor);
         if g.connections.contains_connector(self.order) {
+            if self.failed && g.connections.finesses_while_finessed[self.actor].contains(self.id) {
+                g.connections.intentional_discard = Some(self.order);
+                return;
+            }
             let eligible = !self.failed
                 && !s.is_basic_trash(self.id)
                 && (s.deck[self.order].clued || g.level >= 10 && touched(g, self.order));
