@@ -405,16 +405,16 @@ impl View {
                     if cm && !visible {
                         continue;
                     }
-                    let first = s.deck[o].clues.first();
+                    let first = t.first_touch;
                     if !s.is_critical(id)
                         && !(cm && visible)
                         && (orders(matches).all(|m| {
-                            s.deck[m].clues.first().is_some_and(|c| {
-                                c.giver == holder && c.turn > first.map_or(0, |c| c.turn)
+                            self.thoughts[m].first_touch.is_some_and(|(giver, turn)| {
+                                giver == holder && turn > first.map_or(0, |(_, t)| t)
                             })
-                        }) || first.is_some_and(|c| {
+                        }) || first.is_some_and(|(giver, _)| {
                             orders(matches).all(|m| {
-                                s.deck[m].owner == c.giver
+                                s.deck[m].owner == giver
                                     && self.thoughts[m].possibilities().len() > 1
                             })
                         }))
@@ -480,11 +480,16 @@ impl View {
                     if a.owner == b.owner {
                         continue;
                     }
-                    let asymmetric = b.clues.first().is_some_and(|c| {
-                        c.giver == a.owner && c.turn > a.clues.first().map_or(0, |c| c.turn)
-                    }) || a.clues.first().is_some_and(|c| {
-                        c.giver == b.owner && self.thoughts[other].possibilities().len() > 1
-                    });
+                    let first = self.thoughts[o].first_touch;
+                    let asymmetric =
+                        self.thoughts[other]
+                            .first_touch
+                            .is_some_and(|(giver, turn)| {
+                                giver == a.owner && turn > first.map_or(0, |(_, t)| t)
+                            })
+                            || first.is_some_and(|(giver, _)| {
+                                giver == b.owner && self.thoughts[other].possibilities().len() > 1
+                            });
                     if s.is_critical(id) || !asymmetric {
                         self.thoughts[o].inferred = self.thoughts[o]
                             .inferred
@@ -493,6 +498,31 @@ impl View {
                 }
             }
         }
+    }
+
+    /// Identical inferences in one hand form a link until a single member
+    /// becomes focused. The focus is then the promised identity and its
+    /// siblings lose it, handling a reset exactly as a normal elimination.
+    fn resolve_focused_link(&mut self, orders: &[usize], identities: IdentitySet) -> bool {
+        if identities.len() != 1
+            || orders.iter().filter(|&&o| self.thoughts[o].focused).count() != 1
+        {
+            return false;
+        }
+        for &order in orders {
+            let t = &mut self.thoughts[order];
+            let ids = if t.focused {
+                t.inferred.intersect(identities)
+            } else {
+                t.inferred.subtract(identities)
+            };
+            if ids.is_empty() && !t.reset {
+                t.reset_inferences();
+            } else {
+                t.inferred = ids;
+            }
+        }
+        true
     }
 
     pub fn refresh_links(&mut self, s: &State) {
@@ -520,11 +550,18 @@ impl View {
                 }
                 continue;
             }
-            if link.orders.iter().all(|&o| {
-                s.hands[s.deck[o].owner].contains(&o)
-                    && self.identity(s, o, false, false).is_none()
-                    && self.thoughts[o].inferred.intersect(link.identities) == link.identities
+            if link.orders.iter().any(|&o| {
+                !s.hands[s.deck[o].owner].contains(&o)
+                    || self.identity(s, o, false, false).is_some()
+                    || self.thoughts[o].possible.intersect(link.identities) != link.identities
             }) {
+                continue;
+            }
+            if !self.resolve_focused_link(&link.orders, link.identities)
+                && link.orders.iter().all(|&o| {
+                    self.thoughts[o].inferred.intersect(link.identities) == link.identities
+                })
+            {
                 self.links.push(link);
             }
         }
@@ -550,18 +587,7 @@ impl View {
                 if linked.len() < 2 || linked.len() < p.len() {
                     continue;
                 }
-                let mut focus = linked.iter().copied().filter(|&n| self.thoughts[n].focused);
-                if p.len() == 1 && focus.next().is_some() && focus.next().is_none() {
-                    for n in linked {
-                        let t = &mut self.thoughts[n];
-                        if !t.focused {
-                            t.inferred = t.inferred.subtract(p);
-                            if t.inferred.is_empty() && !t.reset {
-                                t.reset_inferences();
-                            }
-                        }
-                    }
-                } else {
+                if !self.resolve_focused_link(&linked, p) {
                     self.links.push(Link {
                         orders: linked,
                         identities: p,

@@ -89,7 +89,7 @@ function fixtures() {
   return [...cases,
     {id:'seed-1400-baton', observation:baton.observe(), fields:['baton']},
     ...trajectory(520, new Map([[50,['positional']],[56,['positional']]])),
-    ...trajectory(521, new Map([[46,['shout']]])),
+    ...trajectory(521, new Map([[46,['shout','positional']]])),
     ...trajectory(522, new Map([[32,['shout']]])),
   ];
 }

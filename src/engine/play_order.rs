@@ -78,6 +78,30 @@ pub fn loaded(game: &Game, seat: usize) -> bool {
         .any(|&o| game.common.playable(&game.state, o) || game.common.trash(&game.state, o))
 }
 
+/// H-Group's thinksPlayables({assume:false}) for planning another
+/// player's turn. A merely speculative finesse does not oblige that giver.
+pub(super) fn certain_play(
+    game: &Game,
+    state: &crate::model::State,
+    view: &super::elimination::View,
+    seat: usize,
+    order: usize,
+) -> bool {
+    if !view.playable(state, order) {
+        return false;
+    }
+    let t = &view.thoughts[order];
+    let known = |ids: IdentitySet| {
+        ids.iter()
+            .all(|i| state.is_playable(i) || state.is_basic_trash(i))
+            && ids.iter().any(|i| state.is_playable(i))
+    };
+    known(t.possible)
+        || t.focused && t.info_lock.is_some_and(known) && !game.connections.waiting_on_focus(order)
+        || (!t.uncertain || seat == state.seat)
+            && !game.connections.conflicts_with_play(game, seat, order)
+}
+
 pub fn locked_discard(game: &Game, hand: &[usize]) -> usize {
     let mut best = hand[0];
     let mut best_crit = 2.0;
@@ -106,6 +130,40 @@ pub fn locked_discard(game: &Game, hand: &[usize]) -> usize {
         }
     }
     best
+}
+
+/// H14 interprets the index among privately unambiguous or duplicated trash
+/// in physical hand order as a seat distance for a trash order chop move.
+pub fn ordered_trash(game: &Game, seat: usize) -> Vec<usize> {
+    let s = &game.state;
+    let common = &game.common;
+    let hand = &s.hands[seat];
+    hand.iter()
+        .copied()
+        .filter(|&order| {
+            let t = &common.thoughts[order];
+            let possibilities = if t.uncertain {
+                t.possible
+            } else {
+                t.possibilities()
+            };
+            t.trash
+                || possibilities.iter().all(|id| {
+                    s.is_basic_trash(id)
+                        || !common.links.iter().any(|link| link.orders.contains(&order))
+                            && hand.iter().copied().any(|other| {
+                                let card = &s.deck[other];
+                                let thought = &common.thoughts[other];
+                                other != order
+                                    && common.identity(s, other, true, false) == Some(id)
+                                    && card.identity.is_none_or(|face| face == id)
+                                    && (card.clued
+                                        || (thought.finesse.is_some() || thought.called_to_play)
+                                            && !thought.uncertain)
+                            })
+                })
+        })
+        .collect()
 }
 
 pub fn order_chop_move(game: &Game, playable: &[usize]) -> Option<usize> {

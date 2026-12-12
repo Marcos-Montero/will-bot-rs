@@ -101,7 +101,7 @@ impl Discard {
         })
     }
 
-    fn sarcastic(&self, g: &mut Game) -> bool {
+    fn sarcastic(&self, g: &mut Game) -> Vec<usize> {
         let s = &g.state;
         let me = &g.players[s.seat];
         let id = self.id;
@@ -113,7 +113,7 @@ impl Discard {
         let mut targets = Vec::new();
         if !visible {
             if self.actor == s.seat {
-                return false;
+                return Vec::new();
             }
             targets = super::signals::sarcastic_targets(g, s.seat, me, self.id);
         } else {
@@ -156,10 +156,10 @@ impl Discard {
                 }
             }
         }
-        !targets.is_empty()
+        targets
     }
 
-    fn special(&self, g: &mut Game) -> bool {
+    fn special(&self, g: &mut Game) -> Vec<usize> {
         let s = &g.state;
         let playable = s.is_playable(self.id) || self.was_hypo_play;
         for p in (0..s.player_count())
@@ -178,6 +178,8 @@ impl Discard {
                 if s.deck[o].identity == Some(self.id)
                     || (p == s.seat && g.common.thoughts[o].possible.contains(self.id))
                 {
+                    let mut targets: Vec<_> = chain.iter().map(|&(n, _)| n).collect();
+                    targets.push(o);
                     for (n, ids) in chain {
                         let t = &mut g.common.thoughts[n as usize];
                         t.inferred = t.inferred.intersect(ids);
@@ -194,7 +196,7 @@ impl Discard {
                         t.finesse_ids = IdentitySet::singleton(self.id);
                     }
                     t.known = !playable;
-                    return true;
+                    return targets;
                 }
                 if !playable {
                     break;
@@ -213,7 +215,7 @@ impl Discard {
                 stacks[id.suit_index as usize] = id.rank;
             }
         }
-        false
+        Vec::new()
     }
 
     fn sdcm(&self, g: &Game) -> Option<DiscardState> {
@@ -340,6 +342,27 @@ impl Discard {
     pub fn apply(self, g: &mut Game) {
         let s = &g.state;
         let next = s.next_player(self.actor);
+        if g.connections.contains_connector(self.order) {
+            let eligible = !self.failed
+                && !s.is_basic_trash(self.id)
+                && (s.deck[self.order].clued || g.level >= 10 && touched(g, self.order));
+            let mut transfers = if eligible {
+                self.sarcastic(g)
+            } else {
+                Vec::new()
+            };
+            if eligible && g.level >= 10 && transfers.is_empty() {
+                transfers = self.special(g);
+            }
+            let (transferred, cancelled) = g
+                .connections
+                .discarded(&g.state, self.order, self.id, &transfers);
+            g.discard_rewind = cancelled;
+            if transferred {
+                return;
+            }
+        }
+        let s = &g.state;
         if !s.is_basic_trash(self.id)
             && !s
                 .hands
@@ -349,7 +372,7 @@ impl Discard {
         {
             if s.deck[self.order].clued
                 && !self.failed
-                && (self.sarcastic(g) || (g.level >= 10 && self.special(g)))
+                && (!self.sarcastic(g).is_empty() || (g.level >= 10 && !self.special(g).is_empty()))
             {
                 return;
             }

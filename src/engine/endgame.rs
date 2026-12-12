@@ -21,6 +21,32 @@ struct Group {
     weight: u64,
     arrangements: Vec<Arrangement>,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SearchMove {
+    Physical(Action),
+    UnspecifiedClue,
+}
+
+impl SearchMove {
+    fn choice(self, state: &State) -> Option<Action> {
+        match self {
+            Self::Physical(action) if action.kind < 2 => Some(action),
+            // take-action resolves a clue to best play, best stall or any
+            // legal clue. Provide the physical fallback for the caller.
+            _ => {
+                let actions = state.legal_actions();
+                (1..state.player_count()).find_map(|offset| {
+                    let target = (state.seat + offset) % state.player_count();
+                    actions
+                        .iter()
+                        .copied()
+                        .find(|a| a.kind >= 2 && a.target == target)
+                })
+            }
+        }
+    }
+}
+
 struct Search {
     start: Instant,
     budget: Duration,
@@ -277,7 +303,7 @@ impl Search {
         })
     }
 
-    fn moves(&self, game: &Game, deck: &[Identity], clues: &[Candidate]) -> Vec<Action> {
+    fn moves(&self, game: &Game, deck: &[Identity], clues: &[Candidate]) -> Vec<SearchMove> {
         let s = &game.state;
         let hand = &s.hands[s.seat];
         let mut moves: Vec<_> = hand
@@ -293,37 +319,14 @@ impl Search {
             .take_while(|e| !matches!(e, Event::Play { .. } | Event::Discard { .. }))
             .filter(|e| matches!(e, Event::Clue { .. }))
             .count();
-        if s.clue_tokens > 0 && stalled <= s.player_count() {
-            for target in 0..s.player_count() {
-                moves.extend(
-                    clues
-                        .iter()
-                        .filter(|c| c.play && c.action.target == target)
-                        .map(|c| c.action),
-                );
-            }
-            for target in 0..s.player_count() {
-                if let Some(c) = clues.iter().find(|c| c.save && c.action.target == target) {
-                    if !moves.contains(&c.action) {
-                        moves.push(c.action);
-                    }
-                }
-            }
-            for c in clues.iter().filter(|c| c.stall_five) {
-                if !moves.contains(&c.action) {
-                    moves.push(c.action);
-                }
-            }
-            if !moves.iter().any(|a| a.kind >= 2) {
-                if let Some(clue) = clues
-                    .first()
-                    .map(|c| c.action)
-                    .or_else(|| s.legal_actions().into_iter().find(|a| a.kind >= 2))
-                {
-                    moves.push(clue);
-                }
-            }
-        }
+        let can_clue = s.clue_tokens > 0 && stalled <= s.player_count();
+        let hints = if can_clue {
+            clues::all_actions(clues)
+        } else {
+            Vec::new()
+        };
+        let pass = can_clue && hints.is_empty();
+        moves.extend(hints);
         if s.pace() > 0 {
             let expected = hand
                 .iter()
@@ -346,6 +349,10 @@ impl Search {
                     moves.push(action);
                 }
             }
+        }
+        let mut moves: Vec<_> = moves.into_iter().map(SearchMove::Physical).collect();
+        if pass {
+            moves.push(SearchMove::UnspecifiedClue);
         }
         moves
     }
@@ -384,9 +391,24 @@ impl Search {
         games: &[Game],
         deck: &mut Vec<Identity>,
         pool: &mut Pool,
-        action: Action,
+        action: SearchMove,
     ) -> Option<f64> {
         self.time()?;
+        let SearchMove::Physical(action) = action else {
+            // endgame.js advances the turn without creating any clue or
+            // modifying a belief when no convention clue was available.
+            let mut next = games.to_vec();
+            for game in &mut next {
+                let state = &mut game.state;
+                state.clue_tokens -= 1;
+                state.turn += 1;
+                state.current_player = state.next_player(state.current_player);
+                if let Some(turns) = &mut state.endgame_turns {
+                    *turns -= 1;
+                }
+            }
+            return self.value(&next, deck, pool);
+        };
         if action.kind >= 2 || games[0].state.cards_left == 0 {
             let mut next = games.to_vec();
             simulation::advance(&mut next, action, deck).ok()?;
@@ -492,7 +514,7 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
         seat: state.seat,
         events: state.history.clone(),
     };
-    let mut votes: Vec<(Action, f64)> = Vec::new();
+    let mut votes: Vec<(SearchMove, f64)> = Vec::new();
     for (mut arrangement, weight) in representatives(groups) {
         search.time()?;
         if search.exhausted(state, &arrangement.deck) {
@@ -544,7 +566,7 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
         .enumerate()
         .map(|(i, (a, p))| (a, 1000.0 * p - i as f64))
         .max_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(action, _)| action)
+        .and_then(|(action, _)| action.choice(state))
 }
 
 #[cfg(test)]

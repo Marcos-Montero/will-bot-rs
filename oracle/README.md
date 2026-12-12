@@ -20,3 +20,21 @@ node oracle/compare.mjs --filter empty-deck --native target/release/will-bot
 ```
 
 The H5 blue-four fixture contains only seat-scoped event fields. The actor can see two blue threes, the blue stack is at two, and a symmetric finesse demonstration causes Will to identify its freshly clued order 34 as blue three. Will chooses that card with reason `priority-play`. Its actual identity, revealed by the subsequent failed play, is blue four. The fixture ends before the misplay. Its hidden draws all remain unknown. The four-seat empty-deck fixture replays a synthetic 51-move prefix and then asks the oracle for each remaining turn. Additional fixtures cover order, trash, five and tempo chop moves, a hidden layer, and H11/H13 bluffs. The three basic color-clue cases come from the upstream level-1 suite. Their original red-one focus assertions run independently of the generated decision expectations. [Upstream play clue tests](https://github.com/will-hanabi-bot/hanabi-bot/blob/7fe96649b09476ed6f5b8f5bd53004ced3b3b396/test/h-group/level-1/play-clues.js)
+
+
+A diagnostic replay compares a specific recorded turn with the search deadline
+expired and with a chosen wall-clock budget. It prints each engine's selected
+branch, wall time and scored play/save clues. Competing actions with the same
+score can still differ by clue eligibility, urgency, seat order or a reserved
+giver. The raw scores and both selections are retained for review.
+
+```sh
+node oracle/diagnose.mjs --input corpus.ndjson --id rainbow-3p-5c-h5-s1401-t4 \
+  --budget 100 --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+node oracle/signal-cases.mjs --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+node oracle/fix-cases.mjs --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+```
+
+[Measured complete-game groups at revision 687daad](reports/687daad-full-games.json)
+include per-level turn counts and independent comparisons of decisions,
+reason codes, private belief snapshots and common chop moves.

@@ -31,7 +31,13 @@ for(const [filter,seed] of [["base-2p-5c-h1-",1200],["rainbow-3p-4c-h5-",1301],[
     assert.equal(deck.length,observation.variant==="rainbow"?60:50);
     const alternative=actions.find(a=>a.type!==actions[0].type)??actions[1];
     const starts=[undefined,actions[0],alternative].filter((a,i)=>i===0||a!==undefined);
-    const scores=starts.map(firstAction=>runBoth({op:"simulate",observation,deck,firstAction}).score);
+    // A real 100 ms deadline can fire on different nodes across platforms.
+    // Compare complete trajectories with deterministic fallback and also exercise
+    // the production deadline in the short, already determined final round.
+    const scores=starts.map(firstAction=>runBoth({op:"simulate",observation,deck,firstAction,endgameBudgetMs:0}).score);
+    if (filter === "last-winning-play") {
+      for (const firstAction of starts) runBoth({op:"simulate",observation,deck,firstAction});
+    }
     assert.ok(scores.every(score=>Number.isInteger(score)&&score>=0&&score<=(deck.length/2)));
     console.log(JSON.stringify({id,seed,scores}));
   }

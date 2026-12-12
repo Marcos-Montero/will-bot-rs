@@ -8,6 +8,7 @@ mod connections;
 mod discard;
 mod elimination;
 mod endgame;
+mod fix_clues;
 mod focus;
 mod play_order;
 mod play_priority;
@@ -43,8 +44,8 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
         return Err("no active turn".into());
     }
     let choose = |action, reason| Ok(Decision { action, reason });
-    let clues = clues::candidates(game);
-    let actionable = |c: &&clues::Candidate| c.play || c.save && c.safe;
+    let clues = clues::planning_candidates(game);
+    let actionable = |c: &&clues::Candidate| s.clue_tokens > 0 && (c.play || c.save && c.safe);
     let offered = clues.iter().filter(actionable).find(|c| !c.defer);
     let reserved = clues.iter().filter(actionable).find(|c| c.defer);
     let best_play = offered.filter(|c| reserved.is_none_or(|r| c.value > r.value));
@@ -69,7 +70,7 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     if let Some(o) = best.filter(|&o| priority == 0 && game.connections.hidden_at_risk(game, o)) {
         return choose(Action::play(o), "hidden-finesse");
     }
-    if game.discard_state == Some(discard::DiscardState::Gen) {
+    if s.clue_tokens > 0 && game.discard_state == Some(discard::DiscardState::Gen) {
         if let Some(c) = clues
             .iter()
             .find(|c| c.safe && c.save && c.action.target == next)
@@ -80,10 +81,13 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     let urgent = urgent::find(
         game,
         &clues,
-        &plays.buckets[4],
+        &plays,
         best.filter(|&o| priority == 0 && !s.deck[o].clued),
     );
-    if let Some(u) = urgent.iter().find(|u| u.tier < 5) {
+    if let Some(u) = urgent
+        .iter()
+        .find(|u| u.tier < 5 && (s.clue_tokens > 0 || u.action.kind < 2))
+    {
         return choose(u.action, u.reason);
     }
     if let Some((action, reason)) =
@@ -95,7 +99,7 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
         if action.kind >= 2 {
             return choose(
                 best_play
-                    .or_else(|| clues::best_stall(game, &clues, 4, None))
+                    .or_else(|| clues::best_stall(&clues, 4, None))
                     .map_or(action, |c| c.action),
                 "endgame-clue",
             );
@@ -174,7 +178,9 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     let partner_loaded = s.hands[next]
         .iter()
         .any(|&o| game.players[s.seat].playable(s, o) || game.players[s.seat].trash(s, o));
-    let tempo = clues.iter().find(|c| c.stall == Some(1) && c.safe);
+    let tempo = clues
+        .iter()
+        .find(|c| s.clue_tokens > 0 && c.stall == Some(1) && c.safe);
     if game.level >= 6 && players > 2 && s.clue_tokens > 0 {
         if let Some(c) = clues.iter().find(|c| {
             if !c.tempo_chop || !c.safe {
@@ -221,7 +227,10 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     if let Some(c) = efficient {
         return choose(c.action, "efficient-clue");
     }
-    if let Some(u) = urgent.iter().find(|u| (6..10).contains(&u.tier)) {
+    if let Some(u) = urgent
+        .iter()
+        .find(|u| s.clue_tokens > 0 && (6..10).contains(&u.tier))
+    {
         return choose(u.action, u.reason);
     }
     if players == 2 {
@@ -235,7 +244,7 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     if let Some(o) = trash.filter(|_| !s.in_endgame() && s.clue_tokens < 8) {
         return choose(Action::discard(o), "trash");
     }
-    if let Some(u) = urgent.iter().find(|u| u.tier == 10) {
+    if let Some(u) = urgent.iter().find(|u| s.clue_tokens > 0 && u.tier == 10) {
         return choose(u.action, u.reason);
     }
     let void_seats = s
@@ -280,7 +289,7 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
                 None => choose(Action::discard(take_discard()), "no-stall-discard"),
             };
         }
-        let stall = clues::best_stall(game, &clues, severity, valid_play);
+        let stall = clues::best_stall(&clues, severity, valid_play);
         if let Some(c) = stall {
             return choose(
                 c.action,
@@ -326,6 +335,13 @@ pub fn decide_json(input: &str) -> Result<String, String> {
         .and_then(Value::as_str)
         .unwrap_or("decide")
         .to_owned();
+    let endgame_budget = value
+        .get("endgameBudgetMs")
+        .map(|v| {
+            v.as_u64()
+                .ok_or("endgameBudgetMs must be a nonnegative integer")
+        })
+        .transpose()?;
     let obs: Observation = serde_json::from_value(
         value
             .get("observation")
@@ -342,7 +358,11 @@ pub fn decide_json(input: &str) -> Result<String, String> {
             value.get("firstAction").cloned().unwrap_or(Value::Null),
         )
         .map_err(|e| e.to_string())?;
-        return Ok(json!({"score":simulation::simulate(&obs,&deck,first)?}).to_string());
+        let score = match endgame_budget {
+            Some(ms) => simulation::simulate_with_budget(&obs, &deck, first, ms)?,
+            None => simulation::simulate(&obs, &deck, first)?,
+        };
+        return Ok(json!({"score":score}).to_string());
     }
     if op == "sample" {
         let seed = value
@@ -353,32 +373,13 @@ pub fn decide_json(input: &str) -> Result<String, String> {
     }
     let game = Game::replay(&obs)?;
     let reply = match op.as_str() {
-        "decide" => serde_json::to_value(select(&game)?).map_err(|e| e.to_string())?,
+        "decide" => serde_json::to_value(select_budget(&game, endgame_budget.unwrap_or(30_000))?)
+            .map_err(|e| e.to_string())?,
         "candidates" => {
             let mut actions = vec![select(&game)?.action];
-            let mut candidates = clues::candidates(&game);
-            // find_all_clues lists play clues first, one save per hand, then
-            // five, tempo and fill-in stalls. Preserve all physical choices.
-            candidates.sort_by_key(|c| {
-                let category = if c.play {
-                    0
-                } else if c.save {
-                    1
-                } else {
-                    2 + c.stall.unwrap_or(7)
-                };
-                (
-                    category,
-                    c.action.target,
-                    c.action.kind == 2,
-                    c.action.value,
-                )
-            });
-            for c in candidates {
-                if (c.play || c.save || c.stall.is_some_and(|n| n <= 2))
-                    && !actions.contains(&c.action)
-                {
-                    actions.push(c.action);
+            for action in clues::all_actions(&clues::candidates(&game)) {
+                if !actions.contains(&action) {
+                    actions.push(action);
                 }
             }
             for &o in &game.state.hands[game.state.seat] {
@@ -395,10 +396,11 @@ pub fn decide_json(input: &str) -> Result<String, String> {
             }
             json!({"actions":actions})
         }
+        "inspect-fixes" => json!({"fixes":fix_clues::find(&game,&clues::candidates(&game))}),
         "inspect-urgent" => {
             let clues = clues::candidates(&game);
             let seats=(0..obs.player_count).filter(|&p|p!=obs.seat).map(|p|json!({"seat":p,"loaded":play_order::loaded(&game,p),"early":clues::expects_clue(&game,p),"chop":game.chop(p)})).collect::<Vec<_>>();
-            json!({"seats":seats,"actions":urgent::find(&game,&clues,&play_priority::rank(&game).buckets[4],None).into_iter().map(|u|json!({"action":u.action,"reason":u.reason,"tier":u.tier})).collect::<Vec<_>>()})
+            json!({"seats":seats,"actions":urgent::find(&game,&clues,&play_priority::rank(&game),None).into_iter().map(|u|json!({"action":u.action,"reason":u.reason,"tier":u.tier})).collect::<Vec<_>>()})
         }
         "inspect-expected" => {
             let giver = value
@@ -430,10 +432,19 @@ pub fn decide_json(input: &str) -> Result<String, String> {
         }
         "inspect-clues" => json!({"clues":clues::candidates(&game)}),
         "inspect-views" => {
+            let seat = value
+                .get("player")
+                .map(|v| v.as_u64().ok_or("invalid player"))
+                .transpose()?
+                .unwrap_or(obs.seat as u64);
+            let player = game
+                .players
+                .get(usize::try_from(seat).map_err(|_| "invalid player")?)
+                .ok_or("invalid player")?;
             let cards = |view: &elimination::View| {
-                view.thoughts.iter().map(|t|json!({"inferred":t.inferred.0,"possible":t.possible.0,"info_lock":t.info_lock.map(|i|i.0),"finesse":t.finesse,"reset":t.reset})).collect::<Vec<_>>()
+                view.thoughts.iter().map(|t|json!({"inferred":t.inferred.0,"possible":t.possible.0,"info_lock":t.info_lock.map(|i|i.0),"finesse":t.finesse,"reset":t.reset,"uncertain":t.uncertain,"focused":t.focused})).collect::<Vec<_>>()
             };
-            json!({"common":cards(&game.common),"player":cards(&game.players[obs.seat]),"hypo":game.common.hypo_plays,"stacks":game.common.hypo_stacks,"linked":game.common.linked_orders})
+            json!({"common":cards(&game.common),"player":cards(player),"hypo":game.common.hypo_plays,"stacks":game.common.hypo_stacks,"linked":game.common.linked_orders})
         }
         "inspect-signals" => signals::inspect(&game),
         "inspect-clue-safety" => {

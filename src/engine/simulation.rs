@@ -195,6 +195,15 @@ fn resolve(state: &State, action: Action, deck: &[Identity]) -> Result<Event, St
 }
 
 pub fn simulate(obs: &Observation, deck: &[Identity], first: Option<Action>) -> Result<u8, String> {
+    simulate_with_budget(obs, deck, first, 100)
+}
+
+pub fn simulate_with_budget(
+    obs: &Observation,
+    deck: &[Identity],
+    first: Option<Action>,
+    budget_ms: u64,
+) -> Result<u8, String> {
     let mut games = restore(obs, deck)?;
     let mut forced = first;
     loop {
@@ -205,7 +214,7 @@ pub fn simulate(obs: &Observation, deck: &[Identity], first: Option<Action>) -> 
         let actor = state.current_player;
         let move_ = match forced.take() {
             Some(action) => action,
-            None => select_budget(&games[actor], 100)?.action,
+            None => select_budget(&games[actor], budget_ms)?.action,
         };
         advance(&mut games, move_, deck)?;
     }

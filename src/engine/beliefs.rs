@@ -10,6 +10,7 @@ pub struct Thought {
     pub was_chop_moved: bool,
     pub finesse: Option<usize>,
     pub first_chop: bool,
+    pub first_touch: Option<(usize, usize)>,
     pub focused: bool,
     pub reset: bool,
     pub known: bool,
@@ -34,6 +35,7 @@ impl Thought {
             was_chop_moved: false,
             finesse: None,
             first_chop: false,
+            first_touch: None,
             focused: false,
             reset: false,
             known: false,
@@ -92,6 +94,8 @@ pub struct Game {
     pub(super) identifications: Vec<(usize, Identity)>,
     pub(super) demonstrations: Vec<(usize, Identity)>,
     pub(super) pending_demonstrations: Vec<(usize, Identity)>,
+    pub(super) layers: super::rewind::Layers,
+    pub(super) discard_rewind: Option<(usize, usize, Identity)>,
     pub players: Vec<View>,
 }
 
@@ -124,6 +128,8 @@ impl Game {
             identifications: vec![],
             demonstrations: vec![],
             pending_demonstrations: vec![],
+            layers: Default::default(),
+            discard_rewind: None,
             players: (0..obs.player_count)
                 .map(|p| View::new(obs.variant, Some(p)))
                 .collect(),
@@ -197,6 +203,22 @@ impl Game {
                 return Ok(());
             }
         }
+        if self.rewind_enabled
+            && matches!(event, Event::Discard {order,..} if self.connections.contains_connector(*order))
+        {
+            let mut provisional = self.clone();
+            provisional.apply_event(event)?;
+            if let Some(revision) = provisional.discard_rewind {
+                let mut ignored = self.connections.ignored().to_vec();
+                ignored.push(revision);
+                *self = super::rewind::rebuild_with_ignores(self, event, ignored)?;
+                return Ok(());
+            }
+            if super::rewind::required(self, event).is_none() {
+                *self = provisional;
+                return Ok(());
+            }
+        }
         if let Some((order, id)) =
             super::rewind::required(self, event).filter(|_| self.rewind_enabled)
         {
@@ -207,6 +229,9 @@ impl Game {
             return Ok(());
         }
         self.apply_event(event)?;
+        if self.rewind_enabled && self.layers.conflict.is_some() {
+            super::rewind::resolve_layers(self, event)?;
+        }
         if self.rewind_enabled && matches!(event, Event::Turn { .. }) {
             if let Some(rebuilt) = super::rewind::demonstrated(self)? {
                 *self = rebuilt;
@@ -216,6 +241,7 @@ impl Game {
     }
 
     pub(super) fn apply_event(&mut self, event: &Event) -> Result<(), String> {
+        self.layers.conflict = None;
         // Focus is defined on the hand *before* this clue changes its chop.
         let focused = match event {
             Event::Clue {
@@ -282,6 +308,12 @@ impl Game {
         if let Event::Clue { target, list, .. } = event {
             for &o in &self.state.hands[*target] {
                 let c = &mut self.common.thoughts[o];
+                if list.contains(&o) && c.first_touch.is_none() {
+                    c.first_touch = self.state.deck[o]
+                        .clues
+                        .first()
+                        .map(|clue| (clue.giver, clue.turn));
+                }
                 if list.contains(&o) && c.chop_moved && self.state.deck[o].clues.len() == 1 {
                     c.chop_moved = false;
                     c.was_chop_moved = true;
@@ -307,6 +339,9 @@ impl Game {
             for &o in &self.state.hands[*target] {
                 if !old_common[o].inferred.is_empty() && self.common.thoughts[o].inferred.is_empty()
                 {
+                    if *target == self.state.seat && !self.hypothetical {
+                        self.layers.conflict = self.layers.conflict.or(old_common[o].finesse);
+                    }
                     let old_id = old_common[o]
                         .possible
                         .only()
@@ -341,7 +376,11 @@ impl Game {
                 .map(|ids| (focus, ids)),
             _ => None,
         };
-        if let Some(result) = stall {
+        let mistake = matches!(event, Event::Clue { .. }) && self.layers.mistake(self.state.turn);
+        if mistake {
+            // A nested rewind preserves only the historical clue information.
+            self.last_clue_matches = false;
+        } else if let Some(result) = stall {
             if let super::clue_intent::Result::Stall(index) = result {
                 self.last_clue_stall = Some(index);
                 self.stalled_five |= index == 0 && self.early_game;
@@ -370,7 +409,7 @@ impl Game {
         {
             self.interpret(*giver, *target, *clue, list, o, chop, old, saved_before);
         }
-        if let Some((o, _, _)) = focused {
+        if let Some((o, _, _)) = focused.filter(|_| !mistake) {
             self.thoughts[o].focused = true;
         }
         self.connections
@@ -416,6 +455,7 @@ impl Game {
             }
         }
         if let Some(discard) = discard {
+            self.discard_rewind = None;
             discard.apply(self);
         }
         self.common.update_stacks(&self.state);
@@ -493,6 +533,9 @@ impl Game {
                     if old.was_chop_moved != common.was_chop_moved {
                         private.was_chop_moved = common.was_chop_moved;
                     }
+                    if old.first_touch != common.first_touch {
+                        private.first_touch = common.first_touch;
+                    }
                     if old.first_chop != common.first_chop {
                         private.first_chop = common.first_chop;
                     }
@@ -555,10 +598,10 @@ impl Game {
         }
         let face = self.state.deck[o].identity;
         self.last_clue_matches = face.is_none_or(|id| matched.contains(id)) && !matched.is_empty();
-        if matched.is_empty() && !self.hypothetical {
+        if !self.last_clue_matches && !self.hypothetical {
             self.thoughts[o].reset = true;
         }
-        if !matched.is_empty() && (!old || self.last_clue_matches) {
+        if self.last_clue_matches {
             self.thoughts[o].inferred = matched;
             self.thoughts[o].info_lock = Some(matched);
         }

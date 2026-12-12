@@ -10,7 +10,10 @@ pub struct State {
     pub hands: Vec<Vec<usize>>,
     pub deck: Vec<Card>,
     pub current_player: usize,
-    pub clue_tokens: u8,
+    pub clue_tokens: i16,
+    /// Only the clue finder can enable fictitious clues for evaluating
+    /// an order chop move or scream when no clue can actually be given.
+    pub(crate) project_unavailable_clues: bool,
     pub strikes: u8,
     pub cards_left: usize,
     pub endgame_turns: Option<usize>,
@@ -60,6 +63,7 @@ impl State {
             deck: Vec::new(),
             current_player: 0,
             clue_tokens: 8,
+            project_unavailable_clues: false,
             strikes: 0,
             cards_left: variant.deck_size(),
             endgame_turns: None,
@@ -142,7 +146,7 @@ impl State {
                 moves.push(Action::discard(order));
             }
         }
-        if self.clue_tokens == 0 {
+        if self.clue_tokens <= 0 {
             return moves;
         }
         for target in 0..self.player_count() {
@@ -336,7 +340,7 @@ impl State {
                 ref list,
             } => {
                 self.check_actor(giver)?;
-                if self.clue_tokens == 0
+                if self.clue_tokens <= 0 && !self.project_unavailable_clues
                     || !clue.valid()
                     || target >= self.player_count()
                     || target == giver

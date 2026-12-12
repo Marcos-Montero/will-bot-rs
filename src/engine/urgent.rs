@@ -13,10 +13,27 @@ pub struct Urgent {
     value: f64,
 }
 
+fn anxiety_order(game: &Game, target: usize) -> Option<usize> {
+    let s = &game.state;
+    if game.level < 9 || s.clue_tokens != 0 || game.chop(target).is_some() || loaded(game, target) {
+        return None;
+    }
+    let view = &game.players[target];
+    let chance = |o: usize| {
+        let ids = view.thoughts[o].possibilities();
+        ids.iter().filter(|&i| s.is_playable(i)).count() as f64 / ids.len().max(1) as f64
+    };
+    s.hands[target]
+        .iter()
+        .copied()
+        .reduce(|a, b| if chance(b) > chance(a) { b } else { a })
+}
+
 pub fn unlock(game: &Game, target: usize) -> Option<usize> {
     let s = &game.state;
-    for &o in &s.hands[target] {
-        let Some(id) = s.deck[o].identity else {
+    let me = &game.players[s.seat];
+    for &order in &s.hands[target] {
+        let Some(id) = s.deck[order].identity else {
             continue;
         };
         if id.rank != s.stacks[usize::from(id.suit_index)] + 2 {
@@ -26,17 +43,30 @@ pub fn unlock(game: &Game, target: usize) -> Option<usize> {
             rank: id.rank - 1,
             ..id
         };
-        if game
-            .player_possibilities(target, o)
+        if !game.players[target].thoughts[order]
+            .inferred
             .iter()
             .all(|i| i == id || s.is_playable(i))
+            && anxiety_order(game, target) != Some(order)
         {
-            if let Some(&play) = s.hands[s.seat]
+            continue;
+        }
+        let matching: Vec<_> = s.hands[s.seat]
+            .iter()
+            .copied()
+            .filter(|&o| me.identity(s, o, true, false) == Some(connector))
+            .collect();
+        if let Some(first) = matching.first().copied() {
+            if s.deck[first]
+                .clues
                 .iter()
-                .find(|&&n| game.possibilities(n).only() == Some(connector))
+                .all(|r| r.clue == crate::model::Clue { kind: 1, value: 1 })
             {
-                return Some(play);
+                if let Some(one) = super::chop_moves::ordered_ones(game, &matching).first() {
+                    return Some(*one);
+                }
             }
+            return Some(first);
         }
     }
     None
@@ -45,11 +75,16 @@ pub fn unlock(game: &Game, target: usize) -> Option<usize> {
 pub fn find(
     game: &Game,
     candidates: &[Candidate],
-    unknown_plays: &[usize],
+    plays: &super::play_priority::Plays,
     finessed: Option<usize>,
 ) -> Vec<Urgent> {
     let s = &game.state;
     let mut urgent = Vec::new();
+    let fixes = if finessed.is_none() && s.clue_tokens > 0 {
+        super::fix_clues::find(game, candidates)
+    } else {
+        Vec::new()
+    };
     for d in 1..s.player_count() {
         let target = (s.seat + d) % s.player_count();
         let save = candidates
@@ -60,19 +95,27 @@ pub fn find(
                     .iter()
                     .find(|c| c.chop_play && c.value > 0.0 && c.action.target == target)
             });
-        let fix = candidates
-            .iter()
-            .filter(|_| finessed.is_none())
-            .find(|c| c.fix && c.action.target == target);
+        let target_fixes = || fixes.iter().filter(|c| c.action.target == target);
+        // Keep the first action on exact ties, as in upstream maxOn.
+        let best_fix = |only_urgent: bool, only_trash: bool| {
+            target_fixes()
+                .filter(|f| (!only_urgent || f.urgent) && (!only_trash || f.trash))
+                .reduce(|a, b| if b.value > a.value { b } else { a })
+        };
+        let fix = best_fix(true, false).or_else(|| best_fix(false, false));
         let locked = s.hands[target].iter().all(|&o| {
-            s.deck[o].clued
-                || game.thoughts[o].chop_moved
+            game.common.thoughts[o].touched(s.deck[o].clued)
+                || game.common.thoughts[o].chop_moved
                 || s.deck[o].identity.is_some_and(|id| s.is_critical(id))
         }) && !loaded(game, target);
         if save.is_none() && !locked && fix.is_none() {
             continue;
         }
-        if loaded(game, target) {
+        let already_loaded = s.hands[target].iter().copied().any(|o| {
+            game.common.trash(s, o)
+                || super::play_order::certain_play(game, s, &game.common, target, o)
+        });
+        if already_loaded {
             if let Some(c) = save {
                 urgent.push(Urgent {
                     tier: 10,
@@ -97,33 +140,26 @@ pub fn find(
         let early = expects_clue(game, target);
         let immediate = potential_cluers == 0 && !early;
         let base = if immediate { 0 } else { 5 };
-        let anxiety =
-            if locked && game.level >= 9 && s.clue_tokens == 0 && game.chop(target).is_none() {
-                let view = &game.players[target];
-                let anxiety_order = s.hands[target].iter().copied().max_by(|&a, &b| {
-                    let chance = |o: usize| {
-                        let ids = view.thoughts[o].possibilities();
-                        ids.iter().filter(|&i| s.is_playable(i)).count() as f64
-                            / ids.len().max(1) as f64
-                    };
-                    chance(a).total_cmp(&chance(b)).then_with(|| a.cmp(&b))
-                });
-                anxiety_order
-                    .and_then(|n| s.deck[n].identity)
-                    .and_then(|id| {
-                        s.hands[s.seat].iter().copied().find(|&o| {
-                            game.playable(o)
-                                && game.possibilities(o).only().is_some_and(|i| {
-                                    i.suit_index == id.suit_index && i.rank + 1 == id.rank
-                                })
-                        })
+        let anxiety = anxiety_order(game, target).and_then(|order| {
+            let face = s.deck[order].identity?;
+            plays.buckets.iter().flatten().copied().find(|&o| {
+                game.players[s.seat]
+                    .identity(s, o, true, false)
+                    .is_some_and(|id| {
+                        let rank = if id.suit_index == face.suit_index {
+                            id.rank
+                        } else {
+                            s.stacks[face.suit_index as usize]
+                        };
+                        rank + 1 == face.rank
                     })
-            } else {
-                None
-            };
-        if let Some(o) =
-            anxiety.or_else(|| unlock(game, target).filter(|&o| finessed.is_none_or(|f| f == o)))
-        {
+            })
+        });
+        if let Some(o) = anxiety.or_else(|| {
+            unlock(game, target).filter(|&o| {
+                (locked || save.is_some() && !already_loaded) && finessed.is_none_or(|f| f == o)
+            })
+        }) {
             urgent.push(Urgent {
                 tier: base,
                 action: Action::play(o),
@@ -152,7 +188,7 @@ pub fn find(
                             && c.play_over & (1 << target) != 0)
             })
         };
-        if locked && finessed.is_none() {
+        if locked && finessed.is_none() && s.clue_tokens > 0 {
             if let Some(c) = play_over(None) {
                 urgent.push(Urgent {
                     tier: base + 4,
@@ -163,7 +199,9 @@ pub fn find(
                 continue;
             }
         }
-        if let Some(c) = fix.filter(|c| c.trash_fix && (save.is_some() || locked)) {
+        if let Some(c) =
+            best_fix(false, true).filter(|_| locked || save.is_some() && !already_loaded)
+        {
             urgent.push(Urgent {
                 tier: base + 2,
                 action: c.action,
@@ -172,10 +210,40 @@ pub fn find(
             });
             continue;
         }
-        if let Some(c) = save.filter(|c| {
-            !c.gives_play && finessed.is_none() && !loaded(game, target) && game.level >= 4
-        }) {
-            let ordered = super::chop_moves::ordered_ones(game, unknown_plays);
+        if locked && game.chop(target).is_none() {
+            continue;
+        }
+        if let Some(c) = fix {
+            urgent.push(Urgent {
+                tier: if c.urgent && potential_cluers == 0 {
+                    3
+                } else {
+                    8
+                },
+                action: c.action,
+                reason: "fix",
+                value: c.value,
+            });
+        }
+        if let Some(c) = save.filter(|_| !already_loaded && game.level >= 4) {
+            let order_move = if !c.gives_play && finessed.is_none() {
+                super::chop_moves::ordered_ones(game, &plays.buckets[4])
+                    .get(d)
+                    .copied()
+                    .map(Action::play)
+            } else {
+                None
+            };
+            let trash_move = || {
+                (game.level >= 14)
+                    .then(|| {
+                        super::play_order::ordered_trash(game, s.seat)
+                            .get(d)
+                            .copied()
+                    })
+                    .flatten()
+                    .map(Action::discard)
+            };
             let chop_value = game
                 .chop(target)
                 .and_then(|o| s.deck[o].identity.map(|id| card_value(game, id, o)))
@@ -196,10 +264,13 @@ pub fn find(
                         .unwrap_or(4)
                 })
                 .unwrap_or(4);
-            if ordered.len() > d && chop_value > 0 && chop_value >= next_value {
+            if let Some(action) = order_move
+                .or_else(trash_move)
+                .filter(|_| chop_value > 0 && chop_value >= next_value)
+            {
                 urgent.push(Urgent {
                     tier: base + 1,
-                    action: Action::play(ordered[d]),
+                    action,
                     reason: "save",
                     value: c.value,
                 });
@@ -252,7 +323,7 @@ pub fn find(
                 }
             }
         }
-        if !loaded(game, target) && (save.is_some() || locked) {
+        if !already_loaded && s.clue_tokens > 0 && (save.is_some() || locked) {
             let tempo = save.and_then(|save| {
                 candidates.iter().find(|c| {
                     game.level >= 6
@@ -308,14 +379,6 @@ pub fn find(
                 });
                 continue;
             }
-        }
-        if let Some(c) = fix {
-            urgent.push(Urgent {
-                tier: if c.urgent_fix && d == 1 { 3 } else { 8 },
-                action: c.action,
-                reason: "fix",
-                value: c.value,
-            })
         }
     }
     urgent.sort_by(|a, b| {

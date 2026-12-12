@@ -37,6 +37,8 @@ jobs:
           --wasm dist/will_bot_rs_bg.wasm
       - name: Check convention discard choices on seeded deals
         run: node oracle/signal-cases.mjs --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+      - name: Compare fixes for wrong and duplicate inferences
+        run: node oracle/fix-cases.mjs --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Check reconstructed upstream regression positions
         run: |
           node --test oracle/upstream-suite/legal.test.mjs

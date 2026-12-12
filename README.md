@@ -37,11 +37,17 @@ The browser equivalent is a module worker created from dist/worker.mjs.
 | op=inspect | observation | beliefs by live order, with possible and inferred bitmasks |
 | op=candidates | observation | distinct candidate actions, including eligible stalls |
 | op=sample | observation, integer seed | compatible ordered deck |
-| op=simulate | observation, sampled deck, optional firstAction | final score |
+| op=simulate | observation, sampled deck, optional firstAction and endgameBudgetMs | final score |
 
 Forecasting replays one independently masked observation per seat. The sampled
 deck is a referee input and is never passed to the decision function. The
 same deck can be reused with different forced first actions for paired reviews.
+Live decisions allow 30 seconds for an endgame search. Forecast continuations
+use the reference's 100 ms wall-clock budget. Tests can pass
+`endgameBudgetMs: 0` on a simulation to take the deterministic H-Group
+fallback on both compiled targets. Run `node scripts/check-rollouts.mjs` to
+compare complete forced and unforced continuations and the last winning play.
+A real deadline can expire at a different search node on another machine.
 
 ## Migration status
 

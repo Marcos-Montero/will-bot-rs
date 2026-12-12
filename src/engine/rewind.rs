@@ -4,6 +4,109 @@
 use super::beliefs::Game;
 use crate::model::{Event, Identity, Observation};
 
+/// A later clue on the observer's blind-playing hand can constrain which
+/// slot originally connected. These private replay annotations are derived
+/// only from events already received by this seat.
+#[derive(Clone, Default)]
+pub(super) struct Layers {
+    clues: Vec<(usize, crate::model::Clue, Vec<usize>)>,
+    mistakes: Vec<usize>,
+    depth: u8,
+    pub conflict: Option<usize>,
+}
+
+impl Layers {
+    pub fn mistake(&self, turn: usize) -> bool {
+        self.mistakes.contains(&turn)
+    }
+
+    pub fn active(&self, turn: usize) -> bool {
+        self.clues.iter().any(|(t, _, _)| *t == turn)
+    }
+
+    /// Take each layer until its literal clue touches exactly when it
+    /// should touch the needed face. The next uncommitted slot connects.
+    pub fn path(
+        &self,
+        game: &Game,
+        needed: Identity,
+        first: usize,
+        used: u64,
+        ignored: u64,
+    ) -> Option<(Vec<super::focus::Step>, usize)> {
+        let s = &game.state;
+        let mut candidates = s.hands[s.seat]
+            .iter()
+            .copied()
+            .skip_while(|&o| o != first)
+            .filter(|&o| used & (1 << o) == 0 && !game.thoughts[o].touched(s.deck[o].clued));
+        let mut order = candidates.next()?;
+        let mut hidden = Vec::new();
+        for (_, clue, list) in self.clues.iter().filter(|(t, _, _)| *t == s.turn) {
+            let matching = clue.matches(needed);
+            while matching != list.contains(&order) {
+                if ignored & (1 << order) != 0 {
+                    return None;
+                }
+                let face =
+                    game.common
+                        .hypo_stacks
+                        .iter()
+                        .enumerate()
+                        .find_map(|(suit, &stack)| {
+                            let projected = Identity {
+                                suit_index: suit as u8,
+                                rank: stack + 1,
+                            };
+                            let at_needed_rank = Identity {
+                                rank: needed.rank,
+                                ..projected
+                            };
+                            (stack < 5 && (matching || clue.matches(at_needed_rank)))
+                                .then_some(projected)
+                        })?;
+                hidden.push(super::focus::Step {
+                    order,
+                    id: face,
+                    kind: super::focus::Kind::Hidden,
+                });
+                order = candidates.next()?;
+            }
+        }
+        (ignored & (1 << order) == 0).then_some((hidden, order))
+    }
+}
+
+pub(super) fn resolve_layers(g: &mut Game, event: &Event) -> Result<(), String> {
+    let Event::Clue { clue, list, .. } = event else {
+        return Ok(());
+    };
+    // A second contradiction on the same historical clue makes it a
+    // mistake in the JS engine's nested rewind. Its literal clue remains.
+    for _ in 0..4 {
+        let Some(turn) = g.layers.conflict.take() else {
+            break;
+        };
+        let revision = (turn, *clue, list.clone());
+        if g.layers.mistake(turn) {
+            break;
+        }
+        if g.layers.depth > 0 || g.layers.clues.contains(&revision) {
+            g.layers.mistakes.push(turn);
+        } else {
+            g.layers.clues.push(revision);
+        }
+        *g = rebuild(
+            g,
+            None,
+            None,
+            g.connections.ignored().to_vec(),
+            g.demonstrations.clone(),
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn required(g: &Game, e: &Event) -> Option<(usize, Identity)> {
     let (owner, order, id, is_play, failed) = match *e {
         Event::Play {
@@ -140,6 +243,9 @@ fn rebuild(
     let mut rebuilt = Game::replay(&blank)?;
     rebuilt.no_stall_recurse = g.no_stall_recurse;
     rebuilt.rewind_enabled = g.rewind_enabled;
+    rebuilt.layers = g.layers.clone();
+    rebuilt.layers.conflict = None;
+    rebuilt.layers.depth += 1;
     rebuilt.connections.set_ignored(ignores);
     let mut identified = g.identifications.clone();
     identified.extend(new_identity);
@@ -157,6 +263,9 @@ fn rebuild(
     for event in &s.history {
         let before = rebuilt.state.turn;
         rebuilt.apply_event(event)?;
+        if rebuilt.layers.conflict.is_some() && rebuilt.layers.depth <= 3 {
+            resolve_layers(&mut rebuilt, event)?;
+        }
         // Previously exposed faces are retained in upstream's deck_ids. The
         // current reveal only enters the historical state at its identify action.
         if let Event::Draw {
@@ -200,6 +309,7 @@ fn rebuild(
     if let Some(event) = event {
         rebuilt.apply_event(event)?;
     }
+    rebuilt.layers.depth = g.layers.depth;
     rebuilt.identifications = identified;
     rebuilt.demonstrations = demonstrations;
     Ok(rebuilt)

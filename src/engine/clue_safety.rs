@@ -20,6 +20,14 @@ fn loaded(state: &State, view: &View, seat: usize) -> bool {
         .any(|&o| view.playable(state, o) || view.trash(state, o))
 }
 
+fn certain_loaded(game: &Game, seat: usize) -> bool {
+    let view = &game.players[seat];
+    game.state.hands[seat].iter().any(|&o| {
+        view.trash(&game.state, o)
+            || super::play_order::certain_play(game, &game.state, view, seat, o)
+    })
+}
+
 fn unique_two(state: &State, view: &View, id: Identity) -> bool {
     id.rank == 2
         && state.stacks[usize::from(id.suit_index)] < 2
@@ -27,7 +35,9 @@ fn unique_two(state: &State, view: &View, id: Identity) -> bool {
             .hands
             .iter()
             .flatten()
-            .filter(|&&o| view.identity(state, o, true, false) == Some(id))
+            .filter(|&&o| {
+                view.identity(state, o, true, view.seat == Some(state.deck[o].owner)) == Some(id)
+            })
             .count()
             == 1
 }
@@ -39,7 +49,7 @@ fn chop_unsafe(game: &Game, giver: usize, seat: usize) -> bool {
         Some(order) => state.deck[order]
             .identity
             .is_some_and(|id| state.is_critical(id) || unique_two(state, &game.players[giver], id)),
-        None => state.clue_tokens == 0 && !loaded(state, owner, seat),
+        None => state.clue_tokens == 0 && !certain_loaded(game, seat),
     }
 }
 
@@ -81,7 +91,10 @@ fn connectable(game: &Game, start: usize, target: usize) -> bool {
         // Its truth test for a forced order falls back to all playables on order 0.
         let forced = finessed(&hypothesis, seat).filter(|&o| o != 0);
         let play = s.hands[seat].iter().copied().find_map(|o| {
-            let eligible = forced.map_or_else(|| view.playable(s, o), |f| o == f);
+            let eligible = forced.map_or_else(
+                || super::play_order::certain_play(&hypothesis, s, view, seat, o),
+                |f| o == f,
+            );
             eligible
                 .then(|| view.identity(s, o, true, false).map(|id| (o, id)))
                 .flatten()
@@ -93,9 +106,15 @@ fn connectable(game: &Game, start: usize, target: usize) -> bool {
         hypothesis.state.hands[seat].retain(|&o| o != order);
         seat = hypothesis.state.next_player(seat);
     }
-    hypothesis.state.hands[seat]
-        .iter()
-        .any(|&o| hypothesis.players[seat].playable(&hypothesis.state, o))
+    hypothesis.state.hands[seat].iter().any(|&o| {
+        super::play_order::certain_play(
+            &hypothesis,
+            &hypothesis.state,
+            &hypothesis.players[seat],
+            seat,
+            o,
+        )
+    })
 }
 
 fn project_finesse(game: &mut Game, seat: usize, order: usize) {
@@ -121,11 +140,11 @@ fn project_finesse(game: &mut Game, seat: usize, order: usize) {
     game.thoughts.clone_from(&game.players[s.seat].thoughts);
 }
 
-fn next_discard(game: &mut Game, giver: usize, start: usize, mut clues: usize) -> (usize, usize) {
+fn next_discard(game: &mut Game, giver: usize, start: usize, mut clues: i16) -> (usize, i16) {
     let old_stacks = game.state.stacks.clone();
     let mut seat = game.state.next_player(start);
     let mut cluers = 0;
-    while loaded(&game.state, &game.players[seat], seat) {
+    while certain_loaded(game, seat) {
         if let Some(order) = finessed(game, seat) {
             project_finesse(game, seat, order);
         } else if clues > cluers {
@@ -144,7 +163,8 @@ fn next_discard(game: &mut Game, giver: usize, start: usize, mut clues: usize) -
     let must_generate = clues == 1
         && next != giver
         && game.state.hands[next].iter().all(|&o| {
-            game.state.deck[o].clued
+            game.common.thoughts[o].touched(game.state.deck[o].clued)
+                || game.common.thoughts[o].chop_moved
                 || game.state.deck[o]
                     .identity
                     .is_some_and(|id| game.state.is_critical(id))
@@ -201,7 +221,7 @@ pub(super) fn evaluate(before: &Game, after: &Game, giver: usize) -> (bool, Opti
     {
         return (false, None);
     }
-    let clues = usize::from(game.state.clue_tokens);
+    let clues = game.state.clue_tokens;
     let (seat, cluers) = next_discard(&mut game, giver, giver, clues);
     if seat == giver {
         return (true, None);
