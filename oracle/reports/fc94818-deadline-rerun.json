@@ -1,0 +1,261 @@
+{
+  "revision": "fc948182c7a88cfcb2f721db0a7ee0d648082b8f",
+  "selection": "Union of observations with a physical action or explanation difference for any pair in the 130-game live seed-1200 audit. Both the reference and the two compiled engines then analyzed the same preturns with the endgame deadline expired. Differences removed by this change are budget-sensitive in this experiment.",
+  "observations": 137,
+  "liveBudgetMs": 30000,
+  "rerunBudgetMs": 0,
+  "pairs": {
+    "JS/native": {
+      "action": {
+        "differentAtBoth": 55,
+        "differentOnlyAtLiveDeadline": 7,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 75
+      },
+      "reason": {
+        "differentAtBoth": 51,
+        "differentOnlyAtLiveDeadline": 74,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 12
+      },
+      "beliefs": {
+        "differentAtBoth": 34,
+        "differentOnlyAtLiveDeadline": 0,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 103
+      },
+      "chopMoved": {
+        "differentAtBoth": 14,
+        "differentOnlyAtLiveDeadline": 0,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 123
+      }
+    },
+    "JS/wasm": {
+      "action": {
+        "differentAtBoth": 55,
+        "differentOnlyAtLiveDeadline": 7,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 75
+      },
+      "reason": {
+        "differentAtBoth": 51,
+        "differentOnlyAtLiveDeadline": 74,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 12
+      },
+      "beliefs": {
+        "differentAtBoth": 34,
+        "differentOnlyAtLiveDeadline": 0,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 103
+      },
+      "chopMoved": {
+        "differentAtBoth": 14,
+        "differentOnlyAtLiveDeadline": 0,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 123
+      }
+    },
+    "native/wasm": {
+      "action": {
+        "differentAtBoth": 0,
+        "differentOnlyAtLiveDeadline": 0,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 137
+      },
+      "reason": {
+        "differentAtBoth": 0,
+        "differentOnlyAtLiveDeadline": 2,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 135
+      },
+      "beliefs": {
+        "differentAtBoth": 0,
+        "differentOnlyAtLiveDeadline": 0,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 137
+      },
+      "chopMoved": {
+        "differentAtBoth": 0,
+        "differentOnlyAtLiveDeadline": 0,
+        "differentOnlyWithExpiredDeadline": 0,
+        "matchingAtBoth": 137
+      }
+    }
+  },
+  "rerunTotals": [
+    {
+      "pair": "JS/native",
+      "observations": 137,
+      "matched": {
+        "action": 82,
+        "reason": 86,
+        "beliefs": 103,
+        "chopMoved": 123,
+        "all": 75
+      }
+    },
+    {
+      "pair": "JS/wasm",
+      "observations": 137,
+      "matched": {
+        "action": 82,
+        "reason": 86,
+        "beliefs": 103,
+        "chopMoved": 123,
+        "all": 75
+      }
+    },
+    {
+      "pair": "native/wasm",
+      "observations": 137,
+      "matched": {
+        "action": 137,
+        "reason": 137,
+        "beliefs": 137,
+        "chopMoved": 137,
+        "all": 137
+      }
+    }
+  ],
+  "observationIds": [
+    "base-2p-5c-h10-s1200-t34",
+    "base-2p-5c-h11-s1200-t34",
+    "base-2p-5c-h3-s1200-t57",
+    "base-3p-4c-h11-s1300-t16",
+    "base-3p-4c-h11-s1300-t23",
+    "base-3p-4c-h11-s1300-t24",
+    "base-3p-4c-h11-s1300-t26",
+    "base-3p-4c-h11-s1300-t28",
+    "base-3p-4c-h11-s1300-t29",
+    "base-3p-4c-h11-s1300-t32",
+    "base-3p-4c-h11-s1300-t48",
+    "base-3p-4c-h11-s1300-t50",
+    "base-3p-4c-h11-s1300-t52",
+    "base-3p-4c-h13-s1300-t18",
+    "base-3p-4c-h13-s1300-t19",
+    "base-3p-4c-h13-s1300-t21",
+    "base-3p-4c-h5-s1300-t29",
+    "base-3p-5c-h10-s1400-t37",
+    "base-3p-5c-h11-s1400-t20",
+    "base-3p-5c-h11-s1400-t30",
+    "base-3p-5c-h11-s1400-t33",
+    "base-3p-5c-h11-s1400-t34",
+    "base-3p-5c-h13-s1400-t30",
+    "base-3p-5c-h13-s1400-t33",
+    "base-3p-5c-h13-s1400-t34",
+    "base-3p-5c-h14-s1400-t30",
+    "base-3p-5c-h14-s1400-t33",
+    "base-3p-5c-h14-s1400-t34",
+    "base-4p-4c-h1-s1500-t48",
+    "base-4p-4c-h2-s1500-t47",
+    "base-4p-4c-h3-s1500-t47",
+    "base-4p-4c-h4-s1500-t46",
+    "base-4p-4c-h4-s1500-t47",
+    "base-4p-4c-h5-s1500-t46",
+    "base-4p-4c-h5-s1500-t47",
+    "base-5p-4c-h1-s1600-t23",
+    "base-5p-4c-h1-s1600-t40",
+    "base-5p-4c-h1-s1600-t43",
+    "base-5p-4c-h10-s1600-t41",
+    "base-5p-4c-h2-s1600-t22",
+    "base-5p-4c-h2-s1600-t42",
+    "base-5p-4c-h3-s1600-t41",
+    "base-5p-4c-h3-s1600-t42",
+    "base-5p-4c-h4-s1600-t41",
+    "base-5p-4c-h4-s1600-t42",
+    "base-5p-4c-h5-s1600-t41",
+    "base-5p-4c-h5-s1600-t42",
+    "base-5p-4c-h6-s1600-t41",
+    "base-5p-4c-h6-s1600-t42",
+    "base-5p-4c-h6-s1600-t43",
+    "base-5p-4c-h7-s1600-t41",
+    "base-5p-4c-h7-s1600-t42",
+    "base-5p-4c-h8-s1600-t40",
+    "base-5p-4c-h8-s1600-t41",
+    "base-5p-4c-h9-s1600-t41",
+    "rainbow-2p-5c-h14-s1201-t65",
+    "rainbow-2p-5c-h14-s1201-t68",
+    "rainbow-2p-5c-h7-s1201-t75",
+    "rainbow-2p-5c-h7-s1201-t76",
+    "rainbow-2p-5c-h7-s1201-t79",
+    "rainbow-2p-5c-h8-s1201-t75",
+    "rainbow-2p-5c-h8-s1201-t76",
+    "rainbow-2p-5c-h8-s1201-t79",
+    "rainbow-3p-4c-h1-s1301-t35",
+    "rainbow-3p-4c-h2-s1301-t36",
+    "rainbow-3p-4c-h3-s1301-t36",
+    "rainbow-3p-5c-h1-s1401-t63",
+    "rainbow-3p-5c-h11-s1401-t26",
+    "rainbow-3p-5c-h13-s1401-t26",
+    "rainbow-3p-5c-h14-s1401-t54",
+    "rainbow-3p-5c-h2-s1401-t63",
+    "rainbow-3p-5c-h2-s1401-t64",
+    "rainbow-3p-5c-h3-s1401-t63",
+    "rainbow-3p-5c-h3-s1401-t64",
+    "rainbow-3p-5c-h4-s1401-t63",
+    "rainbow-3p-5c-h5-s1401-t63",
+    "rainbow-4p-4c-h1-s1501-t43",
+    "rainbow-4p-4c-h10-s1501-t45",
+    "rainbow-4p-4c-h10-s1501-t49",
+    "rainbow-4p-4c-h11-s1501-t21",
+    "rainbow-4p-4c-h11-s1501-t32",
+    "rainbow-4p-4c-h11-s1501-t47",
+    "rainbow-4p-4c-h11-s1501-t49",
+    "rainbow-4p-4c-h11-s1501-t52",
+    "rainbow-4p-4c-h13-s1501-t28",
+    "rainbow-4p-4c-h13-s1501-t62",
+    "rainbow-4p-4c-h13-s1501-t63",
+    "rainbow-4p-4c-h14-s1501-t26",
+    "rainbow-4p-4c-h14-s1501-t53",
+    "rainbow-4p-4c-h14-s1501-t63",
+    "rainbow-4p-4c-h14-s1501-t64",
+    "rainbow-4p-4c-h2-s1501-t60",
+    "rainbow-4p-4c-h2-s1501-t62",
+    "rainbow-4p-4c-h3-s1501-t60",
+    "rainbow-4p-4c-h3-s1501-t62",
+    "rainbow-4p-4c-h4-s1501-t64",
+    "rainbow-4p-4c-h4-s1501-t65",
+    "rainbow-4p-4c-h5-s1501-t64",
+    "rainbow-4p-4c-h5-s1501-t65",
+    "rainbow-4p-4c-h6-s1501-t64",
+    "rainbow-4p-4c-h6-s1501-t65",
+    "rainbow-4p-4c-h7-s1501-t64",
+    "rainbow-4p-4c-h7-s1501-t65",
+    "rainbow-4p-4c-h8-s1501-t64",
+    "rainbow-4p-4c-h8-s1501-t65",
+    "rainbow-4p-4c-h9-s1501-t45",
+    "rainbow-4p-4c-h9-s1501-t49",
+    "rainbow-5p-4c-h1-s1601-t56",
+    "rainbow-5p-4c-h10-s1601-t56",
+    "rainbow-5p-4c-h10-s1601-t57",
+    "rainbow-5p-4c-h11-s1601-t56",
+    "rainbow-5p-4c-h11-s1601-t57",
+    "rainbow-5p-4c-h13-s1601-t56",
+    "rainbow-5p-4c-h13-s1601-t57",
+    "rainbow-5p-4c-h14-s1601-t55",
+    "rainbow-5p-4c-h14-s1601-t56",
+    "rainbow-5p-4c-h14-s1601-t57",
+    "rainbow-5p-4c-h14-s1601-t61",
+    "rainbow-5p-4c-h2-s1601-t17",
+    "rainbow-5p-4c-h2-s1601-t19",
+    "rainbow-5p-4c-h2-s1601-t54",
+    "rainbow-5p-4c-h3-s1601-t17",
+    "rainbow-5p-4c-h3-s1601-t19",
+    "rainbow-5p-4c-h3-s1601-t54",
+    "rainbow-5p-4c-h4-s1601-t49",
+    "rainbow-5p-4c-h4-s1601-t55",
+    "rainbow-5p-4c-h4-s1601-t56",
+    "rainbow-5p-4c-h5-s1601-t56",
+    "rainbow-5p-4c-h5-s1601-t57",
+    "rainbow-5p-4c-h6-s1601-t56",
+    "rainbow-5p-4c-h6-s1601-t57",
+    "rainbow-5p-4c-h7-s1601-t56",
+    "rainbow-5p-4c-h7-s1601-t57",
+    "rainbow-5p-4c-h8-s1601-t56",
+    "rainbow-5p-4c-h8-s1601-t57",
+    "rainbow-5p-4c-h9-s1601-t56",
+    "rainbow-5p-4c-h9-s1601-t57"
+  ]
+}

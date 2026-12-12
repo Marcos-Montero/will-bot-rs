@@ -90,6 +90,13 @@ impl Thought {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TeamUpdate {
+    Draw,
+    Literal,
+    Interpretation,
+}
+
 #[derive(Clone)]
 pub struct Game {
     pub state: State,
@@ -312,6 +319,7 @@ impl Game {
         let cm = super::chop_moves::interpret(self, event, focused);
         let trash_move = matches!(&cm, Some(super::chop_moves::ChopMove::Clue { trash, .. }) if !trash.is_empty());
         let tempo = super::chop_moves::Tempo::before(self, event, focused, trash_move);
+        let prior_signal = self.discard_state;
         let discard = super::discard::Discard::before(self, event);
         if endgame_search {
             self.state.apply_search_event(event)?;
@@ -384,10 +392,16 @@ impl Game {
         self.common.refresh_links(&self.state);
         // Interpretation operates on the common thought model. The observed
         // private beliefs are restored from the resulting team updates below.
-        self.sync_views(&old_common, patches, None);
+        let update = if matches!(event, Event::Draw { .. }) {
+            TeamUpdate::Draw
+        } else {
+            TeamUpdate::Literal
+        };
+        self.sync_views(&old_common, patches, None, update);
         // checkFix resets the common thoughts after the literal-clue team update.
         // Private views retain their own empty inference until a later public patch.
         let mut fix = false;
+        let mut reset_connection = None;
         if let Event::Clue {
             target,
             giver,
@@ -409,6 +423,16 @@ impl Game {
                         .or_else(|| old_common[o].info_lock.and_then(IdentitySet::only))
                         .or_else(|| old_common[o].inferred.only());
                     self.common.thoughts[o].reset_inferences();
+                    if self.rewind_enabled
+                        && !self.hypothetical
+                        && self.common.thoughts[o].rewind_face.is_none()
+                        && self.common.thoughts[o].demonstrated.is_none()
+                        && self.connections.contains_connector(o)
+                        && reset_connection.is_none()
+                    {
+                        reset_connection =
+                            self.common.thoughts[o].possible.only().map(|id| (o, id));
+                    }
                     if let Some(id) = old_id {
                         self.common.restore_after_reset(o, id);
                     }
@@ -438,6 +462,10 @@ impl Game {
                         })
             });
         }
+        if let Some((order, id)) = reset_connection {
+            super::rewind::identify_for_clue_fix(self, order, id)?;
+            fix = false;
+        }
         patches = 0;
         if let Some((focus, _, _)) = focused {
             let thought = &mut self.common.thoughts[focus];
@@ -462,7 +490,7 @@ impl Game {
         } else {
             None
         };
-        let before_interp = self.common.thoughts.clone();
+        let mut before_interp = self.common.thoughts.clone();
         // A newly touched duplicate can already advance the projected stack.
         // The reference checks tempo on the literal clue before marking it trash.
         let trash_tempo = !literal_only
@@ -552,6 +580,13 @@ impl Game {
                 was_blind,
                 saved_before,
             );
+            if let Some(chop) =
+                super::discard::resolve_generation(self, prior_signal, *giver, *target)
+            {
+                // Generation clears the common status directly. Each seat
+                // retains its own prior interpretation of the discard.
+                before_interp[chop].chop_moved = false;
+            }
         }
         if let Some((o, _, _)) = focused.filter(|_| !literal_only) {
             self.thoughts[o].focused = true;
@@ -629,7 +664,7 @@ impl Game {
                 Event::Discard { .. } | Event::Play { .. } | Event::Clue { .. }
             )
         {
-            self.sync_views(&before_interp, patches, restore);
+            self.sync_views(&before_interp, patches, restore, TeamUpdate::Interpretation);
         }
         if matches!(
             event,
@@ -654,7 +689,13 @@ impl Game {
     /// Team elimination copies explicit public clue/interpretation patches.
     /// A deduction made by Good Touch in the common model is independent of
     /// deductions in the two-player observer's more limited private model.
-    fn sync_views(&mut self, old_common: &[Thought], patches: u64, restore: Option<Identity>) {
+    fn sync_views(
+        &mut self,
+        old_common: &[Thought],
+        patches: u64,
+        restore: Option<Identity>,
+        update: TeamUpdate,
+    ) {
         let disproved = self.connections.disproved_foci(&self.state);
         for view in &mut self.players {
             if let Some(id) = restore {
@@ -715,10 +756,13 @@ impl Game {
                     if old.first_chop != common.first_chop {
                         private.first_chop = common.first_chop;
                     }
-                    if old.info_lock != common.info_lock {
+                    // Literal-clue patches contain the clue and its status.
+                    // Copy elimination and link resets update each private
+                    // view's lock and reset flag independently.
+                    if update == TeamUpdate::Interpretation && old.info_lock != common.info_lock {
                         private.info_lock = common.info_lock;
                     }
-                    if old.reset != common.reset {
+                    if update == TeamUpdate::Interpretation && old.reset != common.reset {
                         private.reset = common.reset;
                     }
                 }
@@ -726,7 +770,11 @@ impl Game {
                 private.inferred = common.inferred.intersect(possible);
             }
             view.card_elim(&self.state);
-            view.good_touch(&self.state);
+            // onDraw only applies copy-count elimination and links in each
+            // private hand. Good Touch is run on the next team update.
+            if update != TeamUpdate::Draw {
+                view.good_touch(&self.state);
+            }
             view.refresh_links(&self.state);
             view.update_stacks(&self.state, &disproved);
         }

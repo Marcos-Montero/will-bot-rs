@@ -170,6 +170,26 @@ pub(super) fn required(g: &Game, e: &Event) -> Option<(usize, Identity)> {
     needed.then_some((order, id))
 }
 
+/// Reinterpret the identified connector from its draw. The reference copies
+/// the corrected common model back into the clue while preserving each
+/// observer's private literal update.
+pub(super) fn identify_for_clue_fix(
+    game: &mut Game,
+    order: usize,
+    id: Identity,
+) -> Result<(), String> {
+    let revised = rebuild(
+        game,
+        None,
+        Some((order, id)),
+        game.connections.ignored().to_vec(),
+        game.demonstrations.clone(),
+    )?;
+    game.common = revised.common;
+    game.connections = revised.connections;
+    Ok(())
+}
+
 pub(super) fn own_reveal(
     g: &Game,
     order: usize,

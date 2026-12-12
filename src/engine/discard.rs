@@ -10,6 +10,32 @@ pub enum DiscardState {
     Gen,
 }
 
+/// A scream can instead have generated a token for the next player's save.
+/// The player giving that save cannot see the earlier discard as generation.
+pub(super) fn resolve_generation(
+    game: &mut Game,
+    prior: Option<DiscardState>,
+    giver: usize,
+    target: usize,
+) -> Option<usize> {
+    let state = &game.state;
+    if prior == Some(DiscardState::Scream)
+        && game.last_clue_save
+        && giver != state.seat
+        && state.next_player(giver) == target
+        && state.player_count() > 2
+    {
+        if let Some(&order) = state.hands[giver]
+            .iter()
+            .find(|&&o| game.thoughts[o].chop_moved)
+        {
+            game.thoughts[order].chop_moved = false;
+            return Some(order);
+        }
+    }
+    None
+}
+
 pub struct Discard {
     actor: usize,
     order: usize,

@@ -1,0 +1,4194 @@
+{
+  "revision": "fc948182c7a88cfcb2f721db0a7ee0d648082b8f",
+  "reference": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396 with the Finesse adaptations in oracle/reference",
+  "seed": 1200,
+  "maxTurnsPerGame": 150,
+  "gamesMeasured": 130,
+  "observations": 8203,
+  "nativeSha256": "458c99ed14ae3ee3fd32675c8112528a2732b0527d8f6b9a33f854143f93aa4e",
+  "wasmSha256": "e77488acc6103a81e2dc707fce2477f3d6ed5909694d9c8a64b97a7dc010a513",
+  "budget": "Live decision wall-clock deadline, 30000 ms. Actions reference physical orders. Beliefs require identical possible and inferred masks on every live card.",
+  "matched": {
+    "JS/native": {
+      "action": 8141,
+      "reason": 8078,
+      "beliefs": 7959,
+      "chopMoved": 8142,
+      "all": 7842
+    },
+    "JS/wasm": {
+      "action": 8141,
+      "reason": 8078,
+      "beliefs": 7959,
+      "chopMoved": 8142,
+      "all": 7842
+    },
+    "native/wasm": {
+      "action": 8203,
+      "reason": 8201,
+      "beliefs": 8203,
+      "chopMoved": 8203,
+      "all": 8201
+    }
+  },
+  "firstRecordedDifferences": {
+    "JS/native": {
+      "pair": "JS/native",
+      "id": "base-2p-5c-h10-s1200-t34",
+      "different": [
+        "action",
+        "reason",
+        "beliefs"
+      ],
+      "first": "action",
+      "want": {
+        "type": 0,
+        "target": 21
+      },
+      "got": {
+        "target": 1,
+        "type": 3,
+        "value": 2
+      }
+    },
+    "JS/wasm": {
+      "pair": "JS/wasm",
+      "id": "base-2p-5c-h10-s1200-t34",
+      "different": [
+        "action",
+        "reason",
+        "beliefs"
+      ],
+      "first": "action",
+      "want": {
+        "type": 0,
+        "target": 21
+      },
+      "got": {
+        "target": 1,
+        "type": 3,
+        "value": 2
+      }
+    },
+    "native/wasm": {
+      "pair": "native/wasm",
+      "id": "base-5p-4c-h8-s1600-t40",
+      "different": [
+        "reason"
+      ],
+      "first": "reason",
+      "want": "endgame-search",
+      "got": "inferred-play"
+    }
+  },
+  "tables": [
+    {
+      "configuration": "base-2p-5c",
+      "seed": 1200,
+      "games": [
+        {
+          "level": 1,
+          "turns": 70,
+          "matched": {
+            "JS/native": {
+              "action": 70,
+              "reason": 70,
+              "beliefs": 70,
+              "chopMoved": 70,
+              "all": 70
+            },
+            "JS/wasm": {
+              "action": 70,
+              "reason": 70,
+              "beliefs": 70,
+              "chopMoved": 70,
+              "all": 70
+            },
+            "native/wasm": {
+              "action": 70,
+              "reason": 70,
+              "beliefs": 70,
+              "chopMoved": 70,
+              "all": 70
+            }
+          }
+        },
+        {
+          "level": 2,
+          "turns": 43,
+          "matched": {
+            "JS/native": {
+              "action": 43,
+              "reason": 43,
+              "beliefs": 43,
+              "chopMoved": 43,
+              "all": 43
+            },
+            "JS/wasm": {
+              "action": 43,
+              "reason": 43,
+              "beliefs": 43,
+              "chopMoved": 43,
+              "all": 43
+            },
+            "native/wasm": {
+              "action": 43,
+              "reason": 43,
+              "beliefs": 43,
+              "chopMoved": 43,
+              "all": 43
+            }
+          }
+        },
+        {
+          "level": 3,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 65,
+              "reason": 65,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 65
+            },
+            "JS/wasm": {
+              "action": 65,
+              "reason": 65,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 65
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 57,
+            "fields": [
+              "action",
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 4,
+          "turns": 67,
+          "matched": {
+            "JS/native": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "JS/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "native/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            }
+          }
+        },
+        {
+          "level": 5,
+          "turns": 67,
+          "matched": {
+            "JS/native": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "JS/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "native/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            }
+          }
+        },
+        {
+          "level": 6,
+          "turns": 67,
+          "matched": {
+            "JS/native": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "JS/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "native/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            }
+          }
+        },
+        {
+          "level": 7,
+          "turns": 64,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          }
+        },
+        {
+          "level": 8,
+          "turns": 64,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          }
+        },
+        {
+          "level": 9,
+          "turns": 64,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          }
+        },
+        {
+          "level": 10,
+          "turns": 67,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 65,
+              "chopMoved": 67,
+              "all": 65
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 65,
+              "chopMoved": 67,
+              "all": 65
+            },
+            "native/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            }
+          },
+          "firstDifference": {
+            "turn": 34,
+            "fields": [
+              "action",
+              "reason",
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 11,
+          "turns": 67,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 65,
+              "chopMoved": 67,
+              "all": 65
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 65,
+              "chopMoved": 67,
+              "all": 65
+            },
+            "native/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            }
+          },
+          "firstDifference": {
+            "turn": 34,
+            "fields": [
+              "action",
+              "reason",
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 13,
+          "turns": 64,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 64,
+              "all": 62
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 64,
+              "all": 62
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          },
+          "firstDifference": {
+            "turn": 18,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 14,
+          "turns": 64,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 64,
+              "all": 62
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 64,
+              "all": 62
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          },
+          "firstDifference": {
+            "turn": 18,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "base-3p-4c",
+      "seed": 1300,
+      "games": [
+        {
+          "level": 1,
+          "turns": 59,
+          "matched": {
+            "JS/native": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            },
+            "JS/wasm": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            },
+            "native/wasm": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            }
+          }
+        },
+        {
+          "level": 2,
+          "turns": 60,
+          "matched": {
+            "JS/native": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            }
+          }
+        },
+        {
+          "level": 3,
+          "turns": 60,
+          "matched": {
+            "JS/native": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 60,
+              "reason": 60,
+              "beliefs": 60,
+              "chopMoved": 60,
+              "all": 60
+            }
+          }
+        },
+        {
+          "level": 4,
+          "turns": 59,
+          "matched": {
+            "JS/native": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            },
+            "JS/wasm": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            },
+            "native/wasm": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            }
+          }
+        },
+        {
+          "level": 5,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 58,
+              "all": 56
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 58,
+              "all": 56
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          },
+          "firstDifference": {
+            "turn": 20,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 6,
+          "turns": 61,
+          "matched": {
+            "JS/native": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "JS/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "native/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            }
+          }
+        },
+        {
+          "level": 7,
+          "turns": 61,
+          "matched": {
+            "JS/native": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "JS/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "native/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            }
+          }
+        },
+        {
+          "level": 8,
+          "turns": 61,
+          "matched": {
+            "JS/native": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "JS/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "native/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            }
+          }
+        },
+        {
+          "level": 9,
+          "turns": 61,
+          "matched": {
+            "JS/native": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "JS/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "native/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            }
+          }
+        },
+        {
+          "level": 10,
+          "turns": 61,
+          "matched": {
+            "JS/native": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "JS/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            },
+            "native/wasm": {
+              "action": 61,
+              "reason": 61,
+              "beliefs": 61,
+              "chopMoved": 61,
+              "all": 61
+            }
+          }
+        },
+        {
+          "level": 11,
+          "turns": 53,
+          "matched": {
+            "JS/native": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 36,
+              "chopMoved": 51,
+              "all": 35
+            },
+            "JS/wasm": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 36,
+              "chopMoved": 51,
+              "all": 35
+            },
+            "native/wasm": {
+              "action": 53,
+              "reason": 53,
+              "beliefs": 53,
+              "chopMoved": 53,
+              "all": 53
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "action"
+            ]
+          }
+        },
+        {
+          "level": 13,
+          "turns": 24,
+          "matched": {
+            "JS/native": {
+              "action": 21,
+              "reason": 22,
+              "beliefs": 22,
+              "chopMoved": 23,
+              "all": 21
+            },
+            "JS/wasm": {
+              "action": 21,
+              "reason": 22,
+              "beliefs": 22,
+              "chopMoved": 23,
+              "all": 21
+            },
+            "native/wasm": {
+              "action": 24,
+              "reason": 24,
+              "beliefs": 24,
+              "chopMoved": 24,
+              "all": 24
+            }
+          },
+          "firstDifference": {
+            "turn": 18,
+            "fields": [
+              "action",
+              "reason",
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 14,
+          "turns": 19,
+          "matched": {
+            "JS/native": {
+              "action": 19,
+              "reason": 19,
+              "beliefs": 18,
+              "chopMoved": 19,
+              "all": 18
+            },
+            "JS/wasm": {
+              "action": 19,
+              "reason": 19,
+              "beliefs": 18,
+              "chopMoved": 19,
+              "all": 18
+            },
+            "native/wasm": {
+              "action": 19,
+              "reason": 19,
+              "beliefs": 19,
+              "chopMoved": 19,
+              "all": 19
+            }
+          },
+          "firstDifference": {
+            "turn": 18,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "base-3p-5c",
+      "seed": 1400,
+      "games": [
+        {
+          "level": 1,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          }
+        },
+        {
+          "level": 2,
+          "turns": 59,
+          "matched": {
+            "JS/native": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            },
+            "JS/wasm": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            },
+            "native/wasm": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            }
+          }
+        },
+        {
+          "level": 3,
+          "turns": 59,
+          "matched": {
+            "JS/native": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            },
+            "JS/wasm": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            },
+            "native/wasm": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            }
+          }
+        },
+        {
+          "level": 4,
+          "turns": 57,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "native/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            }
+          }
+        },
+        {
+          "level": 5,
+          "turns": 57,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "native/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            }
+          }
+        },
+        {
+          "level": 6,
+          "turns": 57,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "native/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            }
+          }
+        },
+        {
+          "level": 7,
+          "turns": 57,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "native/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            }
+          }
+        },
+        {
+          "level": 8,
+          "turns": 57,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "native/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            }
+          }
+        },
+        {
+          "level": 9,
+          "turns": 57,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "native/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            }
+          }
+        },
+        {
+          "level": 10,
+          "turns": 56,
+          "matched": {
+            "JS/native": {
+              "action": 55,
+              "reason": 55,
+              "beliefs": 56,
+              "chopMoved": 56,
+              "all": 55
+            },
+            "JS/wasm": {
+              "action": 55,
+              "reason": 55,
+              "beliefs": 56,
+              "chopMoved": 56,
+              "all": 55
+            },
+            "native/wasm": {
+              "action": 56,
+              "reason": 56,
+              "beliefs": 56,
+              "chopMoved": 56,
+              "all": 56
+            }
+          },
+          "firstDifference": {
+            "turn": 37,
+            "fields": [
+              "action",
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 11,
+          "turns": 51,
+          "matched": {
+            "JS/native": {
+              "action": 47,
+              "reason": 47,
+              "beliefs": 34,
+              "chopMoved": 30,
+              "all": 30
+            },
+            "JS/wasm": {
+              "action": 47,
+              "reason": 47,
+              "beliefs": 34,
+              "chopMoved": 30,
+              "all": 30
+            },
+            "native/wasm": {
+              "action": 51,
+              "reason": 51,
+              "beliefs": 51,
+              "chopMoved": 51,
+              "all": 51
+            }
+          },
+          "firstDifference": {
+            "turn": 17,
+            "fields": [
+              "beliefs",
+              "chopMoved"
+            ]
+          }
+        },
+        {
+          "level": 13,
+          "turns": 51,
+          "matched": {
+            "JS/native": {
+              "action": 48,
+              "reason": 48,
+              "beliefs": 37,
+              "chopMoved": 36,
+              "all": 33
+            },
+            "JS/wasm": {
+              "action": 48,
+              "reason": 48,
+              "beliefs": 37,
+              "chopMoved": 36,
+              "all": 33
+            },
+            "native/wasm": {
+              "action": 51,
+              "reason": 51,
+              "beliefs": 51,
+              "chopMoved": 51,
+              "all": 51
+            }
+          },
+          "firstDifference": {
+            "turn": 10,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 14,
+          "turns": 51,
+          "matched": {
+            "JS/native": {
+              "action": 48,
+              "reason": 48,
+              "beliefs": 37,
+              "chopMoved": 35,
+              "all": 32
+            },
+            "JS/wasm": {
+              "action": 48,
+              "reason": 48,
+              "beliefs": 37,
+              "chopMoved": 35,
+              "all": 32
+            },
+            "native/wasm": {
+              "action": 51,
+              "reason": 51,
+              "beliefs": 51,
+              "chopMoved": 51,
+              "all": 51
+            }
+          },
+          "firstDifference": {
+            "turn": 10,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "base-4p-4c",
+      "seed": 1500,
+      "games": [
+        {
+          "level": 1,
+          "turns": 59,
+          "matched": {
+            "JS/native": {
+              "action": 59,
+              "reason": 58,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 58
+            },
+            "JS/wasm": {
+              "action": 59,
+              "reason": 58,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 58
+            },
+            "native/wasm": {
+              "action": 59,
+              "reason": 59,
+              "beliefs": 59,
+              "chopMoved": 59,
+              "all": 59
+            }
+          },
+          "firstDifference": {
+            "turn": 48,
+            "fields": [
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 2,
+          "turns": 57,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 56,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 56
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 56,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 56
+            },
+            "native/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            }
+          },
+          "firstDifference": {
+            "turn": 47,
+            "fields": [
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 3,
+          "turns": 57,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 56,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 56
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 56,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 56
+            },
+            "native/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            }
+          },
+          "firstDifference": {
+            "turn": 47,
+            "fields": [
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 4,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 56,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 56
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 56,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 56
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          },
+          "firstDifference": {
+            "turn": 46,
+            "fields": [
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 5,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 56,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 56
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 56,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 56
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          },
+          "firstDifference": {
+            "turn": 46,
+            "fields": [
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 6,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          }
+        },
+        {
+          "level": 7,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          }
+        },
+        {
+          "level": 8,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          }
+        },
+        {
+          "level": 9,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          }
+        },
+        {
+          "level": 10,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          }
+        },
+        {
+          "level": 11,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          },
+          "firstDifference": {
+            "turn": 54,
+            "fields": [
+              "beliefs",
+              "chopMoved"
+            ]
+          }
+        },
+        {
+          "level": 13,
+          "turns": 58,
+          "matched": {
+            "JS/native": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "JS/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            },
+            "native/wasm": {
+              "action": 58,
+              "reason": 58,
+              "beliefs": 58,
+              "chopMoved": 58,
+              "all": 58
+            }
+          },
+          "firstDifference": {
+            "turn": 54,
+            "fields": [
+              "beliefs",
+              "chopMoved"
+            ]
+          }
+        },
+        {
+          "level": 14,
+          "turns": 57,
+          "matched": {
+            "JS/native": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 55,
+              "chopMoved": 54,
+              "all": 53
+            },
+            "JS/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 55,
+              "chopMoved": 54,
+              "all": 53
+            },
+            "native/wasm": {
+              "action": 57,
+              "reason": 57,
+              "beliefs": 57,
+              "chopMoved": 57,
+              "all": 57
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "base-5p-4c",
+      "seed": 1600,
+      "games": [
+        {
+          "level": 1,
+          "turns": 53,
+          "matched": {
+            "JS/native": {
+              "action": 52,
+              "reason": 51,
+              "beliefs": 52,
+              "chopMoved": 53,
+              "all": 49
+            },
+            "JS/wasm": {
+              "action": 52,
+              "reason": 51,
+              "beliefs": 52,
+              "chopMoved": 53,
+              "all": 49
+            },
+            "native/wasm": {
+              "action": 53,
+              "reason": 53,
+              "beliefs": 53,
+              "chopMoved": 53,
+              "all": 53
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 2,
+          "turns": 51,
+          "matched": {
+            "JS/native": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 51,
+              "all": 48
+            },
+            "JS/wasm": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 51,
+              "all": 48
+            },
+            "native/wasm": {
+              "action": 51,
+              "reason": 51,
+              "beliefs": 51,
+              "chopMoved": 51,
+              "all": 51
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 3,
+          "turns": 52,
+          "matched": {
+            "JS/native": {
+              "action": 52,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 48
+            },
+            "JS/wasm": {
+              "action": 52,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 48
+            },
+            "native/wasm": {
+              "action": 52,
+              "reason": 52,
+              "beliefs": 52,
+              "chopMoved": 52,
+              "all": 52
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 4,
+          "turns": 52,
+          "matched": {
+            "JS/native": {
+              "action": 52,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 48
+            },
+            "JS/wasm": {
+              "action": 52,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 48
+            },
+            "native/wasm": {
+              "action": 52,
+              "reason": 52,
+              "beliefs": 52,
+              "chopMoved": 52,
+              "all": 52
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 5,
+          "turns": 52,
+          "matched": {
+            "JS/native": {
+              "action": 52,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 48
+            },
+            "JS/wasm": {
+              "action": 52,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 48
+            },
+            "native/wasm": {
+              "action": 52,
+              "reason": 52,
+              "beliefs": 52,
+              "chopMoved": 52,
+              "all": 52
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 6,
+          "turns": 52,
+          "matched": {
+            "JS/native": {
+              "action": 52,
+              "reason": 49,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 47
+            },
+            "JS/wasm": {
+              "action": 52,
+              "reason": 49,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 47
+            },
+            "native/wasm": {
+              "action": 52,
+              "reason": 52,
+              "beliefs": 52,
+              "chopMoved": 52,
+              "all": 52
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 7,
+          "turns": 52,
+          "matched": {
+            "JS/native": {
+              "action": 52,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 48
+            },
+            "JS/wasm": {
+              "action": 52,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 52,
+              "all": 48
+            },
+            "native/wasm": {
+              "action": 52,
+              "reason": 52,
+              "beliefs": 52,
+              "chopMoved": 52,
+              "all": 52
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 8,
+          "turns": 44,
+          "matched": {
+            "JS/native": {
+              "action": 44,
+              "reason": 42,
+              "beliefs": 42,
+              "chopMoved": 44,
+              "all": 40
+            },
+            "JS/wasm": {
+              "action": 44,
+              "reason": 43,
+              "beliefs": 42,
+              "chopMoved": 44,
+              "all": 41
+            },
+            "native/wasm": {
+              "action": 44,
+              "reason": 43,
+              "beliefs": 44,
+              "chopMoved": 44,
+              "all": 43
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          },
+          "firstCompiledDifference": {
+            "pair": "native/wasm",
+            "id": "base-5p-4c-h8-s1600-t40",
+            "different": [
+              "reason"
+            ],
+            "first": "reason",
+            "want": "endgame-search",
+            "got": "inferred-play"
+          }
+        },
+        {
+          "level": 9,
+          "turns": 44,
+          "matched": {
+            "JS/native": {
+              "action": 44,
+              "reason": 43,
+              "beliefs": 42,
+              "chopMoved": 44,
+              "all": 41
+            },
+            "JS/wasm": {
+              "action": 44,
+              "reason": 43,
+              "beliefs": 42,
+              "chopMoved": 44,
+              "all": 41
+            },
+            "native/wasm": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 44,
+              "chopMoved": 44,
+              "all": 44
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 10,
+          "turns": 44,
+          "matched": {
+            "JS/native": {
+              "action": 44,
+              "reason": 43,
+              "beliefs": 42,
+              "chopMoved": 44,
+              "all": 41
+            },
+            "JS/wasm": {
+              "action": 44,
+              "reason": 43,
+              "beliefs": 42,
+              "chopMoved": 44,
+              "all": 41
+            },
+            "native/wasm": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 44,
+              "chopMoved": 44,
+              "all": 44
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 11,
+          "turns": 50,
+          "matched": {
+            "JS/native": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 48,
+              "chopMoved": 50,
+              "all": 48
+            },
+            "JS/wasm": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 48,
+              "chopMoved": 50,
+              "all": 48
+            },
+            "native/wasm": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 50,
+              "all": 50
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 13,
+          "turns": 50,
+          "matched": {
+            "JS/native": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 48,
+              "chopMoved": 50,
+              "all": 48
+            },
+            "JS/wasm": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 48,
+              "chopMoved": 50,
+              "all": 48
+            },
+            "native/wasm": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 50,
+              "all": 50
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 14,
+          "turns": 50,
+          "matched": {
+            "JS/native": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 48,
+              "chopMoved": 50,
+              "all": 48
+            },
+            "JS/wasm": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 48,
+              "chopMoved": 50,
+              "all": 48
+            },
+            "native/wasm": {
+              "action": 50,
+              "reason": 50,
+              "beliefs": 50,
+              "chopMoved": 50,
+              "all": 50
+            }
+          },
+          "firstDifference": {
+            "turn": 16,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "rainbow-2p-5c",
+      "seed": 1201,
+      "games": [
+        {
+          "level": 1,
+          "turns": 78,
+          "matched": {
+            "JS/native": {
+              "action": 78,
+              "reason": 78,
+              "beliefs": 76,
+              "chopMoved": 78,
+              "all": 76
+            },
+            "JS/wasm": {
+              "action": 78,
+              "reason": 78,
+              "beliefs": 76,
+              "chopMoved": 78,
+              "all": 76
+            },
+            "native/wasm": {
+              "action": 78,
+              "reason": 78,
+              "beliefs": 78,
+              "chopMoved": 78,
+              "all": 78
+            }
+          },
+          "firstDifference": {
+            "turn": 45,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 2,
+          "turns": 78,
+          "matched": {
+            "JS/native": {
+              "action": 78,
+              "reason": 78,
+              "beliefs": 78,
+              "chopMoved": 78,
+              "all": 78
+            },
+            "JS/wasm": {
+              "action": 78,
+              "reason": 78,
+              "beliefs": 78,
+              "chopMoved": 78,
+              "all": 78
+            },
+            "native/wasm": {
+              "action": 78,
+              "reason": 78,
+              "beliefs": 78,
+              "chopMoved": 78,
+              "all": 78
+            }
+          }
+        },
+        {
+          "level": 3,
+          "turns": 80,
+          "matched": {
+            "JS/native": {
+              "action": 80,
+              "reason": 80,
+              "beliefs": 79,
+              "chopMoved": 80,
+              "all": 79
+            },
+            "JS/wasm": {
+              "action": 80,
+              "reason": 80,
+              "beliefs": 79,
+              "chopMoved": 80,
+              "all": 79
+            },
+            "native/wasm": {
+              "action": 80,
+              "reason": 80,
+              "beliefs": 80,
+              "chopMoved": 80,
+              "all": 80
+            }
+          },
+          "firstDifference": {
+            "turn": 41,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 4,
+          "turns": 64,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          }
+        },
+        {
+          "level": 5,
+          "turns": 64,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          }
+        },
+        {
+          "level": 6,
+          "turns": 64,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            },
+            "native/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 64,
+              "chopMoved": 64,
+              "all": 64
+            }
+          }
+        },
+        {
+          "level": 7,
+          "turns": 86,
+          "matched": {
+            "JS/native": {
+              "action": 84,
+              "reason": 83,
+              "beliefs": 86,
+              "chopMoved": 86,
+              "all": 83
+            },
+            "JS/wasm": {
+              "action": 84,
+              "reason": 83,
+              "beliefs": 86,
+              "chopMoved": 86,
+              "all": 83
+            },
+            "native/wasm": {
+              "action": 86,
+              "reason": 86,
+              "beliefs": 86,
+              "chopMoved": 86,
+              "all": 86
+            }
+          },
+          "firstDifference": {
+            "turn": 75,
+            "fields": [
+              "action",
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 8,
+          "turns": 86,
+          "matched": {
+            "JS/native": {
+              "action": 84,
+              "reason": 83,
+              "beliefs": 86,
+              "chopMoved": 86,
+              "all": 83
+            },
+            "JS/wasm": {
+              "action": 84,
+              "reason": 83,
+              "beliefs": 86,
+              "chopMoved": 86,
+              "all": 83
+            },
+            "native/wasm": {
+              "action": 86,
+              "reason": 86,
+              "beliefs": 86,
+              "chopMoved": 86,
+              "all": 86
+            }
+          },
+          "firstDifference": {
+            "turn": 75,
+            "fields": [
+              "action",
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 9,
+          "turns": 74,
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            },
+            "native/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            }
+          }
+        },
+        {
+          "level": 10,
+          "turns": 74,
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 72,
+              "chopMoved": 74,
+              "all": 72
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 72,
+              "chopMoved": 74,
+              "all": 72
+            },
+            "native/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            }
+          },
+          "firstDifference": {
+            "turn": 29,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 11,
+          "turns": 74,
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 72,
+              "chopMoved": 74,
+              "all": 72
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 72,
+              "chopMoved": 74,
+              "all": 72
+            },
+            "native/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            }
+          },
+          "firstDifference": {
+            "turn": 29,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 13,
+          "turns": 74,
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 72,
+              "chopMoved": 74,
+              "all": 72
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 72,
+              "chopMoved": 74,
+              "all": 72
+            },
+            "native/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            }
+          },
+          "firstDifference": {
+            "turn": 29,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 14,
+          "turns": 74,
+          "matched": {
+            "JS/native": {
+              "action": 72,
+              "reason": 74,
+              "beliefs": 72,
+              "chopMoved": 74,
+              "all": 70
+            },
+            "JS/wasm": {
+              "action": 72,
+              "reason": 74,
+              "beliefs": 72,
+              "chopMoved": 74,
+              "all": 70
+            },
+            "native/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            }
+          },
+          "firstDifference": {
+            "turn": 29,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "rainbow-3p-4c",
+      "seed": 1301,
+      "games": [
+        {
+          "level": 1,
+          "turns": 75,
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 75,
+              "beliefs": 72,
+              "chopMoved": 75,
+              "all": 72
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 75,
+              "beliefs": 72,
+              "chopMoved": 75,
+              "all": 72
+            },
+            "native/wasm": {
+              "action": 75,
+              "reason": 75,
+              "beliefs": 75,
+              "chopMoved": 75,
+              "all": 75
+            }
+          },
+          "firstDifference": {
+            "turn": 26,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 2,
+          "turns": 75,
+          "matched": {
+            "JS/native": {
+              "action": 75,
+              "reason": 74,
+              "beliefs": 70,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "JS/wasm": {
+              "action": 75,
+              "reason": 74,
+              "beliefs": 70,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "native/wasm": {
+              "action": 75,
+              "reason": 75,
+              "beliefs": 75,
+              "chopMoved": 75,
+              "all": 75
+            }
+          },
+          "firstDifference": {
+            "turn": 22,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 3,
+          "turns": 75,
+          "matched": {
+            "JS/native": {
+              "action": 75,
+              "reason": 74,
+              "beliefs": 70,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "JS/wasm": {
+              "action": 75,
+              "reason": 74,
+              "beliefs": 70,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "native/wasm": {
+              "action": 75,
+              "reason": 75,
+              "beliefs": 75,
+              "chopMoved": 75,
+              "all": 75
+            }
+          },
+          "firstDifference": {
+            "turn": 22,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 4,
+          "turns": 71,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 70,
+              "chopMoved": 71,
+              "all": 70
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 70,
+              "chopMoved": 71,
+              "all": 70
+            },
+            "native/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            }
+          },
+          "firstDifference": {
+            "turn": 27,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 5,
+          "turns": 71,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            }
+          }
+        },
+        {
+          "level": 6,
+          "turns": 71,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            }
+          }
+        },
+        {
+          "level": 7,
+          "turns": 71,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            }
+          }
+        },
+        {
+          "level": 8,
+          "turns": 71,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            }
+          }
+        },
+        {
+          "level": 9,
+          "turns": 71,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            }
+          }
+        },
+        {
+          "level": 10,
+          "turns": 71,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            }
+          }
+        },
+        {
+          "level": 11,
+          "turns": 67,
+          "matched": {
+            "JS/native": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "JS/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "native/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            }
+          }
+        },
+        {
+          "level": 13,
+          "turns": 67,
+          "matched": {
+            "JS/native": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "JS/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "native/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            }
+          }
+        },
+        {
+          "level": 14,
+          "turns": 67,
+          "matched": {
+            "JS/native": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "JS/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "native/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            }
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "rainbow-3p-5c",
+      "seed": 1401,
+      "games": [
+        {
+          "level": 1,
+          "turns": 72,
+          "matched": {
+            "JS/native": {
+              "action": 72,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 72,
+              "all": 70
+            },
+            "JS/wasm": {
+              "action": 72,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 72,
+              "all": 70
+            },
+            "native/wasm": {
+              "action": 72,
+              "reason": 72,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 72
+            }
+          },
+          "firstDifference": {
+            "turn": 54,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 2,
+          "turns": 71,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 71,
+              "all": 67
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 71,
+              "all": 67
+            },
+            "native/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            }
+          },
+          "firstDifference": {
+            "turn": 53,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 3,
+          "turns": 71,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 71,
+              "all": 67
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 71,
+              "all": 67
+            },
+            "native/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 71,
+              "chopMoved": 71,
+              "all": 71
+            }
+          },
+          "firstDifference": {
+            "turn": 53,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 4,
+          "turns": 72,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 72,
+              "reason": 72,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 72
+            }
+          },
+          "firstDifference": {
+            "turn": 63,
+            "fields": [
+              "action",
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 5,
+          "turns": 72,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 71,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 72,
+              "reason": 72,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 72
+            }
+          },
+          "firstDifference": {
+            "turn": 63,
+            "fields": [
+              "action",
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 6,
+          "turns": 44,
+          "matched": {
+            "JS/native": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 43,
+              "chopMoved": 44,
+              "all": 43
+            },
+            "JS/wasm": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 43,
+              "chopMoved": 44,
+              "all": 43
+            },
+            "native/wasm": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 44,
+              "chopMoved": 44,
+              "all": 44
+            }
+          },
+          "firstDifference": {
+            "turn": 33,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 7,
+          "turns": 44,
+          "matched": {
+            "JS/native": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 43,
+              "chopMoved": 44,
+              "all": 43
+            },
+            "JS/wasm": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 43,
+              "chopMoved": 44,
+              "all": 43
+            },
+            "native/wasm": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 44,
+              "chopMoved": 44,
+              "all": 44
+            }
+          },
+          "firstDifference": {
+            "turn": 33,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 8,
+          "turns": 44,
+          "matched": {
+            "JS/native": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 43,
+              "chopMoved": 44,
+              "all": 43
+            },
+            "JS/wasm": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 43,
+              "chopMoved": 44,
+              "all": 43
+            },
+            "native/wasm": {
+              "action": 44,
+              "reason": 44,
+              "beliefs": 44,
+              "chopMoved": 44,
+              "all": 44
+            }
+          },
+          "firstDifference": {
+            "turn": 33,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 9,
+          "turns": 68,
+          "matched": {
+            "JS/native": {
+              "action": 68,
+              "reason": 68,
+              "beliefs": 68,
+              "chopMoved": 68,
+              "all": 68
+            },
+            "JS/wasm": {
+              "action": 68,
+              "reason": 68,
+              "beliefs": 68,
+              "chopMoved": 68,
+              "all": 68
+            },
+            "native/wasm": {
+              "action": 68,
+              "reason": 68,
+              "beliefs": 68,
+              "chopMoved": 68,
+              "all": 68
+            }
+          }
+        },
+        {
+          "level": 10,
+          "turns": 68,
+          "matched": {
+            "JS/native": {
+              "action": 68,
+              "reason": 68,
+              "beliefs": 68,
+              "chopMoved": 68,
+              "all": 68
+            },
+            "JS/wasm": {
+              "action": 68,
+              "reason": 68,
+              "beliefs": 68,
+              "chopMoved": 68,
+              "all": 68
+            },
+            "native/wasm": {
+              "action": 68,
+              "reason": 68,
+              "beliefs": 68,
+              "chopMoved": 68,
+              "all": 68
+            }
+          }
+        },
+        {
+          "level": 11,
+          "turns": 69,
+          "matched": {
+            "JS/native": {
+              "action": 69,
+              "reason": 68,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 68
+            },
+            "JS/wasm": {
+              "action": 69,
+              "reason": 68,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 68
+            },
+            "native/wasm": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 69
+            }
+          },
+          "firstDifference": {
+            "turn": 26,
+            "fields": [
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 13,
+          "turns": 69,
+          "matched": {
+            "JS/native": {
+              "action": 69,
+              "reason": 68,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 68
+            },
+            "JS/wasm": {
+              "action": 69,
+              "reason": 68,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 68
+            },
+            "native/wasm": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 69,
+              "chopMoved": 69,
+              "all": 69
+            }
+          },
+          "firstDifference": {
+            "turn": 26,
+            "fields": [
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 14,
+          "turns": 68,
+          "matched": {
+            "JS/native": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "JS/wasm": {
+              "action": 67,
+              "reason": 67,
+              "beliefs": 67,
+              "chopMoved": 67,
+              "all": 67
+            },
+            "native/wasm": {
+              "action": 68,
+              "reason": 68,
+              "beliefs": 68,
+              "chopMoved": 68,
+              "all": 68
+            }
+          },
+          "firstDifference": {
+            "turn": 54,
+            "fields": [
+              "action",
+              "reason",
+              "beliefs",
+              "chopMoved"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "rainbow-4p-4c",
+      "seed": 1501,
+      "games": [
+        {
+          "level": 1,
+          "turns": 72,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 72,
+              "beliefs": 66,
+              "chopMoved": 72,
+              "all": 66
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 72,
+              "beliefs": 66,
+              "chopMoved": 72,
+              "all": 66
+            },
+            "native/wasm": {
+              "action": 72,
+              "reason": 72,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 72
+            }
+          },
+          "firstDifference": {
+            "turn": 35,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 2,
+          "turns": 72,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 70,
+              "beliefs": 68,
+              "chopMoved": 72,
+              "all": 66
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 70,
+              "beliefs": 68,
+              "chopMoved": 72,
+              "all": 66
+            },
+            "native/wasm": {
+              "action": 72,
+              "reason": 72,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 72
+            }
+          },
+          "firstDifference": {
+            "turn": 5,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 3,
+          "turns": 72,
+          "matched": {
+            "JS/native": {
+              "action": 71,
+              "reason": 70,
+              "beliefs": 68,
+              "chopMoved": 72,
+              "all": 66
+            },
+            "JS/wasm": {
+              "action": 71,
+              "reason": 70,
+              "beliefs": 68,
+              "chopMoved": 72,
+              "all": 66
+            },
+            "native/wasm": {
+              "action": 72,
+              "reason": 72,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 72
+            }
+          },
+          "firstDifference": {
+            "turn": 5,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 4,
+          "turns": 75,
+          "matched": {
+            "JS/native": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "JS/wasm": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "native/wasm": {
+              "action": 75,
+              "reason": 75,
+              "beliefs": 75,
+              "chopMoved": 75,
+              "all": 75
+            }
+          },
+          "firstDifference": {
+            "turn": 19,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 5,
+          "turns": 75,
+          "matched": {
+            "JS/native": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "JS/wasm": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "native/wasm": {
+              "action": 75,
+              "reason": 75,
+              "beliefs": 75,
+              "chopMoved": 75,
+              "all": 75
+            }
+          },
+          "firstDifference": {
+            "turn": 19,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 6,
+          "turns": 75,
+          "matched": {
+            "JS/native": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "JS/wasm": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "native/wasm": {
+              "action": 75,
+              "reason": 75,
+              "beliefs": 75,
+              "chopMoved": 75,
+              "all": 75
+            }
+          },
+          "firstDifference": {
+            "turn": 19,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 7,
+          "turns": 75,
+          "matched": {
+            "JS/native": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "JS/wasm": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "native/wasm": {
+              "action": 75,
+              "reason": 75,
+              "beliefs": 75,
+              "chopMoved": 75,
+              "all": 75
+            }
+          },
+          "firstDifference": {
+            "turn": 19,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 8,
+          "turns": 75,
+          "matched": {
+            "JS/native": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "JS/wasm": {
+              "action": 75,
+              "reason": 73,
+              "beliefs": 71,
+              "chopMoved": 75,
+              "all": 69
+            },
+            "native/wasm": {
+              "action": 75,
+              "reason": 75,
+              "beliefs": 75,
+              "chopMoved": 75,
+              "all": 75
+            }
+          },
+          "firstDifference": {
+            "turn": 19,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 9,
+          "turns": 76,
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 71,
+              "chopMoved": 76,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 71,
+              "chopMoved": 76,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 76,
+              "reason": 76,
+              "beliefs": 76,
+              "chopMoved": 76,
+              "all": 76
+            }
+          },
+          "firstDifference": {
+            "turn": 19,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 10,
+          "turns": 76,
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 71,
+              "chopMoved": 76,
+              "all": 71
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 71,
+              "chopMoved": 76,
+              "all": 71
+            },
+            "native/wasm": {
+              "action": 76,
+              "reason": 76,
+              "beliefs": 76,
+              "chopMoved": 76,
+              "all": 76
+            }
+          },
+          "firstDifference": {
+            "turn": 19,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 11,
+          "turns": 72,
+          "matched": {
+            "JS/native": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 70,
+              "chopMoved": 72,
+              "all": 65
+            },
+            "JS/wasm": {
+              "action": 69,
+              "reason": 69,
+              "beliefs": 70,
+              "chopMoved": 72,
+              "all": 65
+            },
+            "native/wasm": {
+              "action": 72,
+              "reason": 72,
+              "beliefs": 72,
+              "chopMoved": 72,
+              "all": 72
+            }
+          },
+          "firstDifference": {
+            "turn": 21,
+            "fields": [
+              "action"
+            ]
+          }
+        },
+        {
+          "level": 13,
+          "turns": 75,
+          "matched": {
+            "JS/native": {
+              "action": 74,
+              "reason": 72,
+              "beliefs": 68,
+              "chopMoved": 75,
+              "all": 66
+            },
+            "JS/wasm": {
+              "action": 74,
+              "reason": 72,
+              "beliefs": 68,
+              "chopMoved": 75,
+              "all": 66
+            },
+            "native/wasm": {
+              "action": 75,
+              "reason": 75,
+              "beliefs": 75,
+              "chopMoved": 75,
+              "all": 75
+            }
+          },
+          "firstDifference": {
+            "turn": 17,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 14,
+          "turns": 74,
+          "matched": {
+            "JS/native": {
+              "action": 72,
+              "reason": 70,
+              "beliefs": 65,
+              "chopMoved": 74,
+              "all": 62
+            },
+            "JS/wasm": {
+              "action": 72,
+              "reason": 70,
+              "beliefs": 65,
+              "chopMoved": 74,
+              "all": 62
+            },
+            "native/wasm": {
+              "action": 74,
+              "reason": 74,
+              "beliefs": 74,
+              "chopMoved": 74,
+              "all": 74
+            }
+          },
+          "firstDifference": {
+            "turn": 17,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "rainbow-5p-4c",
+      "seed": 1601,
+      "games": [
+        {
+          "level": 1,
+          "turns": 65,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 60,
+              "chopMoved": 65,
+              "all": 59
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 64,
+              "beliefs": 60,
+              "chopMoved": 65,
+              "all": 59
+            },
+            "native/wasm": {
+              "action": 65,
+              "reason": 65,
+              "beliefs": 65,
+              "chopMoved": 65,
+              "all": 65
+            }
+          },
+          "firstDifference": {
+            "turn": 36,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 2,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 63,
+              "reason": 63,
+              "beliefs": 64,
+              "chopMoved": 66,
+              "all": 61
+            },
+            "JS/wasm": {
+              "action": 63,
+              "reason": 63,
+              "beliefs": 64,
+              "chopMoved": 66,
+              "all": 61
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 17,
+            "fields": [
+              "action",
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 3,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 63,
+              "reason": 63,
+              "beliefs": 64,
+              "chopMoved": 66,
+              "all": 61
+            },
+            "JS/wasm": {
+              "action": 63,
+              "reason": 63,
+              "beliefs": 64,
+              "chopMoved": 66,
+              "all": 61
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 17,
+            "fields": [
+              "action",
+              "reason"
+            ]
+          }
+        },
+        {
+          "level": 4,
+          "turns": 65,
+          "matched": {
+            "JS/native": {
+              "action": 64,
+              "reason": 62,
+              "beliefs": 62,
+              "chopMoved": 65,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 64,
+              "reason": 62,
+              "beliefs": 62,
+              "chopMoved": 65,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 65,
+              "reason": 65,
+              "beliefs": 65,
+              "chopMoved": 65,
+              "all": 65
+            }
+          },
+          "firstDifference": {
+            "turn": 20,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 5,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 6,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 65,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 61
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 65,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 65
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          },
+          "firstCompiledDifference": {
+            "pair": "native/wasm",
+            "id": "rainbow-5p-4c-h6-s1601-t56",
+            "different": [
+              "reason"
+            ],
+            "first": "reason",
+            "want": "five",
+            "got": "endgame-search"
+          }
+        },
+        {
+          "level": 7,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 8,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 9,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 10,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 11,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 13,
+          "turns": 66,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 64,
+              "beliefs": 62,
+              "chopMoved": 66,
+              "all": 60
+            },
+            "native/wasm": {
+              "action": 66,
+              "reason": 66,
+              "beliefs": 66,
+              "chopMoved": 66,
+              "all": 66
+            }
+          },
+          "firstDifference": {
+            "turn": 13,
+            "fields": [
+              "beliefs"
+            ]
+          }
+        },
+        {
+          "level": 14,
+          "turns": 68,
+          "matched": {
+            "JS/native": {
+              "action": 66,
+              "reason": 65,
+              "beliefs": 66,
+              "chopMoved": 68,
+              "all": 63
+            },
+            "JS/wasm": {
+              "action": 66,
+              "reason": 65,
+              "beliefs": 66,
+              "chopMoved": 68,
+              "all": 63
+            },
+            "native/wasm": {
+              "action": 68,
+              "reason": 68,
+              "beliefs": 68,
+              "chopMoved": 68,
+              "all": 68
+            }
+          },
+          "firstDifference": {
+            "turn": 55,
+            "fields": [
+              "action"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

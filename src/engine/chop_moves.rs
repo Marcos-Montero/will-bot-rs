@@ -205,9 +205,6 @@ pub fn interpret(
             if *clue != (Clue { kind: 1, value: 5 }) || game.early_game {
                 return None;
             }
-            if state.clue_tokens == 8 && state.turn != 0 && !game.thoughts[focus].chop_moved {
-                return None;
-            }
             let chop = game.chop(*target)?;
             let chop_index = hand.iter().position(|&o| o == chop)?;
             let left = hand[..=chop_index]

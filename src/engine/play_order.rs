@@ -190,7 +190,12 @@ pub fn order_chop_move(game: &Game, playable: &[usize]) -> Option<usize> {
         let Some(id) = s.deck[chop].identity else {
             continue;
         };
-        if card_value(game, id, chop) == 0 || s.is_playable(id) && s.clue_tokens > 0 {
+        // A visible duplicate can have zero value while still being unsaved.
+        // Moving between two such chops is a valid, neutral order chop move.
+        if s.is_basic_trash(id)
+            || saved_elsewhere(game, &game.players[s.seat], id, chop)
+            || s.is_playable(id) && s.clue_tokens > 0
+        {
             continue;
         }
         let next = s.hands[seat].iter().rev().copied().find(|&n| {

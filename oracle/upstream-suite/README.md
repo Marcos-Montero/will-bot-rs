@@ -32,8 +32,12 @@ case. The decisions include action, Finesse reason, private possible/inferred
 identity bitsets for every held order, and commonly chop-moved orders. The
 additional views compare beliefs and chop moves on other players' turns.
 
-A strict regression set of 14 representative decisions covers saves, bluff and
+A strict regression set of 18 representative decisions covers saves, bluff and
 finesse plays, finesse clues, sarcastic and gentleman's discards, and stalls.
+It includes a five chop move at eight clue tokens after a discard ends the early game.
+A neutral order chop move tests two unsaved duplicate cards of equal value.
+Other cases check an ambiguous playable that connects to a visible receiver finesse
+and an unlock while an older finesse is queued.
 It can run directly against the two built artifacts. To verify the stored oracle
 or update its results after a deliberate reference change, use the selection
 and compare the resulting file.

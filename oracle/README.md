@@ -47,6 +47,18 @@ reason codes, private belief snapshots and common chop moves.
 
 [Revision d5183e5 on all 130 games](reports/d5183e5-full-games.json) matched the JS reference on 8,097 of 8,203 actions, 8,050 explanations, 7,813 complete sets of private beliefs, and 8,060 chop-move lists. Native and WASM agreed on all four fields in all 8,203 observations. The [independent second-seed audit](reports/d5183e5-second-seed.json) covers another 2,043 observations.
 
+[Revision fc94818 on all 130 games](reports/fc94818-full-games.json) reproduced 8,141 JS actions, 8,078 explanations, 7,959 private belief snapshots, and 8,142 chop-move lists on native. WASM reproduced 8,141 actions and 8,078 explanations. In 47 complete games, every field matched for every turn on all three engines.
+
+[Replaying the 137 affected turns](reports/fc94818-deadline-rerun.json) with an expired endgame deadline reproduced the same action and reason on both compiled targets for every turn. Of the 62 live JS action differences, seven disappeared and 55 persisted. Of the 125 live JS explanation differences, 74 disappeared and 51 persisted. All observed belief and chop differences persisted. The report lists each synthetic turn ID. For example, to replay these IDs from a combined seed-1200 NDJSON cache:
+
+```sh
+jq -c --slurpfile audit oracle/reports/fc94818-deadline-rerun.json \
+  'select(.id as $id | $audit[0].observationIds | index($id))' /tmp/turns-1200.ndjson > /tmp/selected.ndjson
+node oracle/compare.mjs --combined --budget 0 --input /tmp/selected.ndjson \
+  --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+```
+
+
 A [second set of deals at seed 7717](reports/23274e6-second-seed.json) includes up to 16 turns per game. Run `node oracle/compare.mjs --matrix --seed 7717 --turns 16 --combined --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm`. Revision 23274e6 matched JS on 1,961 of 2,043 actions and 1,847 complete belief snapshots. The two compiled targets matched on every field in all 2,043 observations.
 
 [Revision fc94818 on seed 7717](reports/fc94818-second-seed.json) reproduced all 2,043 JS actions, 2,041 explanations and 1,917 private belief snapshots on native and WASM. The two compiled targets matched one another on every field.

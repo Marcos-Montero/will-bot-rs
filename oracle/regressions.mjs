@@ -80,9 +80,13 @@ for (const [name, run] of engines) {
   for (const [prefix, checkpoints, seed = 1200] of [
     // Replayed refusals can demonstrate an earlier focus, or retain an
     // earlier public reveal while a later clue reinterprets a hidden layer.
-    ["base-5p-4c-h5-s1600", [25]],
+    ["base-5p-4c-h5-s1600", [16, 25, 30]],
     ["rainbow-4p-4c-h9-s1501", [46]],
     ["base-5p-4c-h1-s8117", [12], 7717],
+    // Prior connecting plays advance the giver’s inferred copy counts.
+    ["base-5p-4c-h5-s8117", [7, 10], 7717],
+    // An older blue 4 eliminates the last surviving interpretation of a new focus.
+    ["base-3p-4c-h11-s1300", [48]],
     // Forward finesse, save during a finesse, and a visible connector
     // followed by a self-finesse.
     ["base-3p-4c-h1-s1300", [0, 1]], ["base-3p-4c-h5-s1300", [0, 1]],
@@ -111,7 +115,7 @@ for (const [name, run] of engines) {
     ["base-5p-4c-h14-s1600", [20, 31, 33, 38]],
     // A red intermediate bluff stays possible for both giver and reactor.
     // The following rank clue identifies duplicate threes as a fix.
-    ["base-3p-5c-h14-s1400", [10, 12, 15, 18, 21, 33]],
+    ["base-3p-5c-h14-s1400", [10, 12, 15, 18, 21, 30, 33, 38, 41, 47, 50]],
     // A tempo clue protects a useful chop when the next chop is trash.
     // Later a known purple 2 is shared with the actor. The target can
     // also read a rank 5 through the giver's privately identifiable 4.
@@ -134,10 +138,19 @@ for (const [name, run] of engines) {
     // Independent deals exercise a double finesse after a direct-looking
     // rank clue, a bluff with multiple live identities and a clue that
     // would overwrite a pending finesse on another hand.
+    // Replayed own reveals, clandestine layered finesses and the distinction
+    // between an ordinary and intermediate bluff on the same first slot.
+    ["base-3p-4c-h1-s7817", [5, 8], 7717],
+    ["base-3p-4c-h5-s7817", [1, 8, 14, 15], 7717],
+    ["base-3p-4c-h11-s7817", [1, 8, 14, 15], 7717],
+    ["base-3p-4c-h13-s7817", [14, 15], 7717],
     ["base-3p-5c-h2-s7917", [15], 7717],
     ["base-4p-4c-h11-s8017", [13], 7717],
     ["rainbow-3p-4c-h13-s7818", [1, 12], 7717],
     ["rainbow-3p-5c-h2-s7918", [12], 7717],
+    ["rainbow-3p-5c-h2-s7918", [2], 7717],
+    ["rainbow-5p-4c-h2-s8118", [10, 14], 7717],
+    ["rainbow-4p-4c-h1-s1501", [43]],
     ["rainbow-5p-4c-h1-s8118", [6], 7717],
     // Previously known plays advance the stacks used to find the next connector.
     ["rainbow-4p-4c-h5-s1501", [4, 8]], ["rainbow-5p-4c-h5-s1601", [12]],
@@ -198,6 +211,8 @@ for (const [name, run] of engines) {
     ["base-2p-5c-h10-s1200", 39, {type:1,target:27}, "sarcastic-discard", 4],
     // At H1 the other play has released the hypothetical purple finesse.
     // At H14 the genuine blue finesse still has three competing interpretations.
+    // A visible prompt supplies rainbow 4 after the already known rainbow 3.
+    ["rainbow-4p-4c-h2-s1501", 60, {type:3,target:3,value:4}, "efficient-clue"],
     ["rainbow-4p-4c-h1-s1501", 9, {type:3,target:0,value:5}, "early-save"],
     ["base-4p-4c-h14-s1500", 12, {type:3,target:1,value:5}, "save"],
     // The obvious duplicate is already needed by two symmetric prompt chains.

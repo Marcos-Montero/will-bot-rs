@@ -799,6 +799,8 @@ impl Connections {
                 || (refused || skipped_finesse)
                     && !may_hesitate
                     && !unplayable_meaning
+                    && !(state.level >= 5
+                        && super::elimination::older_queued_finesse(state, common, first.order))
                     && c.turn < turn
                     && state.deck[first.order].owner == previous
                     && matches!(first.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
@@ -1395,11 +1397,14 @@ pub(super) fn refused_revisions(
             || !matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
             || !s.is_playable(step.id)
             || game.common.thoughts[step.order].focused
-            || game
-                .connections
-                .allows_hesitation(s, &game.common.thoughts, chain)
+            || game.level >= 5 && game.common.older_queued_finesse(s, step.order)
+            || !matches!(step.kind, Kind::Bluff(_))
+                && game
+                    .connections
+                    .allows_hesitation(s, &game.common.thoughts, chain)
             || game.connections.important_turn == Some(s.turn)
-            || actor == s.deck[chain.focus].owner
+            || !matches!(step.kind, Kind::Bluff(_))
+                && actor == s.deck[chain.focus].owner
                 && (game.connections.chains.iter().any(|c| {
                     c.focus == chain.focus && !c.old_inferred.iter().any(|(o, _)| *o == step.order)
                 }) || matches!(last, Some(Event::Play { .. }))
@@ -1445,7 +1450,6 @@ pub(super) fn refused_revisions(
                 || played
                     .finesse
                     .is_some_and(|earlier| expecting.finesse.is_some_and(|now| earlier < now))
-                || game.level >= 5 && game.common.older_queued_finesse(s, step.order)
             {
                 continue;
             }

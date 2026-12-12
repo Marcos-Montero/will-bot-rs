@@ -344,7 +344,34 @@ impl View {
         Empathy::new(state, self).run();
     }
 
+    fn good_touch_matches(&self, s: &State) -> ([u64; 30], [u64; 30]) {
+        let mut matched = [0u64; 30];
+        let mut hard = [0u64; 30];
+        for (seat, hand) in s.hands.iter().enumerate() {
+            if s.player_count() == 2 && self.seat.is_some_and(|p| p != seat) {
+                continue;
+            }
+            for &o in hand {
+                if !self.thoughts[o].touched(s.deck[o].clued) || self.thoughts[o].uncertain {
+                    continue;
+                }
+                if let Some(id) =
+                    self.identity(s, o, true, self.seat.is_none() || self.seat == Some(seat))
+                {
+                    matched[index(id)] |= bit(o);
+                    if self.identity(s, o, false, false) == Some(id) || self.thoughts[o].focused {
+                        hard[index(id)] |= bit(o);
+                    }
+                }
+            }
+        }
+        (matched, hard)
+    }
+
     pub fn good_touch(&mut self, s: &State) {
+        // Register matches before removing basic trash. A new singleton exposed
+        // by that removal can still lose its last inference in this pass.
+        let (mut matched, mut hard) = self.good_touch_matches(s);
         let candidates: Vec<_> = s
             .hands
             .iter()
@@ -380,27 +407,6 @@ impl View {
         let mut processed = IdentitySet(0);
         let mut protected_orders = 0u64;
         loop {
-            let mut matched = [0u64; 30];
-            let mut hard = [0u64; 30];
-            for (seat, hand) in s.hands.iter().enumerate() {
-                if s.player_count() == 2 && self.seat.is_some_and(|p| p != seat) {
-                    continue;
-                }
-                for &o in hand {
-                    if !self.thoughts[o].touched(s.deck[o].clued) || self.thoughts[o].uncertain {
-                        continue;
-                    }
-                    if let Some(id) =
-                        self.identity(s, o, true, self.seat.is_none() || self.seat == Some(seat))
-                    {
-                        matched[index(id)] |= bit(o);
-                        if self.identity(s, o, false, false) == Some(id) || self.thoughts[o].focused
-                        {
-                            hard[index(id)] |= bit(o);
-                        }
-                    }
-                }
-            }
             let mut changed = false;
             let mut queue: Vec<_> = IdentitySet::all(s.variant)
                 .subtract(processed)
@@ -480,7 +486,7 @@ impl View {
                         protected_orders |= bit(o);
                         continue;
                     }
-                    if t.finesse.is_some()
+                    if (t.called_to_play || t.finesse.is_some())
                         && holder == s.seat
                         && !orders(matches).any(|m| self.thoughts[m].focused)
                     {
@@ -512,6 +518,7 @@ impl View {
             if !changed {
                 break;
             }
+            (matched, hard) = self.good_touch_matches(s);
         }
         if self.seat.is_none() {
             self.cross_good_touch(s);
@@ -564,15 +571,13 @@ impl View {
         }
     }
 
-    /// Identical inferences in one hand form a link until a single member
-    /// becomes focused. The focus is then the promised identity and its
+    fn focused_link(&self, orders: &[usize], identities: IdentitySet) -> bool {
+        identities.len() == 1 && orders.iter().filter(|&&o| self.thoughts[o].focused).count() == 1
+    }
+
+    /// The focused member of a singleton link has the promised face. Its
     /// siblings lose it, handling a reset exactly as a normal elimination.
-    fn resolve_focused_link(&mut self, orders: &[usize], identities: IdentitySet) -> bool {
-        if identities.len() != 1
-            || orders.iter().filter(|&&o| self.thoughts[o].focused).count() != 1
-        {
-            return false;
-        }
+    fn resolve_focused_link(&mut self, orders: &[usize], identities: IdentitySet) {
         for &order in orders {
             let t = &mut self.thoughts[order];
             let ids = if t.focused {
@@ -586,7 +591,6 @@ impl View {
                 t.inferred = ids;
             }
         }
-        true
     }
 
     pub fn refresh_links(&mut self, s: &State) {
@@ -621,10 +625,12 @@ impl View {
             }) {
                 continue;
             }
-            if !self.resolve_focused_link(&link.orders, link.identities)
-                && link.orders.iter().all(|&o| {
-                    self.thoughts[o].inferred.intersect(link.identities) == link.identities
-                })
+            if self.focused_link(&link.orders, link.identities) {
+                self.resolve_focused_link(&link.orders, link.identities);
+            } else if link
+                .orders
+                .iter()
+                .all(|&o| self.thoughts[o].inferred.intersect(link.identities) == link.identities)
             {
                 self.links.push(link);
             }
@@ -633,6 +639,10 @@ impl View {
             if self.seat.is_some_and(|p| p != seat) {
                 continue;
             }
+            // find_links discovers groups in the original hand even as it
+            // resolves them. A second member can subtract a promised face
+            // from a sibling that was reset on the first visit.
+            let mut focused_links = Vec::new();
             for &o in hand {
                 let p = self.thoughts[o].inferred;
                 if p.is_empty()
@@ -646,18 +656,23 @@ impl View {
                 let linked: Vec<_> = hand
                     .iter()
                     .copied()
-                    .filter(|&n| self.thoughts[n].inferred == p)
+                    .filter(|&order| self.thoughts[order].inferred == p)
                     .collect();
                 if linked.len() < 2 || linked.len() < p.len() {
                     continue;
                 }
-                if !self.resolve_focused_link(&linked, p) {
+                if self.focused_link(&linked, p) {
+                    focused_links.push((linked, p));
+                } else {
                     self.links.push(Link {
                         orders: linked,
                         identities: p,
                         promised: false,
                     });
                 }
+            }
+            for (linked, ids) in focused_links {
+                self.resolve_focused_link(&linked, ids);
             }
         }
     }
@@ -676,21 +691,25 @@ impl Projection {
     }
 }
 
+pub(super) fn older_queued_finesse(s: &State, thoughts: &[Thought], order: usize) -> bool {
+    let Some(turn) = thoughts[order].finesse else {
+        return false;
+    };
+    let hand = &s.hands[s.deck[order].owner];
+    hand.iter().enumerate().any(|(i, &o)| {
+        let other = &thoughts[o];
+        // All gentleman's-discard targets are marked maybe_layered in the
+        // reference: the branch is entered with a nonempty target list.
+        !s.deck[o].clued
+            && (other.gd || other.called_to_play || other.finesse.is_some())
+            && other.finesse.is_none_or(|older| older < turn)
+            && hand[i + 1..].iter().any(|&right| !s.deck[right].clued)
+    })
+}
+
 impl View {
     pub fn older_queued_finesse(&self, s: &State, order: usize) -> bool {
-        let Some(turn) = self.thoughts[order].finesse else {
-            return false;
-        };
-        let hand = &s.hands[s.deck[order].owner];
-        hand.iter().enumerate().any(|(i, &o)| {
-            let other = &self.thoughts[o];
-            // All gentleman's-discard targets are marked maybe_layered in the
-            // reference: the branch is entered with a nonempty target list.
-            !s.deck[o].clued
-                && (other.gd || other.called_to_play || other.finesse.is_some())
-                && other.finesse.is_none_or(|older| older < turn)
-                && hand[i + 1..].iter().any(|&right| !s.deck[right].clued)
-        })
+        older_queued_finesse(s, &self.thoughts, order)
     }
 
     pub fn playable(&self, s: &State, o: usize) -> bool {

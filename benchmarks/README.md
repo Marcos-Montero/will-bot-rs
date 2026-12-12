@@ -1,5 +1,18 @@
 # Browser measurement, 12 December 2026
 
+## Browser results at fc94818
+
+Chromium 152 ran the Linux CI WASM and the JS 1.12.0 worker on macOS 26.5.2, Apple M3 Pro, 12 logical CPUs. Trials alternated worker order, used the same seeded deals and ran while differential tests were active. The decision column gives the median of three fresh workers. The other columns retain both ten-second trials.
+
+| Position | Engine | Decision | First simulated score | Completed in ten seconds |
+| --- | --- | ---: | ---: | ---: |
+| Base H1 opening, 2 seats | JS | 35.0 ms | 935.3, 936.4 ms | 11, 11 |
+| Base H1 opening, 2 seats | WASM | 20.3 ms | 84.1, 60.7 ms | 114, 115 |
+| Base H5 empty deck, 4 seats | JS | 533.8 ms | 1,736.5, 1,674.2 ms | 6, 6 |
+| Base H5 empty deck, 4 seats | WASM | 53.8 ms | 116.0, 94.7 ms | 121, 122 |
+
+On the second of the first five opening deals, JS scored 22 and WASM 23 with the live 100 ms search budget. The other four scores matched, and all final-round forecasts scored 18. The first populated React histogram appeared after 1,165.1, 565.4 and 727.0 ms in JS and 249.2, 31.8 and 89.0 ms in WASM. The forecast worker and the component reports measure different entry points. [Opening trials](fc94818-opening.json) · [Final-round trials](fc94818-last-round.json) · [React trials](fc94818-react-histogram.json) · [CI browser build and source](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0-preview.6)
+
 ## Browser results at 23274e6
 
 Chromium 152 on macOS 26.5.2 (Apple M3 Pro, 12 logical CPUs) ran the Linux
