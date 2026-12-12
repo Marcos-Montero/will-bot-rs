@@ -1,0 +1,380 @@
+use super::{Action, Card, Clue, ClueRecord, Event, Identity, IdentitySet, Observation, Variant};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct State {
+    pub variant: Variant,
+    pub level: u8,
+    pub seat: usize,
+    pub hand_size: usize,
+    /// Hands are newest first, deck slots are in permanent draw order.
+    pub hands: Vec<Vec<usize>>,
+    pub deck: Vec<Card>,
+    pub current_player: usize,
+    pub clue_tokens: u8,
+    pub strikes: u8,
+    pub cards_left: usize,
+    pub endgame_turns: Option<usize>,
+    pub turn: usize,
+    pub stacks: Vec<u8>,
+    pub discard_stacks: Vec<[u8; 5]>,
+    pub max_ranks: Vec<u8>,
+    pub history: Vec<Event>,
+    known_copies: Vec<[u8; 5]>,
+    phase: Phase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    Deal,
+    Act,
+    Replace,
+    Advance,
+}
+
+impl State {
+    pub fn new(observation: &Observation) -> Result<Self, String> {
+        let Observation {
+            variant,
+            level,
+            player_count,
+            hand_size,
+            seat,
+            ..
+        } = *observation;
+        if !(2..=5).contains(&player_count) || seat >= player_count {
+            return Err("invalid table or observer".into());
+        }
+        if !matches!((player_count, hand_size), (2, 5) | (3, 4..=5) | (4..=5, 4)) {
+            return Err("unsupported hand size".into());
+        }
+        if !matches!(level,1..=11|13..=14) {
+            return Err("unsupported H-Group level".into());
+        }
+        let suits = variant.suits();
+        Ok(Self {
+            variant,
+            level,
+            seat,
+            hand_size,
+            hands: vec![Vec::new(); player_count],
+            deck: Vec::new(),
+            current_player: 0,
+            clue_tokens: 8,
+            strikes: 0,
+            cards_left: variant.deck_size(),
+            endgame_turns: None,
+            turn: 0,
+            stacks: vec![0; suits],
+            discard_stacks: vec![[0; 5]; suits],
+            max_ranks: vec![5; suits],
+            history: vec![],
+            known_copies: vec![[0; 5]; suits],
+            phase: Phase::Deal,
+        })
+    }
+
+    pub fn replay(observation: &Observation) -> Result<Self, String> {
+        let mut state = Self::new(observation)?;
+        for (index, event) in observation.events.iter().enumerate() {
+            state
+                .apply(event)
+                .map_err(|error| format!("event {index}: {error}"))?;
+        }
+        Ok(state)
+    }
+
+    pub fn player_count(&self) -> usize {
+        self.hands.len()
+    }
+    pub fn next_player(&self, player: usize) -> usize {
+        (player + 1) % self.player_count()
+    }
+    pub fn score(&self) -> u8 {
+        self.stacks.iter().sum()
+    }
+    pub fn max_score(&self) -> u8 {
+        self.max_ranks.iter().sum()
+    }
+    pub fn pace(&self) -> i32 {
+        self.score() as i32 + self.cards_left as i32 + self.player_count() as i32
+            - self.max_score() as i32
+    }
+    pub fn in_endgame(&self) -> bool {
+        self.pace() < self.player_count() as i32
+    }
+    pub fn ended(&self) -> bool {
+        self.strikes >= 3
+            || self.endgame_turns == Some(0)
+            || self.score() as usize == self.variant.suits() * 5
+    }
+    pub fn is_playable(&self, id: Identity) -> bool {
+        self.stacks[id.suit_index as usize] + 1 == id.rank
+    }
+    pub fn is_basic_trash(&self, id: Identity) -> bool {
+        id.rank <= self.stacks[id.suit_index as usize]
+            || id.rank > self.max_ranks[id.suit_index as usize]
+    }
+    pub fn base_count(&self, id: Identity) -> u8 {
+        self.discard_stacks[id.suit_index as usize][id.rank as usize - 1]
+            + u8::from(self.stacks[id.suit_index as usize] >= id.rank)
+    }
+    pub fn is_critical(&self, id: Identity) -> bool {
+        !self.is_basic_trash(id) && self.base_count(id) + 1 == id.copies()
+    }
+
+    pub fn touched(&self, target: usize, clue: Clue) -> Vec<usize> {
+        self.hands[target]
+            .iter()
+            .copied()
+            .filter(|&order| self.deck[order].identity.is_some_and(|id| clue.matches(id)))
+            .collect()
+    }
+
+    /// Legal moves in the actor's view; a non-actor view cannot supply their legal clues.
+    pub fn legal_actions(&self) -> Vec<Action> {
+        if self.phase != Phase::Act || self.current_player != self.seat || self.ended() {
+            return vec![];
+        }
+        let mut moves = Vec::new();
+        for &order in &self.hands[self.current_player] {
+            moves.push(Action::play(order));
+            if self.clue_tokens < 8 {
+                moves.push(Action::discard(order));
+            }
+        }
+        if self.clue_tokens == 0 {
+            return moves;
+        }
+        for target in 0..self.player_count() {
+            if target == self.current_player {
+                continue;
+            }
+            for clue in (1..=5)
+                .map(|value| Clue { kind: 1, value })
+                .chain((0..5).map(|value| Clue { kind: 0, value }))
+            {
+                if !self.touched(target, clue).is_empty() {
+                    moves.push(Action::clue(target, clue));
+                }
+            }
+        }
+        moves
+    }
+
+    fn record_identity(&mut self, id: Identity) -> Result<(), String> {
+        if !id.valid(self.variant) {
+            return Err("invalid identity".into());
+        }
+        let seen = &mut self.known_copies[id.suit_index as usize][id.rank as usize - 1];
+        if *seen >= id.copies() {
+            return Err("observed too many copies of identity".into());
+        }
+        *seen += 1;
+        Ok(())
+    }
+
+    fn after_action(&mut self, replaced: bool) {
+        if let Some(turns) = &mut self.endgame_turns {
+            *turns -= 1;
+        }
+        self.phase = if !replaced && self.cards_left > 0 {
+            Phase::Replace
+        } else {
+            Phase::Advance
+        };
+    }
+    fn check_actor(&self, actor: usize) -> Result<(), String> {
+        if self.phase != Phase::Act || self.current_player != actor || self.ended() {
+            return Err("action outside actor's turn".into());
+        }
+        Ok(())
+    }
+    /// All checks for an event precede its mutation, so a failed replay step is retryable.
+    pub fn apply(&mut self, event: &Event) -> Result<(), String> {
+        match *event {
+            Event::Draw {
+                player_index,
+                order,
+                suit_index,
+                rank,
+            } => {
+                if player_index >= self.player_count()
+                    || self.hands[player_index].len() >= self.hand_size
+                    || self.cards_left == 0
+                    || order != self.deck.len()
+                {
+                    return Err("invalid draw order or hand".into());
+                }
+                if self.phase != Phase::Deal
+                    && !(self.phase == Phase::Replace && self.current_player == player_index)
+                {
+                    return Err("draw outside deal or replacement".into());
+                }
+                let identity = if player_index == self.seat {
+                    if (suit_index, rank) != (-1, -1) {
+                        return Err("observer's draw must be hidden".into());
+                    }
+                    None
+                } else {
+                    let id = Identity {
+                        suit_index: suit_index as u8,
+                        rank: rank as u8,
+                    };
+                    self.record_identity(id)?;
+                    Some(id)
+                };
+                self.deck.push(Card {
+                    order,
+                    owner: player_index,
+                    identity,
+                    possible: IdentitySet::all(self.variant),
+                    clued: false,
+                    clues: vec![],
+                    drawn_turn: self.turn,
+                });
+                self.hands[player_index].insert(0, order);
+                self.cards_left -= 1;
+                if self.cards_left == 0 {
+                    self.endgame_turns = Some(self.player_count());
+                }
+                if self.phase == Phase::Replace {
+                    self.phase = Phase::Advance;
+                } else if self.deck.len() == self.hand_size * self.player_count() {
+                    self.phase = Phase::Act;
+                    self.turn = 1;
+                }
+            }
+            Event::Play {
+                player_index,
+                order,
+                suit_index,
+                rank,
+            }
+            | Event::Discard {
+                player_index,
+                order,
+                suit_index,
+                rank,
+                ..
+            } => {
+                self.check_actor(player_index)?;
+                let slot = self.hands[player_index]
+                    .iter()
+                    .position(|&held| held == order)
+                    .ok_or("revealed card outside hand")?;
+                let id = Identity { suit_index, rank };
+                let card = &self.deck[order];
+                if !id.valid(self.variant)
+                    || !card.possible.contains(id)
+                    || card.identity.is_some_and(|known| known != id)
+                {
+                    return Err("reveal conflicts with observed card".into());
+                }
+                let played = matches!(event, Event::Play { .. });
+                let failed = matches!(event, Event::Discard { failed: true, .. });
+                if played && !self.is_playable(id) || failed && self.is_playable(id) {
+                    return Err("inconsistent play result".into());
+                }
+                if !played && !failed && self.clue_tokens == 8 {
+                    return Err("discard at full clues".into());
+                }
+                if card.identity.is_none() {
+                    self.record_identity(id)?;
+                }
+                self.deck[order].identity = Some(id);
+                self.deck[order].possible = IdentitySet::singleton(id);
+                self.hands[player_index].remove(slot);
+                if played {
+                    self.stacks[suit_index as usize] = rank;
+                    if rank == 5 {
+                        self.clue_tokens = (self.clue_tokens + 1).min(8);
+                    }
+                } else {
+                    let discarded =
+                        &mut self.discard_stacks[suit_index as usize][rank as usize - 1];
+                    *discarded += 1;
+                    if *discarded == id.copies() {
+                        self.max_ranks[suit_index as usize] =
+                            self.max_ranks[suit_index as usize].min(rank - 1);
+                    }
+                    if failed {
+                        self.strikes += 1;
+                    } else {
+                        self.clue_tokens += 1;
+                    }
+                }
+                self.after_action(false);
+            }
+            Event::Clue {
+                giver,
+                target,
+                clue,
+                ref list,
+            } => {
+                self.check_actor(giver)?;
+                if self.clue_tokens == 0
+                    || !clue.valid()
+                    || target >= self.player_count()
+                    || target == giver
+                    || list.is_empty()
+                {
+                    return Err("invalid clue".into());
+                }
+                let hand = &self.hands[target];
+                if list
+                    .iter()
+                    .enumerate()
+                    .any(|(i, order)| !hand.contains(order) || list[..i].contains(order))
+                {
+                    return Err("invalid touched orders".into());
+                }
+                let matches = clue.possibilities(self.variant);
+                let mut updates = Vec::with_capacity(hand.len());
+                for &order in hand {
+                    let touched = list.contains(&order);
+                    let card = &self.deck[order];
+                    let possible = if touched {
+                        card.possible.intersect(matches)
+                    } else {
+                        card.possible.subtract(matches)
+                    };
+                    if possible.is_empty() || card.identity.is_some_and(|id| !possible.contains(id))
+                    {
+                        return Err("clue contradicts observed card".into());
+                    }
+                    updates.push((order, touched, possible));
+                }
+                for (order, touched, possible) in updates {
+                    let card = &mut self.deck[order];
+                    card.possible = possible;
+                    if touched {
+                        card.clued = true;
+                        card.clues.push(ClueRecord {
+                            clue,
+                            giver,
+                            turn: self.turn,
+                        });
+                    }
+                }
+                self.clue_tokens -= 1;
+                self.after_action(true);
+            }
+            Event::Turn {
+                num,
+                current_player_index,
+            } => {
+                if self.phase != Phase::Advance && !(self.phase == Phase::Replace && self.ended())
+                    || current_player_index != self.next_player(self.current_player)
+                    || num != self.turn
+                {
+                    return Err("inconsistent turn boundary".into());
+                }
+                self.turn = num + 1;
+                self.current_player = current_player_index;
+                self.phase = Phase::Act;
+            }
+        }
+        self.history.push(event.clone());
+        Ok(())
+    }
+}

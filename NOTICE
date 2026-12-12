@@ -1,0 +1,8 @@
+will-bot-rs is an independent Rust port in progress of Will-Bot JS 1.12.0
+by the will-hanabi-bot/hanabi-bot contributors, including the browser
+adaptations used by finesse.cards. It is not an upstream Will-Bot release.
+
+Original project: https://github.com/will-hanabi-bot/hanabi-bot
+Original revision: 7fe96649b09476ed6f5b8f5bd53004ced3b3b396
+License: GNU General Public License, version 3 (see LICENSE).
+Changes: Rust implementation, native and WebAssembly interfaces and tests.

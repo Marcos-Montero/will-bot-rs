@@ -1,0 +1,142 @@
+use super::*;
+
+pub fn deal(
+    variant: Variant,
+    players: usize,
+    hand_size: usize,
+    seat: usize,
+) -> (Observation, Vec<Identity>) {
+    let mut deck = Vec::new();
+    for id in IdentitySet::all(variant).iter() {
+        deck.extend(std::iter::repeat_n(id, id.copies().into()));
+    }
+    let mut events = vec![];
+    for (order, id) in deck.iter().enumerate().take(players * hand_size) {
+        let owner = order / hand_size;
+        let (suit_index, rank) = if owner == seat {
+            (-1, -1)
+        } else {
+            (id.suit_index as i8, id.rank as i8)
+        };
+        events.push(Event::Draw {
+            player_index: owner,
+            order,
+            suit_index,
+            rank,
+        });
+    }
+    (
+        Observation {
+            variant,
+            player_count: players,
+            hand_size,
+            level: 5,
+            seat,
+            events,
+        },
+        deck,
+    )
+}
+
+#[test]
+fn seats_never_receive_own_faces_or_undealt_suffix() {
+    for variant in [Variant::Base, Variant::Rainbow] {
+        for (players, hand_size) in [(2, 5), (3, 4), (3, 5), (4, 4), (5, 4)] {
+            let (obs, deck) = deal(variant, players, hand_size, 0);
+            let n = players * hand_size;
+            for seat in 0..players {
+                let a = obs.for_seat(seat, &deck).unwrap();
+                // Change one hidden identity and the order of every future draw.
+                let mut other = deck.clone();
+                other.swap(seat * hand_size, n);
+                other[n..].reverse();
+                assert_eq!(a, obs.for_seat(seat, &other).unwrap());
+                let state = State::replay(&a).unwrap();
+                assert_eq!(state.deck.len(), n);
+                assert_eq!(state.turn, 1);
+                assert_eq!(
+                    state.hands[seat],
+                    (seat * hand_size..(seat + 1) * hand_size)
+                        .rev()
+                        .collect::<Vec<_>>()
+                );
+                for card in &state.deck {
+                    assert_eq!(
+                        card.identity,
+                        (card.owner != seat).then(|| deck[card.order])
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn rainbow_clues_include_positive_and_negative_evidence() {
+    let (obs, _) = deal(Variant::Rainbow, 2, 5, 1);
+    let mut s = State::replay(&obs).unwrap();
+    let red = Clue { kind: 0, value: 0 };
+    let green = Clue { kind: 0, value: 2 };
+    s.apply(&Event::Clue {
+        giver: 0,
+        target: 1,
+        clue: red,
+        list: vec![5, 7],
+    })
+    .unwrap();
+    assert!(s.deck[5].possible.contains(Identity {
+        suit_index: 5,
+        rank: 4
+    }));
+    assert!(!s.deck[6].possible.contains(Identity {
+        suit_index: 0,
+        rank: 4
+    }));
+    let intersect = s.deck[5]
+        .possible
+        .intersect(green.possibilities(Variant::Rainbow));
+    assert_eq!(intersect.len(), 5);
+    assert!(intersect.iter().all(|id| id.suit_index == 5));
+    assert_eq!(s.deck[5].clues[0].turn, 1);
+    assert_eq!(s.clue_tokens, 7);
+}
+
+#[test]
+fn rejects_malformed_events_without_committing_the_update() {
+    let (mut obs, _) = deal(Variant::Base, 2, 5, 0);
+    if let Event::Draw { suit_index, .. } = &mut obs.events[0] {
+        *suit_index = 0;
+    }
+    assert!(State::replay(&obs).is_err());
+    let (obs, _) = deal(Variant::Base, 2, 5, 0);
+    let mut state = State::replay(&obs).unwrap();
+    let before = state.clone();
+    for event in [
+        Event::Clue {
+            giver: 0,
+            target: 1,
+            clue: Clue { kind: 0, value: 0 },
+            list: vec![5],
+        },
+        Event::Discard {
+            player_index: 0,
+            order: 0,
+            suit_index: 4,
+            rank: 4,
+            failed: false,
+        },
+        Event::Play {
+            player_index: 1,
+            order: 6,
+            suit_index: 4,
+            rank: 4,
+        },
+        Event::Turn {
+            num: 0,
+            current_player_index: 1,
+        },
+    ] {
+        assert!(state.apply(&event).is_err());
+        assert_eq!(state, before);
+    }
+}

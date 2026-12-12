@@ -1,0 +1,170 @@
+// Adapted for finesse.cards, 2026-12-12. See vendor/will-bot/README.md.
+import { CLUE } from './constants.js';
+import { combineRegex } from './tools/util.js';
+
+/**
+ * @typedef {import('./types.js').Clue} Clue
+ * @typedef {import('./types.js').BaseClue} BaseClue
+ * @typedef {import('./types.js').Identity} Identity
+ * 
+ * @typedef JSONVariant
+ * @property {number} id
+ * @property {string} name
+ * @property {string[]} suits
+ * @property {number} [specialRank]
+ * @property {boolean} [specialRankAllClueColors]
+ * @property {boolean} [specialRankAllClueRanks]
+ * @property {boolean} [specialRankNoClueColors]
+ * @property {boolean} [specialRankNoClueRanks]
+ * @property {boolean} [specialRankDeceptive]
+ * @property {boolean} [chimneys]
+ * @property {boolean} [funnels]
+ * @property {number} [criticalRank]
+ * @property {number} [specialRank]
+ * @property {number[]} [clueRanks]
+ * 
+ * @typedef {JSONVariant & { shortForms: string[] }} Variant
+ */
+
+const whitish = /White|Gray|Light|Null/;
+const rainbowish = /Rainbow|Omni/;
+const brownish = /Brown|Muddy|Cocoa|Null/;
+const pinkish = /Pink|Omni/;
+const dark = /Black|Dark|Gray|Cocoa/;
+const prism = /Prism/;
+const noColour = combineRegex(whitish, rainbowish, prism);
+export const variantRegexes = {whitish, rainbowish, brownish, pinkish, dark, prism, noColour};
+
+/** @param {Variant} variant */
+export function colourableSuits(variant) {
+	return variant.suits.filter(suit => !variantRegexes.noColour.test(suit));
+}
+
+/**
+ * Returns whether the card would be touched by the clue.
+ * @param {Identity} card
+ * @param {Variant} variant
+ * @param {Omit<Clue, 'target'>} clue
+ */
+export function cardTouched(card, variant, clue) {
+	const { type, value } = clue;
+	const { suitIndex, rank } = card;
+	const suit = variant.suits[suitIndex];
+
+	const colourableSuits = variant.suits.filter(suit => !variantRegexes.noColour.test(suit));
+
+	if (type === CLUE.COLOUR) {
+		if (suitIndex === -1 || variantRegexes.whitish.test(suit))
+			return false;
+
+		if (variantRegexes.rainbowish.test(suit))
+			return true;
+
+		if (rank === variant.specialRank) {
+			if (variant.specialRankAllClueColors)
+				return true;
+			else if (variant.specialRankNoClueColors)
+				return false;
+		}
+
+		if (variantRegexes.prism.test(suit))
+			return ((rank - 1) % colourableSuits.length) === value;
+
+		return variant.suits[suitIndex] === colourableSuits[value];
+	}
+	else if (type === CLUE.RANK) {
+		if (rank === -1 || variantRegexes.brownish.test(suit))
+			return false;
+
+		if (rank === variant.specialRank) {
+			if (variant.specialRankAllClueRanks)
+				return rank != value;
+			if (variant.specialRankNoClueRanks)
+				return false;
+
+			if (variant.specialRankDeceptive)
+				return (suitIndex % 4) + (variant.specialRank === 1 ? 2 : 1) === value && rank != value;
+		}
+
+		if (variantRegexes.pinkish.test(suit))
+			return true;
+
+		if (variant.chimneys)
+			return rank >= value;
+
+		if (variant.funnels)
+			return rank <= value;
+
+		return rank === value;
+	}
+}
+
+/**
+ * Generates a list of clues that would touch the card.
+ * @param {Variant} variant
+ * @param {number} target
+ * @param {Identity} card
+ * @param {{ excludeColour?: boolean, excludeRank?: boolean, save?: boolean }} [options] 	Any additional options.
+ */
+export function direct_clues(variant, target, card, options) {
+	const direct_clues = [];
+
+	if (!options?.excludeColour) {
+		for (let suitIndex = 0; suitIndex < colourableSuits(variant).length; suitIndex++) {
+			const clue = { type: CLUE.COLOUR, value: suitIndex, target };
+
+			if (cardTouched(card, variant, clue))
+				direct_clues.push(clue);
+		}
+	}
+
+	if (!options?.excludeRank) {
+		for (let rank = 1; rank <= 5; rank++) {
+			const clue = { type: CLUE.RANK, value: rank, target };
+
+			if ((variant.clueRanks?.includes(rank) ?? true) && cardTouched(card, variant, clue))
+				direct_clues.push(clue);
+		}
+	}
+
+	return direct_clues;
+}
+
+/**
+ * @param {string[]} suits
+ */
+export function all_identities(suits) {
+	const identities = [];
+
+	for (let suitIndex = 0; suitIndex < suits.length; suitIndex++) {
+		for (let rank = 1; rank <= 5; rank++)
+			identities.push({ suitIndex, rank });
+	}
+	return identities;
+}
+
+/**
+ * @param {BaseClue} clue
+ * @param {Variant} variant
+ */
+export function find_possibilities(clue, variant) {
+	return all_identities(variant.suits).filter(id => cardTouched(id, variant, clue));
+}
+
+/**
+ * Returns the total number of cards for an identity.
+ * @param {Variant} variant
+ * @param {Identity} identity
+ */
+export function cardCount(variant, { suitIndex, rank }) {
+	if (suitIndex === -1 || rank === -1)
+		return 4;
+
+	if (variantRegexes.dark.test(variant.suits[suitIndex]))
+		return 1;
+
+	if (variant.criticalRank === rank)
+		return 1;
+
+	return [3, 2, 2, 2, 1][rank - 1];
+}

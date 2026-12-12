@@ -1,0 +1,34 @@
+name: Native and browser
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
+      - run: node --test tests/parity-oracle.test.mjs
+      - run: cargo test --locked
+      - run: cargo build --locked --release --bin will-bot
+      - name: Install matching WASM bindings generator
+        run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+      - run: scripts/build-wasm.sh
+      - name: Require corresponding source
+        run: test -s dist/source.tar.gz
+      - name: Compare module worker in Chrome with native binary
+        run: node scripts/browser-smoke.mjs
+      - name: Compare native and WASM across variants, seats, and levels
+        run: >-
+          node oracle/compare.mjs --matrix --turns 2 --equivalence
+          --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: will-bot-rs-browser-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error

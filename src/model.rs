@@ -1,0 +1,287 @@
+//! Seat-scoped game state and the Finesse H-Group observation protocol.
+//! Adapted from Will-Bot 1.12.0 (GPL-3.0). Orders identify physical copies throughout a game.
+
+use serde::{Deserialize, Serialize};
+
+mod state;
+pub use state::State;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Variant {
+    Base,
+    Rainbow,
+}
+
+impl Variant {
+    pub fn suits(self) -> usize {
+        match self {
+            Self::Base => 5,
+            Self::Rainbow => 6,
+        }
+    }
+    pub fn deck_size(self) -> usize {
+        self.suits() * 10
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity {
+    pub suit_index: u8,
+    pub rank: u8,
+}
+
+impl Identity {
+    pub fn copies(self) -> u8 {
+        match self.rank {
+            1 => 3,
+            2..=4 => 2,
+            5 => 1,
+            _ => 0,
+        }
+    }
+    fn valid(self, variant: Variant) -> bool {
+        usize::from(self.suit_index) < variant.suits() && (1..=5).contains(&self.rank)
+    }
+}
+
+/// The same bit layout as upstream IdentitySet.value, including the sixth suit.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct IdentitySet(pub u32);
+
+impl IdentitySet {
+    pub fn all(variant: Variant) -> Self {
+        Self((1 << (5 * variant.suits())) - 1)
+    }
+    pub fn singleton(id: Identity) -> Self {
+        if !id.valid(Variant::Rainbow) {
+            return Self(0);
+        }
+        Self(1 << (id.suit_index * 5 + id.rank - 1))
+    }
+    pub fn contains(self, id: Identity) -> bool {
+        self.0 & Self::singleton(id).0 != 0
+    }
+    pub fn len(self) -> usize {
+        self.0.count_ones() as usize
+    }
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+    pub fn intersect(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+    pub fn subtract(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
+    }
+    pub fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+    pub fn only(self) -> Option<Identity> {
+        if self.len() == 1 {
+            self.iter().next()
+        } else {
+            None
+        }
+    }
+    pub fn iter(self) -> impl Iterator<Item = Identity> {
+        let mut bits = self.0;
+        std::iter::from_fn(move || {
+            if bits == 0 {
+                return None;
+            }
+            let index = bits.trailing_zeros() as u8;
+            bits &= bits - 1;
+            Some(Identity {
+                suit_index: index / 5,
+                rank: index % 5 + 1,
+            })
+        })
+    }
+}
+
+impl FromIterator<Identity> for IdentitySet {
+    fn from_iter<I: IntoIterator<Item = Identity>>(ids: I) -> Self {
+        ids.into_iter()
+            .fold(Self(0), |set, id| set.union(Self::singleton(id)))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Clue {
+    #[serde(rename = "type")]
+    pub kind: u8,
+    pub value: u8,
+}
+
+impl Clue {
+    pub fn valid(self) -> bool {
+        match self.kind {
+            0 => self.value < 5,
+            1 => (1..=5).contains(&self.value),
+            _ => false,
+        }
+    }
+    pub fn matches(self, id: Identity) -> bool {
+        match self.kind {
+            0 => self.value < 5 && (id.suit_index == self.value || id.suit_index == 5),
+            1 => id.rank == self.value,
+            _ => false,
+        }
+    }
+    pub fn possibilities(self, variant: Variant) -> IdentitySet {
+        IdentitySet::all(variant)
+            .iter()
+            .filter(|&id| self.matches(id))
+            .collect()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Event {
+    Draw {
+        player_index: usize,
+        order: usize,
+        suit_index: i8,
+        rank: i8,
+    },
+    Play {
+        player_index: usize,
+        order: usize,
+        suit_index: u8,
+        rank: u8,
+    },
+    Discard {
+        player_index: usize,
+        order: usize,
+        suit_index: u8,
+        rank: u8,
+        #[serde(default)]
+        failed: bool,
+    },
+    Clue {
+        giver: usize,
+        target: usize,
+        clue: Clue,
+        list: Vec<usize>,
+    },
+    Turn {
+        num: usize,
+        current_player_index: usize,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Action {
+    #[serde(rename = "type")]
+    pub kind: u8,
+    pub target: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<u8>,
+}
+
+impl Action {
+    pub fn play(order: usize) -> Self {
+        Self {
+            kind: 0,
+            target: order,
+            value: None,
+        }
+    }
+    pub fn discard(order: usize) -> Self {
+        Self {
+            kind: 1,
+            target: order,
+            value: None,
+        }
+    }
+    pub fn clue(target: usize, clue: Clue) -> Self {
+        Self {
+            kind: 2 + clue.kind,
+            target,
+            value: Some(clue.value),
+        }
+    }
+    pub fn as_clue(self) -> Option<Clue> {
+        if !(2..=3).contains(&self.kind) {
+            return None;
+        }
+        Some(Clue {
+            kind: self.kind - 2,
+            value: self.value?,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClueRecord {
+    pub clue: Clue,
+    pub giver: usize,
+    pub turn: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Card {
+    pub order: usize,
+    pub owner: usize,
+    pub drawn_turn: usize,
+    /// Visible to this seat now, or publicly revealed. Own hidden draws stay None.
+    pub identity: Option<Identity>,
+    /// Literal positive and negative information, shared by every seat.
+    pub possible: IdentitySet,
+    pub clued: bool,
+    pub clues: Vec<ClueRecord>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Observation {
+    pub variant: Variant,
+    pub level: u8,
+    pub player_count: usize,
+    pub hand_size: usize,
+    pub seat: usize,
+    pub events: Vec<Event>,
+}
+
+impl Observation {
+    /// Restore another seat's historical information on a sampled deal. The
+    /// returned stream is bounded by the last observed draw. An old draw that
+    /// later became public is still hidden at the instant its owner drew it.
+    pub fn for_seat(&self, seat: usize, sampled_deck: &[Identity]) -> Result<Self, String> {
+        if seat >= self.player_count {
+            return Err("invalid observer".into());
+        }
+        let mut view = self.clone();
+        view.seat = seat;
+        for event in &mut view.events {
+            if let Event::Draw {
+                player_index,
+                order,
+                suit_index,
+                rank,
+            } = event
+            {
+                let id = sampled_deck.get(*order).ok_or("missing sampled draw")?;
+                if !id.valid(self.variant) {
+                    return Err("invalid sampled draw".into());
+                }
+                if *player_index == seat {
+                    (*suit_index, *rank) = (-1, -1);
+                } else {
+                    (*suit_index, *rank) = (id.suit_index as i8, id.rank as i8);
+                }
+            }
+        }
+        Ok(view)
+    }
+}
+
+#[cfg(test)]
+mod tests;

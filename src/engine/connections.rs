@@ -1,0 +1,177 @@
+//! Single-step symmetric finesse connections on clues to the observing seat.
+//! Adapted from Will-Bot's connecting-cards, update-wcs and update-turn.
+use super::beliefs::Thought;
+use crate::model::{Clue, Event, Identity, IdentitySet, State};
+
+#[derive(Clone, Debug)]
+struct Waiting {
+    focus: usize,
+    connector: usize,
+    reacting: usize,
+    needed: Identity,
+    inference: Identity,
+    played: bool,
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct Connections {
+    waiting: Vec<Waiting>,
+    identified: Vec<(usize, IdentitySet)>,
+}
+
+impl Connections {
+    /// Called after literal clues, copy elimination and direct clue interpretation.
+    pub fn update(
+        &mut self,
+        state: &State,
+        thoughts: &mut [Thought],
+        event: &Event,
+        focus: Option<(usize, bool, bool)>,
+    ) {
+        match (event, focus) {
+            (
+                Event::Clue {
+                    giver,
+                    target,
+                    clue,
+                    ..
+                },
+                Some((order, false, false)),
+            ) if state.level >= 2 && *target == state.seat => {
+                self.find_finesses(state, thoughts, *giver, *clue, order);
+            }
+            (
+                Event::Play {
+                    player_index,
+                    order,
+                    suit_index,
+                    rank,
+                },
+                _,
+            ) => {
+                self.waiting.retain_mut(|w| {
+                    if *order == w.focus {
+                        return false;
+                    }
+                    if w.reacting == *player_index && w.connector == *order {
+                        w.played = w.needed
+                            == (Identity {
+                                suit_index: *suit_index,
+                                rank: *rank,
+                            });
+                        return w.played;
+                    }
+                    true
+                });
+            }
+            (Event::Discard { order, .. }, _) => {
+                self.waiting
+                    .retain(|w| w.focus != *order && w.connector != *order);
+            }
+            (
+                Event::Turn {
+                    current_player_index,
+                    ..
+                },
+                _,
+            ) => {
+                let previous =
+                    (current_player_index + state.player_count() - 1) % state.player_count();
+                // Finishing the connector's action is the demonstration. Until this
+                // point their draw and any other player's visible copies are ordinary
+                // private eliminations on the focused card.
+                let mut demonstrated: Vec<(usize, IdentitySet)> = Vec::new();
+                self.waiting.retain(|w| {
+                    if !state.deck[w.focus].possible.contains(w.inference) {
+                        return false;
+                    }
+                    if previous != w.reacting {
+                        return true;
+                    }
+                    if w.played {
+                        let id = IdentitySet::singleton(w.inference);
+                        if let Some((_, ids)) =
+                            demonstrated.iter_mut().find(|(order, _)| *order == w.focus)
+                        {
+                            *ids = ids.union(id);
+                        } else {
+                            demonstrated.push((w.focus, id));
+                        }
+                    }
+                    false
+                });
+                for (focus, ids) in demonstrated {
+                    self.waiting
+                        .retain(|w| w.focus != focus || ids.contains(w.inference));
+                    if ids.only().is_some()
+                        && self.identified.iter().all(|(order, _)| *order != focus)
+                    {
+                        self.identified.push((focus, ids));
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        // update_turn rewinds with identify(infer=true) for a unique demonstration
+        // in our hand. In particular this can reinstate an identity already removed
+        // by visible-copy elimination. Do not write it into the physical deck.
+        self.identified.retain(|(focus, ids)| {
+            if !state.hands[state.seat].contains(focus)
+                || state.deck[*focus].possible.intersect(*ids).is_empty()
+            {
+                return false;
+            }
+            let thought = &mut thoughts[*focus];
+            thought.possible = thought.possible.union(*ids);
+            thought.inferred = *ids;
+            true
+        });
+    }
+
+    fn find_finesses(
+        &mut self,
+        state: &State,
+        thoughts: &[Thought],
+        giver: usize,
+        clue: Clue,
+        focus: usize,
+    ) {
+        let mut reacting = state.next_player(giver);
+        while reacting != state.seat {
+            let hand = &state.hands[reacting];
+            // A blind finesse selects the newest eligible unclued card. A card
+            // already committed to another connection is skipped.
+            let order = hand.iter().copied().find(|&o| {
+                !state.deck[o].clued && thoughts[o].finesse.is_none() && !thoughts[o].chop_moved
+            });
+            if let Some((order, needed)) =
+                order.and_then(|o| state.deck[o].identity.map(|id| (o, id)))
+            {
+                let inference = Identity {
+                    suit_index: needed.suit_index,
+                    rank: needed.rank + 1,
+                };
+                if state.is_playable(needed)
+                    && clue.matches(inference)
+                    && state.deck[focus].possible.contains(inference)
+                    && state.max_ranks[usize::from(inference.suit_index)] >= inference.rank
+                    && !self
+                        .waiting
+                        .iter()
+                        .any(|w| w.focus == focus && w.inference == inference)
+                {
+                    self.waiting.push(Waiting {
+                        focus,
+                        connector: order,
+                        reacting,
+                        needed,
+                        inference,
+                        played: false,
+                    });
+                }
+            }
+            reacting = state.next_player(reacting);
+        }
+    }
+}

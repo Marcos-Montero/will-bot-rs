@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { createWillGame } from "./reference/runtime.js";
+import logger from "./reference/src/tools/logger.js";
+
+logger.off();
+
+export function replay(observation) {
+  let game = createWillGame(observation);
+  for (const event of structuredClone(observation.events)) game = game.handle_action(event);
+  return game;
+}
+
+export function inspect(game) {
+  return game.state.hands.flat().sort((a, b) => a - b).map(order => {
+    const { possible, inferred } = game.me.thoughts[order];
+    return { order, possible: possible.value, inferred: inferred.value };
+  });
+}
+
+export async function reference(observation) {
+  const game = replay(observation);
+  if (game.state.currentPlayerIndex !== observation.seat) throw Error("Actor differs from observer.");
+  const beliefs = inspect(game);
+  let reason;
+  const action = await game.take_action(selected => { reason = selected; });
+  return { action, reason, beliefs };
+}
