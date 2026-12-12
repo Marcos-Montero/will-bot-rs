@@ -12,6 +12,7 @@ pub(crate) mod endgame;
 pub(crate) mod fixture;
 mod fix_clues;
 mod focus;
+mod gunpowder;
 mod play_order;
 mod play_priority;
 mod playable_connection;
@@ -365,6 +366,9 @@ pub fn decide_json(input: &str) -> Result<String, String> {
         })
         .transpose()?;
     let input = value.get("observation").unwrap_or(&value);
+    if gunpowder::uses_extension(input) {
+        return gunpowder::run(input, &op, &value).map(|result| result.to_string());
+    }
     let convention = match input.get("convention") {
         None => "HGroup",
         Some(name) => name.as_str().ok_or("convention must be a string")?,

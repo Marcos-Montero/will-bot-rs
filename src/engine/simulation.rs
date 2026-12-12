@@ -20,7 +20,18 @@ impl Sampler {
         for id in IdentitySet::all(obs.variant).iter() {
             pool.extend(std::iter::repeat_n(id, usize::from(obs.variant.copies(id) - state.opening_count(id))));
         }
-        let known: Vec<_> = state.deck.iter().map(|card| card.identity).collect();
+        let known = state.deck.iter().map(|card| card.identity).collect();
+        Self::from_constraints(pool, known, obs.hand_size, |order, id| {
+            state.deck[order].possible.contains(id)
+        })
+    }
+
+    pub(super) fn from_constraints(
+        mut pool: Vec<Identity>,
+        known: Vec<Option<Identity>>,
+        hand_size: usize,
+        allows: impl Fn(usize, Identity) -> bool,
+    ) -> Result<Self, String> {
         let mut hidden = Vec::new();
         for (order, maybe_id) in known.iter().enumerate() {
             if let Some(id) = maybe_id {
@@ -33,7 +44,7 @@ impl Sampler {
                 hidden.push(order);
             }
         }
-        if hidden.len() > obs.hand_size || hidden.len() > 6 {
+        if hidden.len() > hand_size || hidden.len() > 6 {
             return Err("unrevealed orders exceed the maximum hand size".into());
         }
         let full = (1 << hidden.len()) - 1;
@@ -41,7 +52,7 @@ impl Sampler {
             .iter()
             .map(|&id| {
                 hidden.iter().enumerate().fold(0, |mask, (slot, &order)| {
-                    mask | (usize::from(state.deck[order].possible.contains(id)) << slot)
+                    mask | (usize::from(allows(order, id)) << slot)
                 })
             })
             .collect();
