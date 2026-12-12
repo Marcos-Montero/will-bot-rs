@@ -43,6 +43,19 @@ jobs:
         run: |
           node --test oracle/upstream-suite/legal.test.mjs
           node oracle/compare.mjs --input oracle/upstream-suite/gate.ndjson --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+      - name: Reconstruct and compare the pinned upstream H-Group suite
+        run: |
+          suite="$RUNNER_TEMP/will-upstream"
+          git init -q "$suite"
+          git -C "$suite" fetch -q --depth=1 https://github.com/will-hanabi-bot/hanabi-bot.git 7fe96649b09476ed6f5b8f5bd53004ced3b3b396
+          node oracle/upstream-suite/collect.mjs --upstream "$suite" --out "$suite/turns.ndjson" --views "$suite/views.ndjson"
+          test "$(wc -l < "$suite/turns.ndjson")" -eq 169
+          test "$(wc -l < "$suite/views.ndjson")" -eq 337
+          node oracle/upstream-suite/reference.mjs --input "$suite/turns.ndjson" --out "$suite/expected.ndjson"
+          node oracle/compare.mjs --input "$suite/expected.ndjson" --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+          node oracle/upstream-suite/views.mjs --input "$suite/views.ndjson" --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm --equivalence
+          node oracle/upstream-suite/views.mjs --input "$suite/views.ndjson" --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm --filter 'level-10.js:278/'
+          node oracle/upstream-suite/views.mjs --input "$suite/views.ndjson" --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm --filter 'clandestine-finesses.js:133/'
       - name: Compare compatible samples and forced-action rollouts
         run: node scripts/check-rollouts.mjs
       - name: Compare every decision and final score over five full deterministic forecasts

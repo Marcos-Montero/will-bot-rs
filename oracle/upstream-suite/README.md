@@ -25,6 +25,13 @@ node oracle/compare.mjs --input /tmp/expected.ndjson --native target/release/wil
 node oracle/upstream-suite/views.mjs --input /tmp/views.ndjson --native target/release/will-bot
 ```
 
+CI fetches the pinned upstream Git object, reconstructs all 169 acting and 337
+nonacting observations, and requires the complete JS, native and WASM results
+to agree on every acting turn. The nonacting run requires native/WASM equality
+for all views and reports differences from JS. The H10 layered finesse in `level-10.js:278`
+and the H5 clandestine alternative in `clandestine-finesses.js:133` also
+require exact JavaScript beliefs from every reconstructed seat.
+
 The two comparison commands return nonzero for any mismatch. Each report gives
 the fixture path and setup line, completed turns, observer, and a hash of the
 observation. Use `--filter <substring>` on a comparison to replay a particular
@@ -103,3 +110,8 @@ complete comparisons. Across the 337 nonacting views, native agrees with JS
 on 290 belief snapshots and 337 lists of chop moves.
 
 At `4e28168b658fbe99dba57f09ee8d09449c7ad1ac`, both targets reproduced 166 JS actions, 168 reasons, 159 private snapshots and all 169 chop lists, with 157 complete comparisons. They matched JS on 312 of 337 nonacting private snapshots and every nonacting chop list. The compiled targets agreed on every field in both suites.
+
+At `fc5170d865789b360de02ae619d58f4f612e3fd5`, the native binary and WASM
+match JavaScript on every field in all 169 acting positions. In the 337
+nonacting observations they match JS on 324 private belief snapshots and all
+337 chop-move lists. Native and WASM agree on every field in both sets.

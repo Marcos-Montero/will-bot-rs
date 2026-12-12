@@ -272,6 +272,13 @@ for (const [name, run] of engines) {
     ["base-5p-4c-h2-s1600", 22, {type:2,target:1,value:2}, "finesse-clue"],
     // The same blue bluff can point to rainbow two or green three.
     ["rainbow-4p-4c-h11-s1501", 21, {type:2,target:3,value:0}, "finesse-clue"],
+    // A critical rainbow four is already a chop save. It does not activate
+    // the competing rainbow-three finesse or turn the clue into a play clue.
+    ["rainbow-3p-4c-h2-s1301", 36, {type:2,target:2,value:1}, "save"],
+    // Connecting the last red rank via a bluff cannot imply a red six.
+    ["rainbow-4p-4c-h14-s1501", 26, {type:3,target:1,value:5}, "save"],
+    // The rank-three trash focus promises our intervening green three.
+    ["rainbow-4p-4c-h14-s1501", 53, {type:0,target:46}, "finesse-play"],
     // A visible prompt supplies rainbow 4 after the already known rainbow 3.
     ["rainbow-4p-4c-h2-s1501", 60, {type:3,target:3,value:4}, "efficient-clue"],
     // At H1 the other play has released the hypothetical purple finesse.
