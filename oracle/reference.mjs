@@ -21,7 +21,8 @@ export async function reference(observation) {
   const game = replay(observation);
   if (game.state.currentPlayerIndex !== observation.seat) throw Error("Actor differs from observer.");
   const beliefs = inspect(game);
+  const chopMoved = game.state.hands.flat().filter(o => game.common.thoughts[o].status === "chop moved").sort((a,b) => a-b);
   let reason;
   const action = await game.take_action(selected => { reason = selected; });
-  return { action, reason, beliefs };
+  return { action, reason, beliefs, chopMoved };
 }

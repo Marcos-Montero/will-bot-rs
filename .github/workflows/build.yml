@@ -19,14 +19,22 @@ jobs:
       - name: Install matching WASM bindings generator
         run: cargo install --locked wasm-bindgen-cli --version 0.2.130
       - run: scripts/build-wasm.sh
-      - name: Require corresponding source
-        run: test -s dist/source.tar.gz
+      - name: Reproduce WASM offline from the corresponding source
+        run: |
+          source_dir="$(mktemp -d)"
+          tar -xzf dist/source.tar.gz -C "$source_dir"
+          (cd "$source_dir/will-bot-rs" && CARGO_NET_OFFLINE=true scripts/build-wasm.sh)
+          cmp dist/will_bot_rs_bg.wasm "$source_dir/will-bot-rs/dist/will_bot_rs_bg.wasm"
       - name: Compare module worker in Chrome with native binary
         run: node scripts/browser-smoke.mjs
       - name: Compare native and WASM across variants, seats, and levels
         run: >-
           node oracle/compare.mjs --matrix --turns 2 --equivalence
           --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+      - name: Require parity on named convention and endgame regressions
+        run: >-
+          node oracle/regressions.mjs --native target/release/will-bot
+          --wasm dist/will_bot_rs_bg.wasm
       - uses: actions/upload-artifact@v4
         with:
           name: will-bot-rs-browser-${{ github.sha }}

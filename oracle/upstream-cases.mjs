@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// H-Group convention positions use newest-first hand notation as in the
+// upstream suite. The referee materializes the rest from the standard deck.
+import { parseCards, seededDeck, Table } from "./table.mjs";
+
+function deal(level, hands, draws = "") {
+  const size = hands[0].split(" ").length;
+  const prefix = hands.flatMap(hand => parseCards(hand).reverse());
+  if (draws) prefix.push(...parseCards(draws));
+  const tail = seededDeck("base", 17);
+  for (const id of prefix) {
+    const index = tail.findIndex(card => card.rank === id.rank && card.suitIndex === id.suitIndex);
+    if (index < 0) throw Error("Impossible test deal");
+    tail.splice(index, 1);
+  }
+  return new Table("base", level, hands.length, size, [...prefix, ...tail]);
+}
+
+export function conventionCases() {
+  const rows = [];
+  const save = (label, table, order, status) => rows.push({ label, observation: table.observe(), order, status });
+
+  // H4 order chop move: Bob plays the second ordered one. Counterfactual at
+  // level 3 still orders the ones but does not signal a chop move.
+  for (const level of [3, 4]) {
+    const table = deal(level, ["p3 b4 y4 g2 r5", "g3 p4 y1 r1 b4"], "p2");
+    table.move({ type: 3, target: 1, value: 1 });
+    table.move({ type: 0, target: 7 });
+    save("ocm-h" + level, table, 0, level >= 4 ? "chop moved" : undefined);
+  }
+
+  // Five one unsaved card away from chop, after the first unclued discard.
+  const five = deal(4, ["p3 b4 y4 g2 r5", "p3 y1 b2 g5 r4"], "r1");
+  five.move({ type: 3, target: 1, value: 1 });
+  five.move({ type: 1, target: 9 });
+  five.move({ type: 3, target: 1, value: 5 });
+  save("five-stall-full-tokens", five, 5, undefined);
+  const mid = deal(4, ["p3 b4 y4 g2 r5", "p3 y1 b2 g5 r4"], "r1");
+  mid.move({ type: 3, target: 1, value: 1 });
+  mid.move({ type: 3, target: 0, value: 5 });
+  mid.move({ type: 3, target: 1, value: 2 });
+  mid.move({ type: 1, target: 9 });
+  mid.move({ type: 3, target: 1, value: 5 });
+  save("five-cm-h4", mid, 5, "chop moved");
+
+  // Play a one in every suit, then clue a remaining one in the next hand.
+  // Its rank is publicly trash and the untouched older cards move off chop.
+  const trash = deal(4, ["r1 g1 p1 r4 r5", "y1 b1 b4 g3 y4"], "g2 y3 r3 b2 p1");
+  for (const order of [4, 9, 3, 8, 2]) trash.move({type:0, target:order});
+  trash.move({type:3, target:0, value:1});
+  save("trash-cm-h4", trash, 0, "chop moved");
+  // H5 "understands a fake finesse" from test/h-group/level-5.js. Rotate the
+  // original first actor to seat zero to match the browser history protocol.
+  const fake = deal(5, ["r4 r4 g4 r5 b4", "g1 b3 r2 y3 p3", "b2 g1 r3 y4 y5"], "r1");
+  fake.move({ type: 2, target: 2, value: 2 });
+  fake.move({ type: 1, target: 5 });
+  rows.push({ label: "upstream-fake-finesse", observation: fake.observe(), inference: [13, 1 << 10] });
+
+  // H5 layered finesse, from level-5/layered-finesses.js. An unrelated
+  // playable green one initially covers the connecting yellow one.
+  const layer = deal(5, ["r4 r4 g4 r5 b4", "g1 y1 r2 y3 p3", "g2 b4 y2 p4 b1"], "b1 r3 r1 y1");
+  layer.move({type: 2, target: 2, value: 1});
+  layer.move({type: 0, target: 9});
+  rows.push({ label: "upstream-hidden-layer-pending", observation: layer.observe(), inference: [12, 1 << 6] });
+  layer.move({type: 1, target: 10});
+  // The wire protocol starts at eight tokens. Spend a token on a side clue
+  // when the original setup would discard from its initial seven-token game.
+  layer.move({type: 3, target: 2, value: 4});
+  layer.move({type: 0, target: 8});
+  rows.push({ label: "upstream-hidden-layer-demonstrated", observation: layer.observe(), inference: [12, 1 << 6] });
+
+  // H11 and H13 differ in the focused blue card. Three visible copies of
+  // blue one remove blue one from our private response to the bluff.
+  for (const level of [11, 13]) {
+    const bluff = deal(level, ["p4 b1 b1 b1 y3", "y1 r4 p2 p1 g3", "r3 y2 g2 g2 " + (level === 11 ? "b2" : "b3")]);
+    bluff.move({type: 2, target: 2, value: 3});
+    rows.push({ label: "upstream-known-bluff-h" + level, observation: bluff.observe(),
+      inference: [9, [0,1,2,4].reduce((mask, suit) => mask | 1 << (5 * suit), 0)] });
+  }
+
+  // H6 "understands a tccm" vs the H5 negative control in level-6.js.
+  for (const level of [5, 6]) {
+    const tempo = deal(level, ["y4 p1 b3 g2 p4", "r1 r2 g4 r5 b4", "g1 b3 r2 y3 p3"], "y5");
+    tempo.move({type: 2, target: 1, value: 0});
+    tempo.move({type: 0, target: 9});
+    tempo.move({type: 3, target: 1, value: 2});
+    save("upstream-tempo-h" + level, tempo, 5, level >= 6 ? "chop moved" : undefined);
+  }
+
+  return rows;
+}

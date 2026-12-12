@@ -1,0 +1,323 @@
+//! Order, trash and five chop moves. Adapted from Will-Bot 1.12.0
+//! h-group/action-helper.js, interpret-play.js and clue-interpretation/interpret-cm.js.
+use std::cmp::Reverse;
+
+use super::beliefs::Game;
+use crate::model::{Clue, Event, Identity, IdentitySet};
+
+pub enum ChopMove {
+    Order(usize),
+    Clue {
+        saved: Vec<usize>,
+        trash: Vec<usize>,
+    },
+}
+
+impl ChopMove {
+    pub fn apply(self, game: &mut Game) {
+        match self {
+            Self::Order(order) => game.thoughts[order].chop_moved = true,
+            Self::Clue { saved, trash } => {
+                for order in trash {
+                    let card = &mut game.thoughts[order];
+                    card.inferred = card
+                        .possible
+                        .iter()
+                        .filter(|id| game.state.is_basic_trash(*id))
+                        .collect();
+                }
+                for order in saved {
+                    let inferred = game.thoughts[order]
+                        .inferred
+                        .iter()
+                        .filter(|&id| !trash_identity(game, order, id))
+                        .collect();
+                    game.thoughts[order].inferred = inferred;
+                    game.thoughts[order].chop_moved = true;
+                }
+            }
+        }
+    }
+}
+
+fn trash_identity(game: &Game, order: usize, id: Identity) -> bool {
+    game.state.is_basic_trash(id)
+        || game.state.hands.iter().flatten().any(|&other| {
+            let c = &game.state.deck[other];
+            let t = &game.thoughts[other];
+            other != order
+                && c.identity.is_none_or(|visible| visible == id)
+                && (c.clued || t.chop_moved || t.finesse.is_some())
+                && t.inferred.only() == Some(id)
+        })
+}
+
+/// The upstream order_1s tie breaks use physical draw order for starting cards
+/// and fresh draws in opposite directions.
+pub fn ordered_ones(game: &Game, orders: &[usize]) -> Vec<usize> {
+    let mut ones: Vec<_> = orders
+        .iter()
+        .copied()
+        .filter(|&order| {
+            let c = &game.state.deck[order];
+            !c.clues.is_empty()
+                && c.clues
+                    .iter()
+                    .all(|r| r.clue == (Clue { kind: 1, value: 1 }))
+        })
+        .collect();
+    ones.sort_by_key(|&order| {
+        let c = &game.state.deck[order];
+        let t = &game.thoughts[order];
+        let fresh = order >= game.state.hand_size * game.state.player_count();
+        let moved = t.chop_moved || t.was_chop_moved;
+        let age = if moved || t.first_chop || fresh {
+            usize::MAX - order
+        } else {
+            order
+        };
+        (
+            Reverse(c.clues[0].turn),
+            t.finesse.is_none(),
+            t.finesse.unwrap_or(0),
+            moved,
+            !moved && !t.first_chop,
+            !moved && !t.first_chop && !fresh,
+            age,
+        )
+    });
+    ones
+}
+
+/// Use the pre-event hand: the old chop is lost when the new clue registers,
+/// and a played rank one must still be in hand for check_ocm.
+pub fn interpret(
+    game: &Game,
+    event: &Event,
+    focus: Option<(usize, bool, bool)>,
+) -> Option<ChopMove> {
+    let state = &game.state;
+    if game.level < 4 {
+        return None;
+    }
+    match (event, focus) {
+        (
+            Event::Play {
+                player_index,
+                order,
+                rank: 1,
+                ..
+            },
+            _,
+        ) => {
+            let ordered = ordered_ones(game, state.hands.get(*player_index)?);
+            let offset = ordered.iter().position(|o| o == order)?;
+            let target = (player_index + offset) % state.player_count();
+            (target != *player_index)
+                .then(|| game.chop(target))
+                .flatten()
+                .map(ChopMove::Order)
+        }
+        (
+            Event::Clue {
+                giver,
+                target,
+                clue,
+                list,
+            },
+            Some((focus, _, false)),
+        ) if !state.in_endgame() => {
+            let hand = &state.hands[*target];
+            let fresh: Vec<_> = list
+                .iter()
+                .copied()
+                .filter(|&o| !state.deck[o].clued)
+                .collect();
+            let oldest = hand.iter().rposition(|o| fresh.contains(o))?;
+            let possible = state.deck[focus]
+                .possible
+                .intersect(clue.possibilities(state.variant));
+            let useful: IdentitySet = possible
+                .iter()
+                .filter(|&id| !trash_identity(game, focus, id))
+                .collect();
+            let one_unseen = useful.only().is_some_and(|id| {
+                id.copies() - state.discard_stacks[id.suit_index as usize][id.rank as usize - 1]
+                    == 1
+                    && ((*target == state.seat && !game.thoughts[focus].possible.contains(id))
+                        || (*target != state.seat
+                            && *giver != state.seat
+                            && state.hands[state.seat]
+                                .iter()
+                                .any(|&o| game.thoughts[o].possible.contains(id))))
+            });
+            if useful.is_empty() || game.level >= 14 && one_unseen {
+                let saved: Vec<_> = hand[oldest + 1..]
+                    .iter()
+                    .copied()
+                    .filter(|&o| !state.deck[o].clued && !game.thoughts[o].chop_moved)
+                    .collect();
+                if !saved.is_empty() {
+                    return Some(ChopMove::Clue {
+                        saved,
+                        trash: fresh,
+                    });
+                }
+            }
+            if *clue != (Clue { kind: 1, value: 5 }) || game.early_game {
+                return None;
+            }
+            if state.clue_tokens == 8 && state.turn != 0 && !game.thoughts[focus].chop_moved {
+                return None;
+            }
+            let chop = game.chop(*target)?;
+            let chop_index = hand.iter().position(|&o| o == chop)?;
+            let left = hand[..=chop_index]
+                .iter()
+                .rposition(|o| fresh.contains(o))?;
+            let distance = hand[left..chop_index]
+                .iter()
+                .filter(|&&o| !state.deck[o].clued)
+                .count();
+            if distance == 1
+                && state.deck[chop]
+                    .possible
+                    .iter()
+                    .any(|id| !trash_identity(game, chop, id))
+            {
+                Some(ChopMove::Clue {
+                    saved: vec![chop],
+                    trash: vec![],
+                })
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Snapshot the common information *before* a tempo clue. After interpreting
+/// the clue its value depends on how much the hypothetical stacks increased.
+pub struct Tempo {
+    focus: usize,
+    chop: usize,
+    stacks: Vec<u8>,
+    unknown: u32,
+    old_blind: u64,
+    can_prompt: IdentitySet,
+}
+
+impl Tempo {
+    pub fn before(game: &Game, event: &Event, focus: Option<(usize, bool, bool)>) -> Option<Self> {
+        let Event::Clue {
+            target, list, clue, ..
+        } = event
+        else {
+            return None;
+        };
+        let (focus, _, _) = focus?;
+        let state = &game.state;
+        if state.level < 6 || state.player_count() < 3 || state.in_endgame() {
+            return None;
+        }
+        let chop = game.chop(*target)?;
+        let common = &game.common;
+        for &order in list {
+            if state.deck[order].clued {
+                continue;
+            }
+            let possible = common.thoughts[order]
+                .possible
+                .intersect(clue.possibilities(state.variant));
+            if possible.iter().any(|id| !trash_identity(game, order, id)) {
+                return None;
+            }
+        }
+        let can_prompt = IdentitySet::all(state.variant)
+            .iter()
+            .filter(|&id| {
+                let prompt = state.hands[*target].iter().copied().find(|&o| {
+                    let t = &common.thoughts[o];
+                    let c = &state.deck[o];
+                    c.clued
+                        && t.possible.contains(id)
+                        && t.info_lock.is_none_or(|s| s.contains(id))
+                        && t.inferred.only().is_none_or(|i| i == id)
+                        && c.clues.iter().any(|record| record.clue.matches(id))
+                });
+                prompt.is_none_or(|order| order == focus)
+            })
+            .collect();
+        let old_blind = state
+            .hands
+            .iter()
+            .flatten()
+            .filter(|&&o| common.thoughts[o].finesse.is_some())
+            .fold(0, |mask, &order| mask | (1 << order));
+        Some(Self {
+            focus,
+            chop,
+            stacks: common.hypo_stacks.clone(),
+            unknown: common.unknown_plays.count_ones(),
+            old_blind,
+            can_prompt,
+        })
+    }
+
+    pub fn apply(self, game: &mut Game) {
+        let state = &game.state;
+        let common = &mut game.common;
+        let score = |stacks: &[u8], unknown: u32| {
+            stacks.iter().map(|&x| u32::from(x)).sum::<u32>() + unknown
+        };
+        if common
+            .hypo_stacks
+            .iter()
+            .zip(&self.stacks)
+            .any(|(after, before)| after < before)
+            || score(&common.hypo_stacks, common.unknown_plays.count_ones())
+                != score(&self.stacks, self.unknown) + 1
+        {
+            return;
+        }
+        if common.unknown_plays & (1 << self.focus) == 0
+            && state.deck[self.focus]
+                .identity
+                .is_some_and(|id| common.hypo_stacks[usize::from(id.suit_index)] < id.rank)
+        {
+            return;
+        }
+        let focused = &common.thoughts[self.focus];
+        if focused.inferred.intersect(self.can_prompt).is_empty()
+            && !focused.inferred.only().is_some_and(|id| id.rank == 5)
+        {
+            return;
+        }
+        if state
+            .hands
+            .iter()
+            .flatten()
+            .any(|&o| common.thoughts[o].finesse.is_some() && self.old_blind & (1 << o) == 0)
+        {
+            return;
+        }
+        let inferred = common.thoughts[self.chop]
+            .inferred
+            .iter()
+            .filter(|&id| {
+                !state.is_basic_trash(id)
+                    && !state.hands.iter().flatten().any(|&o| {
+                        o != self.chop
+                            && common.thoughts[o].inferred.only() == Some(id)
+                            && state.deck[o].identity.is_none_or(|c| c == id)
+                            && (state.deck[o].clued
+                                || common.thoughts[o].finesse.is_some()
+                                || common.thoughts[o].chop_moved)
+                    })
+            })
+            .collect();
+        common.thoughts[self.chop].inferred = inferred;
+        common.thoughts[self.chop].chop_moved = true;
+    }
+}

@@ -1,14 +1,65 @@
 // Ported from Will-Bot JS 1.12.0. SPDX-License-Identifier: GPL-3.0-only
-use super::connections::Connections;
+use super::{connections::Connections, elimination::View};
 use crate::model::{Clue, Event, Identity, IdentitySet, Observation, State};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Thought {
     pub possible: IdentitySet,
     pub inferred: IdentitySet,
     pub chop_moved: bool,
+    pub was_chop_moved: bool,
     pub finesse: Option<usize>,
     pub first_chop: bool,
+    pub focused: bool,
+    pub reset: bool,
+    pub known: bool,
+    pub rewind_face: Option<Identity>,
+    pub hidden: bool,
+    pub gd: bool,
+    pub called_to_play: bool,
+    pub info_lock: Option<IdentitySet>,
+}
+
+impl Thought {
+    pub fn new(possible: IdentitySet) -> Self {
+        Self {
+            possible,
+            inferred: possible,
+            chop_moved: false,
+            was_chop_moved: false,
+            finesse: None,
+            first_chop: false,
+            focused: false,
+            reset: false,
+            known: false,
+            rewind_face: None,
+            hidden: false,
+            gd: false,
+            called_to_play: false,
+            info_lock: None,
+        }
+    }
+    pub fn possibilities(&self) -> IdentitySet {
+        if self.inferred.is_empty() {
+            self.possible
+        } else {
+            self.inferred
+        }
+    }
+    pub fn touched(&self, clued: bool) -> bool {
+        clued || self.known || self.gd || self.called_to_play || self.finesse.is_some()
+    }
+    pub fn reset_inferences(&mut self) {
+        self.known = false;
+        self.reset = true;
+        let locked = self
+            .info_lock
+            .map(|set| set.intersect(self.possible))
+            .filter(|set| !set.is_empty());
+        self.inferred = locked.unwrap_or(self.possible);
+        self.finesse = None;
+        self.info_lock = Some(self.inferred);
+    }
 }
 
 #[derive(Clone)]
@@ -16,7 +67,14 @@ pub struct Game {
     pub state: State,
     pub thoughts: Vec<Thought>,
     pub level: u8,
+    pub early_game: bool,
+    pub discard_state: Option<super::discard::DiscardState>,
+    pub dda: Option<Identity>,
     pub connections: Connections,
+    pub common: View,
+    pub(super) rewind_enabled: bool,
+    pub(super) identifications: Vec<(usize, Identity)>,
+    pub players: Vec<View>,
 }
 
 pub fn select(set: IdentitySet, f: impl Fn(Identity) -> bool) -> IdentitySet {
@@ -34,6 +92,15 @@ impl Game {
             thoughts: Vec::new(),
             level: obs.level,
             connections: Connections::default(),
+            early_game: true,
+            discard_state: None,
+            dda: None,
+            common: View::new(obs.variant, None),
+            rewind_enabled: true,
+            identifications: vec![],
+            players: (0..obs.player_count)
+                .map(|p| View::new(obs.variant, Some(p)))
+                .collect(),
         };
         for event in &obs.events {
             game.apply(event)?;
@@ -43,9 +110,7 @@ impl Game {
 
     pub fn chop(&self, seat: usize) -> Option<usize> {
         self.state.hands[seat].iter().rev().copied().find(|&o| {
-            !self.state.deck[o].clued
-                && !self.thoughts[o].chop_moved
-                && self.thoughts[o].finesse.is_none()
+            !self.thoughts[o].touched(self.state.deck[o].clued) && !self.thoughts[o].chop_moved
         })
     }
 
@@ -76,17 +141,34 @@ impl Game {
         }
     }
 
-    pub fn playable(&self, o: usize) -> bool {
-        let poss = self.possibilities(o);
-        !poss.is_empty() && poss.iter().all(|id| self.state.is_playable(id))
+    pub fn common_possibilities(&self, order: usize) -> IdentitySet {
+        self.common.thoughts[order].possibilities()
+    }
+    pub fn player_possibilities(&self, player: usize, order: usize) -> IdentitySet {
+        self.players[player].thoughts[order].possibilities()
     }
 
+    pub fn playable(&self, o: usize) -> bool {
+        self.players[self.state.seat].playable(&self.state, o)
+    }
     pub fn trash(&self, o: usize) -> bool {
-        let poss = self.possibilities(o);
-        !poss.is_empty() && poss.iter().all(|id| self.state.is_basic_trash(id))
+        self.players[self.state.seat].trash(&self.state, o)
     }
 
     pub fn apply(&mut self, event: &Event) -> Result<(), String> {
+        if let Some((order, id)) =
+            super::rewind::required(self, event).filter(|_| self.rewind_enabled)
+        {
+            // Validate card ownership, legal event kind and reveal against the
+            // unrevised history before using its identity to reinterpret it.
+            self.state.clone().apply(event)?;
+            *self = super::rewind::own_reveal(self, order, id, event)?;
+            return Ok(());
+        }
+        self.apply_event(event)
+    }
+
+    pub(super) fn apply_event(&mut self, event: &Event) -> Result<(), String> {
         // Focus is defined on the hand *before* this clue changes its chop.
         let focused = match event {
             Event::Clue { target, list, .. }
@@ -98,19 +180,70 @@ impl Game {
             }
             _ => None,
         };
+        let cm = super::chop_moves::interpret(self, event, focused);
+        let tempo = super::chop_moves::Tempo::before(self, event, focused);
+        let discard = super::discard::Discard::before(self, event);
         self.state.apply(event)?;
-        if let Event::Draw { order, .. } = event {
-            let possible = self.state.deck[*order].possible;
-            self.thoughts.push(Thought {
-                possible,
-                inferred: possible,
-                chop_moved: false,
-                finesse: None,
-                first_chop: false,
-            });
+        if matches!(
+            event,
+            Event::Play { .. } | Event::Discard { .. } | Event::Clue { .. }
+        ) {
+            self.dda = None;
+            self.discard_state = None;
         }
-        self.eliminate();
-        if let (
+        if let Event::Discard {
+            order,
+            failed: false,
+            ..
+        } = event
+        {
+            if !self.state.deck[*order].clued {
+                self.early_game = false;
+            }
+        }
+        let mut patches = match event {
+            Event::Clue { target, .. } => self.state.hands[*target]
+                .iter()
+                .fold(0u64, |mask, &o| mask | (1 << o)),
+            Event::Play { order, .. } | Event::Discard { order, .. } => 1 << order,
+            _ => 0,
+        };
+        let old_common = self.common.thoughts.clone();
+        if matches!(event, Event::Draw { .. }) {
+            self.common.draw();
+            for view in &mut self.players {
+                view.draw();
+            }
+        }
+        if let Event::Clue { target, list, .. } = event {
+            for &o in &self.state.hands[*target] {
+                let c = &mut self.common.thoughts[o];
+                if list.contains(&o) && c.chop_moved && self.state.deck[o].clues.len() == 1 {
+                    c.chop_moved = false;
+                    c.was_chop_moved = true;
+                }
+                c.possible = c.possible.intersect(self.state.deck[o].possible);
+                c.inferred = c.inferred.intersect(c.possible);
+                if c.inferred.is_empty() && !c.reset {
+                    c.reset_inferences();
+                }
+            }
+        }
+        if let Event::Play { order, .. } | Event::Discard { order, .. } = event {
+            let c = &mut self.common.thoughts[*order];
+            c.possible = self.state.deck[*order].possible;
+            c.inferred = c.inferred.intersect(c.possible);
+        }
+        self.common.card_elim(&self.state);
+        self.common.good_touch(&self.state);
+        self.common.refresh_links(&self.state);
+        // Interpretation operates on the common thought model. The observed
+        // private beliefs are restored from the resulting team updates below.
+        let before_interp = self.common.thoughts.clone();
+        std::mem::swap(&mut self.thoughts, &mut self.common.thoughts);
+        if let Some(cm) = cm {
+            cm.apply(self);
+        } else if let (
             Event::Clue {
                 giver,
                 target,
@@ -122,54 +255,117 @@ impl Game {
         {
             self.interpret(*giver, *target, *clue, list, o, chop, old);
         }
-        self.connections
-            .update(&self.state, &mut self.thoughts, event, focused);
-        Ok(())
-    }
-
-    fn eliminate(&mut self) {
-        let state = &self.state;
-        let mut possible: Vec<_> = state.deck.iter().map(|c| c.possible).collect();
-        loop {
-            let mut known = [0u8; 30];
-            let mut hidden_from = [0u8; 30];
-            for card in &state.deck {
-                if let Some(id) = card.identity.or_else(|| possible[card.order].only()) {
-                    let i = usize::from(id.suit_index * 5 + id.rank - 1);
-                    known[i] += 1;
-                    if possible[card.order].len() > 1 {
-                        hidden_from[i] |= 1 << card.owner;
+        if let Some((o, _, _)) = focused {
+            self.thoughts[o].focused = true;
+        }
+        for (o, (before, after)) in before_interp.iter().zip(&self.thoughts).enumerate() {
+            if before != after {
+                patches |= 1 << o;
+            }
+        }
+        std::mem::swap(&mut self.thoughts, &mut self.common.thoughts);
+        self.common.good_touch(&self.state);
+        self.common.refresh_links(&self.state);
+        let restore = match event {
+            Event::Discard {
+                order,
+                suit_index,
+                rank,
+                ..
+            } if self.state.deck[*order].clued => {
+                let id = Identity {
+                    suit_index: *suit_index,
+                    rank: *rank,
+                };
+                (!self.state.is_basic_trash(id)
+                    && !self
+                        .state
+                        .hands
+                        .iter()
+                        .flatten()
+                        .any(|&o| self.common.thoughts[o].possibilities().only() == Some(id)))
+                .then_some(id)
+            }
+            _ => None,
+        };
+        if let Some(id) = restore {
+            self.common.restore(id);
+        }
+        let before_discard = self.common.thoughts.clone();
+        if let Some(discard) = discard {
+            discard.apply(self);
+        }
+        self.common.update_stacks(&self.state);
+        if let Some(tempo) = tempo {
+            tempo.apply(self);
+        }
+        for (o, (before, after)) in before_discard.iter().zip(&self.common.thoughts).enumerate() {
+            if before != after {
+                patches |= 1 << o;
+            }
+        }
+        for view in &mut self.players {
+            if let Some(id) = restore {
+                view.restore(id);
+            }
+            for (o, common) in self.common.thoughts.iter().enumerate() {
+                if patches & (1 << o) == 0 {
+                    continue;
+                }
+                let private = &mut view.thoughts[o];
+                let possible = private.possible.intersect(common.possible);
+                if let Some(old) = old_common.get(o) {
+                    if old.finesse != common.finesse {
+                        private.finesse = common.finesse;
+                    }
+                    if old.focused != common.focused {
+                        private.focused = common.focused;
+                    }
+                    if old.known != common.known {
+                        private.known = common.known;
+                    }
+                    if old.hidden != common.hidden {
+                        private.hidden = common.hidden;
+                    }
+                    if old.gd != common.gd {
+                        private.gd = common.gd;
+                    }
+                    if old.called_to_play != common.called_to_play {
+                        private.called_to_play = common.called_to_play;
+                    }
+                    if old.chop_moved != common.chop_moved {
+                        private.chop_moved = common.chop_moved;
+                    }
+                    if old.was_chop_moved != common.was_chop_moved {
+                        private.was_chop_moved = common.was_chop_moved;
+                    }
+                    if old.first_chop != common.first_chop {
+                        private.first_chop = common.first_chop;
+                    }
+                    if old.info_lock != common.info_lock {
+                        private.info_lock = common.info_lock;
+                    }
+                    if old.reset != common.reset {
+                        private.reset = common.reset;
                     }
                 }
+                private.possible = possible;
+                private.inferred = common.inferred.intersect(possible);
             }
-            let mut changed = false;
-            for hand in &state.hands {
-                for &o in hand {
-                    let card = &state.deck[o];
-                    let visible = card.identity.or_else(|| possible[o].only());
-                    let next = select(possible[o], |id| {
-                        let i = usize::from(id.suit_index * 5 + id.rank - 1);
-                        known[i] < id.copies()
-                            || visible == Some(id)
-                            || hidden_from[i] & (1 << card.owner) != 0
-                    });
-                    changed |= possible[o] != next;
-                    possible[o] = next;
-                }
-            }
-            if !changed {
-                break;
-            }
+            view.card_elim(&self.state);
+            view.good_touch(&self.state);
+            view.refresh_links(&self.state);
+            view.update_stacks(&self.state);
         }
-        for &o in state.hands.iter().flatten() {
-            let t = &mut self.thoughts[o];
-            t.possible = possible[o];
-            t.inferred = t.inferred.intersect(t.possible);
-            if t.inferred.is_empty() {
-                t.inferred = t.possible;
-                t.finesse = None;
-            }
-        }
+        self.thoughts
+            .clone_from(&self.players[self.state.seat].thoughts);
+        self.connections
+            .update(&self.state, &mut self.thoughts, event, focused);
+        self.players[self.state.seat]
+            .thoughts
+            .clone_from(&self.thoughts);
+        self.players[self.state.seat].update_stacks(&self.state);
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -192,34 +388,8 @@ impl Game {
                     || (clue.kind == 1 && id.rank == 2 && !self.state.is_basic_trash(id))
             }));
         }
-        // Every intervening player can see the focus except its owner. A blind
-        // response must be inferred from that view, never from their own draw.
-        if self.level >= 2 && !old && !chop {
-            if let Some(id) = self.state.deck[o].identity {
-                let next_rank = self.state.stacks[usize::from(id.suit_index)] + 1;
-                if id.rank == next_rank + 1 {
-                    let needed = Identity {
-                        suit_index: id.suit_index,
-                        rank: next_rank,
-                    };
-                    let mut seat = (giver + 1) % self.state.hands.len();
-                    while seat != target {
-                        let connector = self.state.hands[seat].iter().copied().find(|&n| {
-                            !self.state.deck[n].clued && self.thoughts[n].finesse.is_none()
-                        });
-                        if let Some(n) = connector.filter(|&n| {
-                            self.state.deck[n].identity.is_none_or(|v| v == needed)
-                                && self.thoughts[n].possible.contains(needed)
-                        }) {
-                            self.thoughts[n].inferred = IdentitySet::singleton(needed);
-                            self.thoughts[n].finesse = Some(self.state.turn);
-                            direct = direct.union(IdentitySet::singleton(id));
-                            break;
-                        }
-                        seat = (seat + 1) % self.state.hands.len();
-                    }
-                }
-            }
+        if !old {
+            direct = super::focus::connected(self, giver, target, clue, list, o, chop, direct);
         }
         if !direct.is_empty() && !old {
             self.thoughts[o].inferred = direct;

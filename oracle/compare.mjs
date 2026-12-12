@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { spawnSync } from "node:child_process";
+import { createReadStream } from "node:fs";
+import { createInterface } from "node:readline";
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -9,7 +11,7 @@ import { cases } from "./cases.mjs";
 const { values } = parseArgs({ options: {
   matrix: { type: "boolean" }, turns: { type: "string", default: "2" }, seed: { type: "string", default: "1200" },
   filter: { type: "string", default: "" }, native: { type: "string" }, wasm: { type: "string" },
-  dump: { type: "boolean" }, equivalence: { type: "boolean" },
+  input: { type: "string" }, dump: { type: "boolean" }, equivalence: { type: "boolean" },
 } });
 if (!values.native && !values.wasm && !values.dump) throw Error("Specify --native PATH, --wasm PATH or --dump.");
 if (values.equivalence && !(values.native && values.wasm)) throw Error("--equivalence requires both --native and --wasm.");
@@ -18,12 +20,23 @@ if (!(Number.isSafeInteger(turns) && turns > 0) || !(Number.isInteger(seed) && s
   throw Error("Expected positive --turns and unsigned 32-bit --seed.");
 }
 const rows = [];
-for await (const row of cases({ matrix: values.matrix, turns, seed, filter: values.filter })) {
+async function* savedCases(path) {
+  const lines = createInterface({input:createReadStream(path),crlfDelay:Infinity});
+  for await (const line of lines) {
+    if (!line.trim()) continue;
+    const row = JSON.parse(line);
+    if (row.id.includes(values.filter)) yield row;
+  }
+}
+const corpus = values.input
+  ? savedCases(values.input)
+  : cases({ matrix: values.matrix, turns, seed, filter: values.filter });
+for await (const row of corpus) {
   if (values.dump) console.log(JSON.stringify(row));
   rows.push(row);
 }
 if (!rows.length) throw Error("No matching observations.");
-const requests = rows.flatMap(({ observation }) => [observation, { op: "inspect", observation }]);
+const requests = rows.flatMap(({ observation }) => [observation, { op: "inspect", observation }, { op: "inspect-conventions", observation }]);
 const outputs = {};
 if (values.native) {
   const process = spawnSync(resolve(values.native), [], {
@@ -49,10 +62,10 @@ for (const responses of Object.values(outputs)) {
 }
 
 function compare(name, expected, actual, required = true) {
-  const matched = { action: 0, reason: 0, beliefs: 0, all: 0 };
+  const matched = { action: 0, reason: 0, beliefs: 0, chopMoved: 0, all: 0 };
   for (const [index, { id }] of rows.entries()) {
     const want = expected[index], got = actual[index];
-    const fields = ["action", "reason", "beliefs"];
+    const fields = ["action", "reason", "beliefs", "chopMoved"];
     const different = fields.filter(field => {
       if (!isDeepStrictEqual(want[field], got[field])) return true;
       matched[field]++;
@@ -73,8 +86,11 @@ function compare(name, expected, actual, required = true) {
 
 function replies(list) {
   return rows.map((_, i) => {
-    const decision = list[2 * i], inspection = list[2 * i + 1];
-    return { ...decision, beliefs: inspection.beliefs, error: decision.error ?? inspection.error };
+    const [decision, inspection, conventions] = list.slice(3*i, 3*i+3);
+    const error = decision.error ?? inspection.error ?? conventions.error ?? (
+      !decision.action || typeof decision.reason !== "string" || !Array.isArray(inspection.beliefs) || !Array.isArray(conventions.chopMoved)
+        ? "Malformed engine response" : undefined);
+    return { ...decision, beliefs: inspection.beliefs, chopMoved: conventions.chopMoved, error };
   });
 }
 const expected = rows.map(row => row.expected);

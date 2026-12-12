@@ -173,6 +173,19 @@ impl State {
         Ok(())
     }
 
+    /// Reconstruct the interpreter at a previous turn using an identity that has
+    /// since become public. This is only used inside a replay up to its reveal.
+    pub(crate) fn identify_for_rewind(&mut self, order: usize, id: Identity) -> Result<(), String> {
+        let card = self.deck.get(order).ok_or("rewind precedes draw")?;
+        if card.identity.is_none() {
+            self.record_identity(id)?;
+            self.deck[order].identity = Some(id);
+        } else if card.identity != Some(id) {
+            return Err("inconsistent rewind identity".into());
+        }
+        Ok(())
+    }
+
     fn after_action(&mut self, replaced: bool) {
         if let Some(turns) = &mut self.endgame_turns {
             *turns -= 1;

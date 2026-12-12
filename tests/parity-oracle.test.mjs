@@ -73,3 +73,13 @@ test("H5 four-seat empty deck completes four final moves with a legal offer on e
   assert.equal(table.remainingTurns, 0);
   assert.ok(table.stacks.reduce((acc, n) => acc + n, 0) >= 17);
 });
+
+import { conventionCases } from "../oracle/upstream-cases.mjs";
+
+for (const { label, observation, order, status, inference } of conventionCases()) {
+  test(label, () => {
+    const game = replay(observation);
+    if (inference) assert.equal(game.me.thoughts[inference[0]].inferred.value, inference[1]);
+    else assert.equal(game.common.thoughts[order].status, status);
+  });
+}

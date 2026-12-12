@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { readFileSync } from "node:fs";
 import { Table, parseCards, seededDeck } from "./table.mjs";
+import { conventionCases } from "./upstream-cases.mjs";
 import { reference } from "./reference.mjs";
 
 export const levels = [1,2,3,4,5,6,7,8,9,10,11,13,14];
@@ -54,10 +55,14 @@ export async function* cases({ matrix = false, turns = 2, seed = 1200, filter = 
       }
     }
   }
-  for (const { label, observation } of upstreamFocusCases()) {
+  for (const { label, observation } of [...upstreamFocusCases(), ...conventionCases()]) {
     if (label.includes(filter)) yield { id: label, observation, expected: await reference(observation) };
   }
   if ("blue-four".includes(filter)) yield { id: "blue-four", observation: blueFour, expected: await reference(blueFour) };
+  if ("last-winning-play".includes(filter)) {
+    const observation = JSON.parse(readFileSync(new URL("./fixtures/last-winning-play.json", import.meta.url)));
+    yield { id: "last-winning-play", observation, expected: await reference(observation) };
+  }
   if ("empty-deck".includes(filter)) {
     const table = lastRound();
     while (table.remainingTurns > 0 && table.strikes < 3) {

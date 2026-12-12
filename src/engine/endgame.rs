@@ -9,12 +9,15 @@ use crate::model::{Action, Event, Identity, IdentitySet, Observation, State};
 use web_time::{Duration, Instant};
 
 type Pool = Vec<(Identity, u8)>;
+#[derive(Clone)]
 struct Arrangement {
+    weight: u64,
     deck: Vec<Identity>,
     remaining: Pool,
 }
 struct Group {
     trash_mask: u8,
+    property_index: Option<u16>,
     weight: u64,
     arrangements: Vec<Arrangement>,
 }
@@ -73,7 +76,19 @@ impl Search {
             .filter(|&order| deck[order].is_none())
             .collect();
         let mut groups = Vec::new();
-        self.arrange_slot(game, &slots, &mut deck, &mut pool, 0, 1, &mut groups)?;
+        if pool.iter().map(|(_, n)| usize::from(*n)).sum::<usize>() != s.cards_left + slots.len() {
+            return None;
+        }
+        self.arrange_slot(
+            game,
+            &slots,
+            &mut deck,
+            &mut pool,
+            0,
+            1,
+            slots.len(),
+            &mut groups,
+        )?;
         Some(groups)
     }
 
@@ -86,6 +101,7 @@ impl Search {
         pool: &mut Pool,
         trash: u8,
         weight: u64,
+        num_slots: usize,
         groups: &mut Vec<Group>,
     ) -> Option<()> {
         self.time()?;
@@ -96,6 +112,7 @@ impl Search {
                 .unwrap_or_else(|| {
                     groups.push(Group {
                         trash_mask: trash,
+                        property_index: property_index(trash, num_slots),
                         weight: 0,
                         arrangements: vec![],
                     });
@@ -103,8 +120,9 @@ impl Search {
                 });
             let group = &mut groups[index];
             group.weight += weight;
-            if group.arrangements.len() < 3 {
+            if trash == 0 || group.arrangements.len() < 3 {
                 group.arrangements.push(Arrangement {
+                    weight,
                     deck: deck.iter().copied().collect::<Option<_>>()?,
                     remaining: pool
                         .iter()
@@ -129,6 +147,7 @@ impl Search {
                 pool,
                 (trash << 1) | u8::from(game.state.is_basic_trash(id)),
                 weight * u64::from(n),
+                num_slots,
                 groups,
             )?;
             pool[i].1 += 1;
@@ -267,6 +286,54 @@ impl Search {
     }
 }
 
+/// Object.values iterates canonical decimal property names first. The JS keys
+/// are concatenated zero-based trash-slot indices, so "03" is not an index.
+fn property_index(mask: u8, slots: usize) -> Option<u16> {
+    let mut value = None;
+    for i in 0..slots {
+        if mask & (1 << (slots - i - 1)) != 0 {
+            if value == Some(0) {
+                return None;
+            }
+            value = Some(value.unwrap_or(0) * 10 + i as u16);
+        }
+    }
+    value
+}
+
+fn representatives(mut groups: Vec<Group>) -> Vec<(Arrangement, f64)> {
+    let total: f64 = groups.iter().map(|g| g.weight as f64).sum();
+    groups.sort_by_key(|g| g.property_index.unwrap_or(u16::MAX));
+    // Upstream starts with the entire no-trash array. Subsequent push calls
+    // also change that array before its own turn in Object.values.
+    let mut selected: Vec<_> = groups
+        .iter()
+        .find(|g| g.trash_mask == 0)
+        .into_iter()
+        .flat_map(|g| g.arrangements.iter().cloned())
+        .map(|a| {
+            let p = a.weight as f64 / total;
+            (a, p)
+        })
+        .collect();
+    for group in groups {
+        if group.trash_mask == 0 {
+            let count = selected.len().min(3);
+            let weight = selected.iter().map(|(_, p)| p).sum::<f64>() / count as f64;
+            let reps: Vec<_> = selected
+                .iter()
+                .take(count)
+                .map(|(a, _)| (a.clone(), weight))
+                .collect();
+            selected.extend(reps);
+        } else {
+            let weight = group.weight as f64 / (total * group.arrangements.len() as f64);
+            selected.extend(group.arrangements.into_iter().map(|a| (a, weight)));
+        }
+    }
+    selected
+}
+
 /// Timeout, contradictory beliefs and zero winning probability all resume
 /// H-Group's ordinary decision path. No partially explored move is returned.
 pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Option<Action> {
@@ -288,7 +355,7 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
         goal,
     };
     let groups = search.arrange(game)?;
-    let total: f64 = groups.iter().map(|g| g.weight as f64).sum();
+
     let obs = Observation {
         variant: state.variant,
         level: game.level,
@@ -298,48 +365,48 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
         events: state.history.clone(),
     };
     let mut votes: Vec<(Action, f64)> = Vec::new();
-    for group in groups {
-        let weight = group.weight as f64 / (group.arrangements.len() as f64 * total);
-        for mut arrangement in group.arrangements {
+    for (mut arrangement, weight) in representatives(groups) {
+        search.time()?;
+        if search.exhausted(state, &arrangement.deck) {
+            continue;
+        }
+        let mut games = Vec::with_capacity(state.player_count());
+        for seat in 0..state.player_count() {
             search.time()?;
-            if search.exhausted(state, &arrangement.deck) {
-                continue;
+            games.push(if seat == state.seat {
+                game.clone()
+            } else {
+                Game::replay(&obs.for_seat(seat, &arrangement.deck).ok()?).ok()?
+            });
+        }
+        for simulated in &mut games {
+            simulated.rewind_enabled = false;
+        }
+        let mut best_moves = Vec::new();
+        let mut best: f64 = 0.0;
+        for action in search.moves(game, &arrangement.deck, candidates) {
+            let rate = search.after(
+                &games,
+                &mut arrangement.deck,
+                &mut arrangement.remaining,
+                action,
+            )?;
+            if rate > best {
+                best = rate;
+                best_moves.clear();
             }
-            let mut games = Vec::with_capacity(state.player_count());
-            for seat in 0..state.player_count() {
-                search.time()?;
-                games.push(if seat == state.seat {
-                    game.clone()
-                } else {
-                    Game::replay(&obs.for_seat(seat, &arrangement.deck).ok()?).ok()?
-                });
+            if rate > 0.0 && (rate - best).abs() < 1e-12 {
+                best_moves.push(action);
             }
-            let mut best_moves = Vec::new();
-            let mut best: f64 = 0.0;
-            for action in search.moves(game, &arrangement.deck, candidates) {
-                let rate = search.after(
-                    &games,
-                    &mut arrangement.deck,
-                    &mut arrangement.remaining,
-                    action,
-                )?;
-                if rate > best {
-                    best = rate;
-                    best_moves.clear();
-                }
-                if rate > 0.0 && (rate - best).abs() < 1e-12 {
-                    best_moves.push(action);
-                }
-                if rate >= 1.0 {
-                    break;
-                }
+            if rate >= 1.0 {
+                break;
             }
-            for action in best_moves {
-                if let Some((_, rate)) = votes.iter_mut().find(|(a, _)| *a == action) {
-                    *rate += best * weight;
-                } else {
-                    votes.push((action, best * weight));
-                }
+        }
+        for action in best_moves {
+            if let Some((_, rate)) = votes.iter_mut().find(|(a, _)| *a == action) {
+                *rate += best * weight;
+            } else {
+                votes.push((action, best * weight));
             }
         }
     }
@@ -350,4 +417,86 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
         .map(|(i, (a, p))| (a, 1000.0 * p - i as f64))
         .max_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(action, _)| action)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_trash_arrangements_retain_physical_and_representative_votes() {
+        let arrangement = |rank, weight| Arrangement {
+            deck: vec![Identity {
+                suit_index: 0,
+                rank,
+            }],
+            remaining: vec![],
+            weight,
+        };
+        let groups = vec![
+            Group {
+                trash_mask: 0,
+                property_index: None,
+                weight: 6,
+                arrangements: vec![
+                    arrangement(1, 1),
+                    arrangement(2, 1),
+                    arrangement(3, 1),
+                    arrangement(4, 3),
+                ],
+            },
+            Group {
+                trash_mask: 2,
+                property_index: Some(0),
+                weight: 2,
+                arrangements: vec![arrangement(5, 2)],
+            },
+        ];
+        let selected = representatives(groups);
+        assert_eq!(
+            selected
+                .iter()
+                .map(|(a, _)| a.deck[0].rank)
+                .collect::<Vec<_>>(),
+            [1, 2, 3, 4, 5, 1, 2, 3]
+        );
+        assert_eq!(
+            selected.iter().map(|(_, p)| *p).collect::<Vec<_>>(),
+            [
+                0.125,
+                0.125,
+                0.125,
+                0.375,
+                0.25,
+                1.0 / 3.0,
+                1.0 / 3.0,
+                1.0 / 3.0
+            ]
+        );
+        assert_eq!(property_index(0b101, 3), None);
+        assert_eq!(property_index(0b011, 3), Some(12));
+    }
+
+    #[test]
+    fn final_five_after_last_draw_and_clue() {
+        let obs: Observation =
+            serde_json::from_str(include_str!("../../oracle/fixtures/last-winning-play.json"))
+                .unwrap();
+        let game = Game::replay(&obs).unwrap();
+        assert_eq!(
+            (game.state.score(), game.state.endgame_turns),
+            (24, Some(1))
+        );
+        assert_eq!(solve(&game, 0, &[]), None);
+        assert_eq!(solve(&game, 5000, &[]), Some(Action::play(49)));
+        let deck = simulation::sample(&obs, 24).unwrap();
+        assert_eq!(
+            simulation::simulate(&obs, &deck, Some(Action::play(49))).unwrap(),
+            25
+        );
+        assert_eq!(
+            simulation::simulate(&obs, &deck, Some(Action::discard(49))).unwrap(),
+            24
+        );
+    }
 }
