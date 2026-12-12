@@ -85,6 +85,34 @@ fn directly_cluing_a_multicolour_connector_cancels_the_symmetric_reading() {
 }
 
 #[test]
+fn a_distribution_clue_keeps_linked_duplicates_when_scoring_bad_touches() {
+    // At the end of a synthetic four-seat game, a 4 clue touches the
+    // recipient's yellow 4 and green 4. A green clue touches just one.
+    let observation: Value =
+        serde_json::from_str(include_str!("fixtures/distribution-linked-fours.json")).unwrap();
+    let run = |op| -> Value {
+        let input = json!({"op":op,"observation":observation,"endgameBudgetMs":0});
+        serde_json::from_str(&decide_json(&input.to_string()).unwrap()).unwrap()
+    };
+    let clues = run("inspect-clues");
+    let green = json!({"type":2,"target":3,"value":2});
+    let rank = json!({"type":3,"target":3,"value":4});
+    for (action, touches) in [(&green, 1), (&rank, 2)] {
+        let clue = clues["clues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| &c["action"] == action)
+            .unwrap();
+        assert_eq!(clue["bad"], touches);
+    }
+    assert_eq!(
+        run("decide"),
+        json!({"action":green,"reason":"efficient-clue"})
+    );
+}
+
+#[test]
 fn original_puzzles_preserve_every_observed_inference_and_chop_move() {
     // Beliefs and chopMoved were captured inside Will 1.12.0's original tests.
     // The rank-three clue decision was also queried on the same actor observation.
