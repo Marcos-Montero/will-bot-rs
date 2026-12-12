@@ -46,14 +46,13 @@ same deck can be reused with different forced first actions for paired reviews.
 Live decisions allow 30 seconds for an endgame search. Forecast continuations
 use the reference's 100 ms wall-clock budget. Tests can pass
 `endgameBudgetMs: 0` on a simulation for a deterministic deadline. A forced
-finish with a fully known hand and empty deck is resolved immediately. Other
-positions use the H-Group fallback. Run `node scripts/check-rollouts.mjs` to
+finish with a fully known hand and empty deck is resolved immediately. The bounded solver evaluates hidden arrangements in other eligible endgames and uses the convention decision when its search deadline expires. Run `node scripts/check-rollouts.mjs` to
 compare complete forced and unforced continuations and the last winning play.
 A real deadline can expire at a different search node on another machine.
 
 ## Whole-engine parity
 
-The `0.2.0-dev` branch targets H-Group, Referential Sieve and Playful Sieve at
+Version 0.2.0 implements H-Group, Referential Sieve and Playful Sieve at
 upstream revision `7fe96649b09476ed6f5b8f5bd53004ced3b3b396`. Decisions,
 beliefs, forecasts and endgame searches run in Rust. Each observation can name
 `HGroup`, `RefSieve` or `PlayfulSieve` in its `convention` field. Playful
@@ -62,8 +61,9 @@ Sieve requires two players. The optional `startingSeat` defaults to zero.
 its ordered `suits` and special-rank properties. The model accepts the upstream
 two- through six-player hand sizes and the one-extra/one-less-card options.
 
-The [whole-engine parity record](PARITY.md) tracks known differences and how to
-reproduce them. The 8,203-turn results below apply to the original Finesse
+Finesse also has a separately named `FinesseGunpowder` convention for its descending gunpowder suit, including the seven-suit Rainbow/Gunpowder combination. It has its own policy and uses the same worker API.
+
+The [whole-engine parity record](PARITY.md) describes the checked behavior and commands, including all 599 exercised original setup sites, 2,428 catalog openings and the [independent ordered-candidate review](oracle/reports/633e258-independent-seed-review.md). The 8,203-turn results below apply to the original Finesse
 H-Group scope of release 0.1.0.
 
 ## Release 0.1.0 tables and verification

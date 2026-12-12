@@ -66,7 +66,35 @@ at turn 8. The generator records the exact input and continues with the next
 game when an errors path is supplied. The paired comparisons count only turns
 where the reference returned an action.
 
-Finesse's Gunpowder rule plays 5 through 1 with inverted physical
-multiplicities. At the reference revision Will-Bot uses ascending play stacks
-and ordinary multiplicities for White Reversed. A Finesse Gunpowder policy
-would be an explicit extension to the upstream behavior.
+## Finesse Gunpowder
+
+The Finesse extension accepts `variant: "gunpowder"` for six suits and
+`variant: "rainbow-gunpowder"` for seven. Set `convention: "FinesseGunpowder"`
+or omit the convention. The policy plays cards proven playable by clues and
+remaining copies, gives clues that identify playable cards, and prefers
+demonstrably safe discards. Its decisions are independent of H-Group level.
+
+Indices 0–4 are red, yellow, green, blue and white. Gunpowder occupies the last
+suit. Rainbow occupies index 5 when present. Gunpowder receives printed rank
+clues and plays 5, 4, 3, 2, 1, with three copies of 5 and one copy of 1.
+Completing the run refunds one clue. Only the five ordinary colours can be
+given as colour clues. Rainbow matches each of them and Gunpowder matches none.
+
+`decide`, `candidates`, `inspect`, `inspect-conventions`, `analyze`, `sample` and
+`simulate` use the standard event and action shapes. Belief masks use up to 35
+bits and serialize as exact JSON numbers. JavaScript consumers can use
+`BigInt(mask)` for bit operations. Seven-suit draw orders run from 0 to 69.
+Rollouts rebuild each seat's redacted history from the same sampled deck.
+
+At engine revision `369b72a`, the native binary and WASM agreed on actions and
+reasons for 1,397 turns and matched the Finesse referee's final scores on all
+16 full games, including eight forced opening plays, at tables of 2, 3, 5 and
+6. Four Rust regressions cover printed rank and colour clues, the final clue
+refund, perfect scores of 30 and 35, and order 69. To repeat the physical
+comparison, supply a Finesse web checkout with its npm dependencies installed.
+
+```sh
+cargo test --locked --test finesse-gunpowder
+node oracle/finesse-gunpowder.mjs --finesse /path/to/finesse-web \
+  --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+```

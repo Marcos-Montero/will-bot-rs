@@ -105,7 +105,7 @@ fn printed_rank_clues_and_colour_exclusions_survive_the_seventh_suit() {
 }
 
 #[test]
-fn reversed_runs_score_thirty_and_thirty_five_and_refund_the_terminal_one() {
+fn reversed_runs_score_thirty_and_thirty_five() {
     for suits in [6u8, 7] {
         let score = usize::from(suits) * 5;
         let sequence: Vec<_> = (1..=5)
@@ -196,4 +196,52 @@ fn forecast_replays_orders_above_sixty_three_and_returns_a_physical_score() {
     let mut extra = deck;
     extra[69] = extra[0];
     assert!(call(json!({"op":"simulate","observation":obs,"deck":extra})).is_err());
+}
+
+#[test]
+fn the_printed_one_refunds_the_token_and_the_printed_five_only_starts_the_run() {
+    let deck = [
+        face(5, 5),
+        face(5, 4),
+        face(5, 3),
+        face(5, 2),
+        face(5, 1),
+        face(0, 1),
+        face(0, 2),
+        face(0, 3),
+        face(0, 4),
+        face(0, 5),
+        face(1, 1),
+        face(1, 1),
+        face(1, 2),
+        face(1, 2),
+        face(1, 3),
+        face(1, 3),
+        face(1, 4),
+        face(1, 4),
+        face(1, 5),
+    ];
+    let mut obs = deal(6, 1, &deck);
+    obs["startingSeat"] = json!(1);
+    let events = obs["events"].as_array_mut().unwrap();
+    events.push(json!({"type":"clue","giver":1,"target":0,"clue":{"type":1,"value":5},"list":[0]}));
+    events.push(json!({"type":"turn","num":1,"currentPlayerIndex":0}));
+    for t in 0..9 {
+        let player = t % 2;
+        let order = player * 5 + t / 2;
+        let id = deck[order];
+        let events = obs["events"].as_array_mut().unwrap();
+        events.push(json!({"type":"play","playerIndex":player,"order":order,"suitIndex":id.suit_index,"rank":id.rank}));
+        events.push(draw(player, 1, 10 + t, deck[10 + t]));
+        events.push(json!({"type":"turn","num":t+2,"currentPlayerIndex":1-player}));
+        if player == 0 {
+            let choices = call(json!({"op":"candidates","observation":obs})).unwrap();
+            let may_discard = choices["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["type"] == 1);
+            assert_eq!(may_discard, id.rank != 1, "powder rank {}", id.rank);
+        }
+    }
 }

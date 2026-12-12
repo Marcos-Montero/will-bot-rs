@@ -27,8 +27,7 @@ node oracle/upstream-suite/views.mjs --input /tmp/views.ndjson --native target/r
 
 CI fetches the pinned upstream Git object, reconstructs all 169 acting and 337
 nonacting observations, and requires the complete JS, native and WASM results
-to agree on every acting turn. The nonacting run requires native/WASM equality
-for all views and reports differences from JS. The H10 layered finesse in `level-10.js:278`
+to agree on every acting turn. The nonacting run also requires both compiled targets to match JS on every view. The H10 layered finesse in `level-10.js:278`
 and the H5 clandestine alternative in `clandestine-finesses.js:133` also
 require exact JavaScript beliefs from every reconstructed seat.
 
