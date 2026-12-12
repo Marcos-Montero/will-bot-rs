@@ -262,6 +262,26 @@ fn evaluate_mode(
         })
     };
     let direct_save = after.last_clue_save;
+    if direct_save && chop == Some(focus) {
+        let saves_in_front_of_finesse = s.hands[target].iter().any(|&o| {
+            o < focus
+                && (game.common.thoughts[o].finesse.is_some()
+                    || game.common.thoughts[o].called_to_play)
+        });
+        let bad_two = actual.rank == 2
+            && s.hands.iter().enumerate().any(|(seat, hand)| {
+                let chop = game.chop(seat);
+                hand.iter().copied().any(|o| {
+                    Some(o) != chop
+                        && game.players[giver].identity(s, o, giver == s.seat, seat == giver)
+                            == Some(actual)
+                        && !(s.deck[o].clues.len() == 1 && s.deck[o].clues[0].turn == s.turn)
+                })
+            });
+        if saves_in_front_of_finesse || bad_two {
+            return None;
+        }
+    }
     let stall_five = after.last_clue_stall == Some(0);
     let focused_ok = after.common.thoughts[focus].inferred.contains(actual)
         && (!after.common.thoughts[focus].reset || game.common.thoughts[focus].reset);

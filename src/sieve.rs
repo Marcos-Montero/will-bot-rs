@@ -25,6 +25,8 @@ struct Game {
     superpositions: u64,
     permission: u64,
     shifts: Vec<usize>,
+    old_finesse: Vec<Option<(IdentitySet, bool, Option<IdentitySet>)>>,
+    last_was_lock: Vec<bool>,
     reasoning: Vec<usize>,
     waiting: Vec<connections::Waiting>,
     last_move: &'static str,
@@ -47,6 +49,8 @@ impl Game {
             superpositions: 0,
             permission: 0,
             shifts: vec![],
+            old_finesse: vec![],
+            last_was_lock: vec![false; obs.player_count],
             reasoning: vec![],
             waiting: vec![],
             last_move: "deal",
@@ -241,9 +245,27 @@ impl Game {
         self.sync_mask(changed, draw);
     }
     fn sync_mask(&mut self, changed: u64, draw: bool) {
+        let mut restored = 0;
+        for (o, previous) in self.old_finesse.iter_mut().enumerate() {
+            let card = &mut self.common.thoughts[o];
+            if card.reset && card.finesse.is_none() {
+                if let Some((old, cm, lock)) = previous.take() {
+                    card.chop_moved = cm;
+                    card.info_lock = lock
+                        .map(|set| set.intersect(card.possible))
+                        .filter(|set| !set.is_empty());
+                    card.inferred = card
+                        .info_lock
+                        .unwrap_or_else(|| old.intersect(card.possible));
+                    restored |= bit(o);
+                }
+            }
+        }
+        let changed = changed | restored;
         self.common.good_touch(&self.state);
         self.common.refresh_links(&self.state);
-        self.common.update_stacks(&self.state, &[]);
+        let disproved = self.disproved();
+        self.common.update_stacks(&self.state, &disproved);
         for view in &mut self.players {
             for (o, card) in self.common.thoughts.iter().enumerate() {
                 if draw || changed & bit(o) == 0 {
@@ -260,7 +282,7 @@ impl Game {
                 view.good_touch(&self.state);
             }
             view.refresh_links(&self.state);
-            view.update_stacks(&self.state, &[]);
+            view.update_stacks(&self.state, &disproved);
         }
     }
 
@@ -289,6 +311,7 @@ impl Game {
                     p.draw();
                 }
                 self.shifts.push(0);
+                self.old_finesse.push(None);
                 self.reasoning.push(0);
                 self.common.card_elim(&self.state);
                 self.sync(&previous, true);
@@ -306,6 +329,7 @@ impl Game {
                     let c = &mut self.common.thoughts[o];
                     if list.contains(&o) {
                         if !old.state.deck[o].clued {
+                            self.old_finesse[o] = None;
                             c.finesse = None;
                             c.called_to_play = false;
                             c.chop_moved = false;
@@ -331,7 +355,6 @@ impl Game {
                 self.common.hypo_stacks.clone_from(&old.common.hypo_stacks);
                 self.common.unknown_plays = old.common.unknown_plays;
                 self.common.hypo_plays = old.common.hypo_plays;
-                previous = self.common.thoughts.clone();
                 let mut fix = false;
                 for &o in &self.state.hands[target] {
                     let before = &old.common.thoughts[o];
@@ -388,10 +411,13 @@ impl Game {
                         })
                     })
                 });
-                let before_notes = self.common.thoughts.clone();
+                previous = self.common.thoughts.clone();
+                let before_notes = &previous;
                 self.clue(old, giver, target, clue, list, fix);
+                self.last_was_lock[giver] =
+                    self.rules == Rules::Playful && self.last_move == "lock";
                 if self.rules == Rules::Referential
-                    && (self.common.thoughts != before_notes
+                    && (&self.common.thoughts != before_notes
                         || matches!(self.last_move, "ref dc" | "ref play" | "reclue" | "lock"))
                 {
                     // In 1.12.0 the top-level thoughts patch contains the complete
@@ -417,6 +443,7 @@ impl Game {
             } => {
                 let id = Identity { suit_index, rank };
                 self.card_action(before.as_ref().unwrap(), event, player_index, order, id);
+                self.last_was_lock[player_index] = false;
                 self.discard_calls &= !bit(order);
                 self.permission &= !bit(order);
                 let card = &mut self.common.thoughts[order];

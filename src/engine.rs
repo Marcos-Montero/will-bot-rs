@@ -31,9 +31,6 @@ pub struct Decision {
     pub reason: &'static str,
 }
 
-fn select(game: &Game) -> Result<Decision, String> {
-    select_budget(game, 30_000)
-}
 fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     let s = &game.state;
     if s.current_player != s.seat {
@@ -414,7 +411,7 @@ pub fn decide_json(input: &str) -> Result<String, String> {
         "decide" => serde_json::to_value(select_budget(&game, endgame_budget.unwrap_or(30_000))?)
             .map_err(|e| e.to_string())?,
         "candidates" => {
-            let mut actions = vec![select(&game)?.action];
+            let mut actions = vec![select_budget(&game, endgame_budget.unwrap_or(30_000))?.action];
             for action in clues::all_actions(&clues::candidates(&game)) {
                 if !actions.contains(&action) {
                     actions.push(action);

@@ -15,6 +15,12 @@ jobs:
         run: rustup show active-toolchain
       - run: node --test tests/parity-oracle.test.mjs
       - run: cargo test --locked
+      - name: Compare physical rules for the pinned Hanabi Live catalog
+        run: |
+          catalog="$RUNNER_TEMP/variants.json"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/Hanabi-Live/hanabi-live/d3151f30e4a844aa3fb7d04f852de729bc337ad0/packages/game/src/json/variants.json -o "$catalog"
+          echo "6573f2c1b0fd1e444865683fe083eca6f1d844c77c92db2756856c3dff134067  $catalog" | sha256sum --check
+          WILL_VARIANT_CATALOG="$catalog" cargo test --locked --test variant-model complete_upstream_catalog -- --ignored
       - run: cargo build --locked --release --bin will-bot
       - name: Install matching WASM bindings generator
         run: cargo install --locked wasm-bindgen-cli --version 0.2.130
@@ -76,3 +82,69 @@ jobs:
           name: will-bot-rs-browser-${{ github.sha }}
           path: dist/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: will-bot-rs-native-${{ github.sha }}
+          path: target/release/will-bot
+          if-no-files-found: error
+
+  whole-engine:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        corpus: [upstream-actors, upstream-observers, hgroup-variants, sieve]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: will-bot-rs-browser-${{ github.sha }}
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: will-bot-rs-native-${{ github.sha }}
+          path: target/release
+      - run: chmod +x target/release/will-bot
+      - name: Compare JavaScript with both compiled engines
+        env:
+          CORPUS: ${{ matrix.corpus }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/parity"
+          cd "$RUNNER_TEMP/parity"
+          root="$GITHUB_WORKSPACE"
+          targets=(--native "$root/target/release/will-bot" --wasm "$root/dist/will_bot_rs_bg.wasm")
+          case "$CORPUS" in
+            upstream-*)
+              git init -q upstream
+              git -C upstream fetch -q --depth=1 https://github.com/will-hanabi-bot/hanabi-bot.git 7fe96649b09476ed6f5b8f5bd53004ced3b3b396
+              node "$root/oracle/upstream-suite/collect.mjs" --upstream upstream --full --out turns.ndjson --views views.ndjson --report eligibility.json
+              if [[ "$CORPUS" == upstream-observers ]]; then
+                node "$root/oracle/upstream-suite/views.mjs" --input views.ndjson "${targets[@]}" 2>diff.ndjson
+                exit
+              fi
+              node "$root/oracle/upstream-suite/reference.mjs" --input turns.ndjson --budget 0 --out expected.ndjson --errors errors.ndjson ;;
+            hgroup-variants)
+              node "$root/oracle/upstream-profiles.mjs" --turns 10 --levels 1,5 --players 2,4,6 --variant base6,black5,white5,rainbow5,prism5,pink5,brown5,black6,white6,prism6,pink6,brown6 --errors errors.ndjson >expected.ndjson ;;
+            sieve)
+              node "$root/oracle/upstream-profiles.mjs" --turns 8 --players 2 --convention PlayfulSieve --variant base >expected.ndjson
+              node "$root/oracle/upstream-profiles.mjs" --turns 20 --players 2,3,5 --convention RefSieve --variant base,rainbow5 --errors errors.ndjson >>expected.ndjson ;;
+          esac
+          node "$root/oracle/compare.mjs" --combined --input expected.ndjson "${targets[@]}" 2>diff.ndjson
+      - name: Print comparison totals and first mismatches
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/parity/diff.ndjson"; then
+            head -3 "$RUNNER_TEMP/parity/diff.ndjson"
+            tail -3 "$RUNNER_TEMP/parity/diff.ndjson"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parity-${{ matrix.corpus }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/parity/*.ndjson
+            ${{ runner.temp }}/parity/eligibility.json

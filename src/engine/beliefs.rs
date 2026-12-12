@@ -362,8 +362,10 @@ impl Game {
         };
         super::connections::note_urgent_save(self, event, focused);
         let saved_before = match (event, focused) {
-            (Event::Clue { giver, target, .. }, Some((o, _, false)))
-                if *target == self.state.seat && self.common.thoughts[o].rewind_face.is_none() =>
+            (Event::Clue { giver, target, .. }, Some((o, _, old)))
+                if *target == self.state.seat
+                    && (!old || !self.common.thoughts[o].focused)
+                    && self.common.thoughts[o].rewind_face.is_none() =>
             {
                 self.players
                     .get(*giver)

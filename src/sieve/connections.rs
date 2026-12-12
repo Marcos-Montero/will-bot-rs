@@ -59,15 +59,20 @@ impl Game {
         let known = hand.iter().copied().find(|&o| {
             !exclude.contains(&o) && self.common.thoughts[o].possibilities().only() == Some(id)
         });
-        if let Some(o) = known {
+        if let Some(o) = known.filter(|_| !own) {
             return Some(make(o, Kind::Known));
         }
         let playable = hand.iter().copied().find(|&o| {
-            let c = &self.common.thoughts[o];
-            !exclude.contains(&o)
+            let c = if own {
+                &self.players[seat].thoughts[o]
+            } else {
+                &self.common.thoughts[o]
+            };
+            let ids = if own { c.inferred } else { c.possible };
+            (own || !exclude.contains(&o))
                 && (c.called_to_play
                     || c.finesse.is_some()
-                    || c.possible.iter().all(|i| self.state.is_playable(i)))
+                    || ids.iter().all(|i| self.state.is_playable(i)))
                 && c.inferred.contains(id)
         });
         if let Some(o) = playable {
@@ -100,11 +105,8 @@ impl Game {
                 Kind::Finesse,
             )
         };
-        (self.state.deck[o].identity == Some(id)
-            || own
-                && seat == self.state.seat
-                && self.players[seat].thoughts[o].possible.contains(id))
-        .then(|| make(o, kind))
+        (self.state.deck[o].identity == Some(id) || own && seat == self.state.seat)
+            .then(|| make(o, kind))
     }
 
     fn connect(
@@ -145,11 +147,11 @@ impl Game {
                 looped = false;
             }
             if player == target {
-                if own && rank < id.rank && (!unknown || in_between) {
+                if own && (!unknown || in_between) {
                     if let Some(step) = self.connector(
                         self.state.seat,
-                        Identity { rank, ..id },
-                        &used,
+                        needed,
+                        &used[1..],
                         fresh,
                         unknown && self.state.seat == target,
                         true,
@@ -210,6 +212,8 @@ impl Game {
                         assignments[step.order].union(IdentitySet::singleton(step.id));
                     if step.kind == Kind::Finesse {
                         let c = &mut self.common.thoughts[step.order];
+                        self.old_finesse[step.order] =
+                            Some((c.inferred, c.chop_moved, c.info_lock));
                         c.mark_finesse(self.state.turn);
                         c.chop_moved = false;
                         c.called_to_play = false;
@@ -258,6 +262,17 @@ impl Game {
         true
     }
 
+    pub(super) fn disproved(&self) -> Vec<(usize, Identity)> {
+        self.waiting
+            .iter()
+            .filter(|wc| {
+                self.state.deck[wc.focus]
+                    .identity
+                    .is_some_and(|id| id != wc.inference)
+            })
+            .map(|wc| (wc.focus, wc.inference))
+            .collect()
+    }
     pub(super) fn update_connections(&mut self) {
         let actor =
             (self.state.current_player + self.state.player_count() - 1) % self.state.player_count();
@@ -301,7 +316,7 @@ impl Game {
                 {
                     let c = &mut self.common.thoughts[s.order];
                     c.inferred = c.inferred.subtract(IdentitySet::singleton(s.id));
-                    if c.inferred.is_empty() {
+                    if c.inferred.is_empty() && self.superpositions & super::bit(s.order) == 0 {
                         c.inferred = s.old.intersect(c.possible);
                         c.finesse = None;
                     }

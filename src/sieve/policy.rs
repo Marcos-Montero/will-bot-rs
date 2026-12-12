@@ -186,8 +186,10 @@ impl Game {
             let newly = ns.deck[o].clued && !s.deck[o].clued;
             let blind = new.called_to_play || new.finesse.is_some();
             let consistent = new.possible.len() == 1 || new.inferred.contains(id);
+            // Playful's 1.12.0 helper tests the order returned by find() for
+            // truthiness. Order zero is a valid physical card and scores normally.
             if blind
-                && (self.rules == Rules::Playful && !new.inferred.contains(id)
+                && (self.rules == Rules::Playful && o != 0 && !new.inferred.contains(id)
                     || self.rules == Rules::Referential
                         && next.players[s.seat].hypo_plays & bit(o) == 0)
             {
@@ -336,6 +338,7 @@ impl Game {
                     p.draw();
                 }
                 g.shifts.push(0);
+                g.old_finesse.push(None);
                 g.reasoning.push(0);
             }
         }
@@ -508,7 +511,6 @@ impl Game {
                     _ => "reveal-clue",
                 }
             };
-            if std::env::var_os("SIEVE_TRACE").is_some(){eprintln!("{:?} {} result {} value {} inferred {:?}",action,hypo.last_move,result,value,hypo.common.thoughts.iter().map(|t|t.inferred.0).collect::<Vec<_>>());}
             clues.push(Choice {
                 action,
                 reason,

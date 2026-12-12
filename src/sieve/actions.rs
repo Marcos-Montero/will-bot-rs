@@ -26,49 +26,86 @@ impl Game {
             .collect()
     }
 
-    fn transfer(&mut self, actor: usize, id: Identity) {
+    fn sarcastic_target(&self, actor: usize, id: Identity, oldest: bool) -> Option<Vec<usize>> {
         let s = &self.state;
-        let mut matches = vec![];
+        let me = &self.players[s.seat];
         for offset in 0..s.player_count() {
             let seat = (s.seat + offset) % s.player_count();
             if seat == actor {
                 continue;
             }
             let candidates = self.sarcastics(&self.common, seat, id);
-            let actual_match =
-                |&o: &usize| self.identity(&self.players[s.seat], o, seat == s.seat) == Some(id);
-            if if self.rules == Rules::Referential {
+            let actual_match = |&o: &usize| self.identity(me, o, seat == s.seat) == Some(id);
+            if if oldest {
                 candidates.iter().min().is_some_and(actual_match)
             } else {
                 candidates.iter().any(actual_match)
             } {
-                matches = candidates;
-                break;
+                return Some(candidates);
             }
         }
-        if matches.is_empty() && (s.seat != actor || self.rules == Rules::Referential) {
-            matches = self.sarcastics(&self.players[s.seat], s.seat, id);
+        None
+    }
+
+    fn transfer(&mut self, old: &Game, actor: usize, id: Identity) {
+        let s = &old.state;
+        let old_model: &Game = if self.rules == Rules::Referential {
+            old
+        } else {
+            self
+        };
+        let me = &old_model.players[s.seat];
+        let unknown = !old_model
+            .state
+            .hands
+            .iter()
+            .flatten()
+            .copied()
+            .any(|o| old_model.identity(me, o, true) == Some(id));
+        let general = if self.rules == Rules::Referential && s.is_playable(id) {
+            None
+        } else if !unknown {
+            old_model.sarcastic_target(actor, id, false)
+        } else if actor != s.seat {
+            Some(old_model.sarcastics(me, s.seat, id))
+        } else {
+            None
+        };
+        let lock = general.as_ref().is_some_and(|cards| cards.len() != 1)
+            && s.player_count() == 2
+            && old_model.locked(&old_model.common, actor)
+            && !old_model.last_was_lock[s.next_player(actor)];
+        let ids = IdentitySet::singleton(id);
+        if let Some(cards) = general {
+            for &o in &cards {
+                let c = &mut self.common.thoughts[o];
+                c.inferred = if cards.len() == 1 {
+                    ids
+                } else {
+                    c.inferred.union(ids)
+                };
+                c.trash = false;
+            }
+            if cards.len() > 1 {
+                self.common.links.push(Link {
+                    orders: cards,
+                    identities: ids,
+                    promised: true,
+                });
+            }
+            if lock {
+                self.lock_hand(s.next_player(actor));
+            }
         }
         if self.rules == Rules::Referential {
-            matches.sort_unstable();
-            matches.truncate(1);
-        }
-        let ids = IdentitySet::singleton(id);
-        for &o in &matches {
-            let c = &mut self.common.thoughts[o];
-            c.trash = false;
-            c.inferred = if matches.len() == 1 {
-                ids
-            } else {
-                c.inferred.union(ids)
-            };
-        }
-        if matches.len() > 1 {
-            self.common.links.push(Link {
-                orders: matches,
-                identities: ids,
-                promised: true,
-            });
+            let cards = self
+                .sarcastic_target(actor, id, true)
+                .unwrap_or_else(|| self.sarcastics(&self.players[s.seat], s.seat, id));
+            if let Some(o) = cards.iter().min() {
+                let c = &mut self.common.thoughts[*o];
+                c.inferred = ids;
+                c.trash = false;
+            }
         }
     }
 
@@ -145,7 +182,7 @@ impl Game {
         if !played && os.deck[order].clued && !self.state.is_basic_trash(id) {
             self.common.restore(id);
             if matches!(event, Event::Discard { failed: false, .. }) {
-                self.transfer(actor, id);
+                self.transfer(old, actor, id);
                 self.last_move = "sarcastic discard";
             }
         }

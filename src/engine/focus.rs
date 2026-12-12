@@ -726,11 +726,21 @@ impl Search<'_> {
                                 && s.deck[step.order].identity.is_none()
                                 && matches!(step.kind, Kind::Finesse(_))
                         });
+                    // find_own_finesses can see every blind play between giver
+                    // and receiver when testing a symmetric reading at level one.
+                    let public_forward = self.symmetric
+                        && forward
+                        && seat != s.seat
+                        && steps.iter().all(|step| {
+                            !matches!(step.kind, Kind::Finesse(_))
+                                || (s.deck[step.order].owner != s.seat
+                                    && s.deck[step.order].identity == Some(step.id))
+                        });
                     if game.level == 1
                         && ((!forward
                             && !(seat == s.seat && (self.symmetric || seat == self.target))
                             && !first_on_us)
-                            || (blind > 0 && !follows_our_blind))
+                            || (blind > 0 && !follows_our_blind && !public_forward))
                     {
                         continue;
                     }
@@ -1144,7 +1154,29 @@ fn direct_alternatives(
             if id == actual || state.is_basic_trash(id) || clue.kind == 1 && id.rank != clue.value {
                 return None;
             }
-            let ordinary = search.path(focus, id);
+            let ordinary = search.path(focus, id).or_else(|| {
+                if game.level != 1
+                    || clue.kind != 1
+                    || search.giver == state.seat
+                    || search.target == state.seat
+                {
+                    return None;
+                }
+                Search {
+                    symmetric: true,
+                    ..*search
+                }
+                .path(focus, id)
+                .filter(|path| {
+                    path.iter().all(|step| {
+                        let card = &state.deck[step.order];
+                        matches!(step.kind, Kind::Known | Kind::Playable(_))
+                            || card.owner != state.seat
+                                && card.owner != search.target
+                                && card.identity == Some(step.id)
+                    })
+                })
+            });
             // From the recipient's side an external prompt or finesse can
             // lead to another blind play in their own hand. Its real face
             // cannot rule out that symmetric reading of a direct rank clue.
@@ -1453,8 +1485,11 @@ fn visible_bluff(
         return None;
     }
     let missing = s.stacks[actual.suit_index as usize] + 1;
-    let intermediate = actual.rank == 3 && game.level >= 13
-        || actual.rank == 4 && clue.kind == 0 && s.is_critical(actual);
+    let critical_four = actual.rank == 4
+        && clue.kind == 0
+        && s.deck[focus].clues.len() == 1
+        && s.is_critical(actual);
+    let intermediate = actual.rank == 3 && game.level >= 13 || critical_four;
     if actual.rank <= missing {
         return None;
     }
@@ -1488,6 +1523,30 @@ fn visible_bluff(
             })
     {
         return None;
+    }
+    // A bystander can be the blind player. A newly colour-clued critical
+    // four can terminate an intermediate bluff immediately, even when the
+    // same slot could truthfully start a longer chain in that suit.
+    if game.level >= 13
+        && critical_four
+        && next == s.seat
+        && !game.hypothetical
+        && s.deck[order].identity.is_none()
+        && ignored & (1 << order) == 0
+        && ordinary.is_some_and(|path| {
+            path.first().is_some_and(|step| {
+                step.order == order && matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_))
+            })
+        })
+    {
+        let ids = search.bluffable_from(focus, game.thoughts[order].inferred);
+        if !ids.is_empty() {
+            return Some(vec![Step {
+                order,
+                id: needed,
+                kind: Kind::Bluff(ids),
+            }]);
+        }
     }
     if intermediate
         && clue.kind == 1
@@ -1606,7 +1665,10 @@ fn visible_bluff(
         id: blind,
         kind: Kind::Bluff(IdentitySet::singleton(blind)),
     }];
-    if !(intermediate && clue.kind == 0 && actual.rank == missing + 2) {
+    if !(intermediate
+        && clue.kind == 0
+        && (actual.rank == missing + 2 || game.level >= 13 && critical_four))
+    {
         for rank in missing + 1..actual.rank {
             let id = Identity { rank, ..actual };
             path.push(bluff_playable(search, focus, &path, id)?);
@@ -2411,6 +2473,39 @@ pub fn connected(
                     })
                     .collect()
             };
+            let playable = Identity {
+                rank: s.stacks[usize::from(actual.suit_index)] + 1,
+                ..actual
+            };
+            let own_critical_bluff = game.level >= 13
+                && actual.rank == 4
+                && clue.kind == 0
+                && s.is_critical(actual)
+                && s.deck[focus].clues.len() == 1
+                && path.len() == 1
+                && s.deck[step.order].owner == s.seat;
+            if own_critical_bluff {
+                // A truthful blind play supplies the next same-suit rank.
+                // A different revealed playable demonstrates a bluff, which
+                // can be to the ordinary successor, a three, or the critical four.
+                let reading = match s.deck[step.order].identity {
+                    None if game.thoughts[step.order].possible.contains(playable) => {
+                        Some(playable.rank..=playable.rank + 1)
+                    }
+                    Some(face) if face != playable && s.is_playable(face) => {
+                        Some(playable.rank + 1..=actual.rank)
+                    }
+                    _ => None,
+                };
+                if let Some(ranks) = reading {
+                    possible_focus = possible_focus.union(
+                        ranks
+                            .map(|rank| Identity { rank, ..actual })
+                            .filter(|&id| possible.contains(id))
+                            .collect(),
+                    );
+                }
+            }
             // Replaying an identified bluff from our own hand exposes its
             // face, but the next slot stays hidden. A reading that requires
             // another blind play from us is a fake symmetric connection.
@@ -3213,9 +3308,10 @@ pub fn connected(
         // A visible play through a known card can produce a longer route
         // through our hidden slots. Its public waiting connection survives
         // even though the receiver cannot infer the higher focus from it.
-        let other_suit_route = external_finesse || known_connections && clue.kind == 1;
+        let other_suit_route =
+            external_finesse || (known_connections || receiver_ranks != 0) && clue.kind == 1;
         if game.level >= 2
-            && (known_connections || external_finesse || own_blind > 0)
+            && (known_connections || external_finesse || own_blind > 0 || receiver_ranks != 0)
             && giver != s.seat
             && target != s.seat
         {
