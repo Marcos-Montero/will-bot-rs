@@ -848,6 +848,7 @@ impl Game {
                 .filter(|c| c.action.as_clue().is_some() && c.value > -100.)
                 .map(|c| c.action)
                 .collect::<Vec<_>>();
+            crate::engine::endgame::check_reference_arrangements(self)?;
             solve_policy(self, budget_ms, &clues)
                 .filter(|a| legal.contains(a))
                 .map(|action| Choice {
@@ -896,6 +897,9 @@ impl SearchGame for Game {
     }
     fn common(&self) -> &View {
         &self.common
+    }
+    fn count_other_hands_from_notes(&self) -> bool {
+        self.rules == Rules::Referential
     }
     fn search_possible(&self, order: usize) -> crate::model::IdentitySet {
         self.players[self.state.seat].thoughts[order].possible

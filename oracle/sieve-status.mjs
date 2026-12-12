@@ -30,8 +30,7 @@ if (
   seed > 0xffffffff
 )
   throw Error("Invalid turn count or seed");
-const oracleErrors = [],
-  rows = [];
+const oracleErrors = [], rejected = [], rows = [];
 let completedGames = 0;
 function snapshot(game, player) {
   const orders = game.state.hands.flat().sort((a, b) => a - b);
@@ -52,8 +51,10 @@ function snapshot(game, player) {
   };
 }
 async function record(id, observation, budget = 0) {
+  let phase = 'replay';
   try {
     const game = replay(observation);
+    phase = 'decision';
     game.state.options = {
       ...game.state.options,
       endgameBudgetMs: budget === 0 ? -1 : budget,
@@ -80,7 +81,8 @@ async function record(id, observation, budget = 0) {
     });
     return action;
   } catch (e) {
-    oracleErrors.push({ id, message: e.message });
+    oracleErrors.push({ id, phase, message: e.message });
+    rejected.push({ id, phase, observation, budget, error:e.message });
     return undefined;
   }
 }
@@ -121,7 +123,7 @@ if (values.input) {
           try {
             table.move(action);
           } catch (e) {
-            oracleErrors.push({ id, message: e.message });
+            oracleErrors.push({ id, phase: "apply", message: e.message });
             break;
           }
           if (
@@ -137,20 +139,16 @@ if (values.input) {
     }
   }
 }
-if (!rows.length) {
+if (!rows.length && !rejected.length) {
   console.error(JSON.stringify({ observations: 0, matched: 0, oracleErrors }));
   throw Error("No replayable Sieve observations");
 }
-const input =
-  rows
-    .map(({ observation, budget }) =>
-      JSON.stringify({
-        op: "inspect-sieve",
-        observation,
-        endgameBudgetMs: budget,
-      }),
-    )
-    .join("\n") + "\n";
+const requests = [
+  ...rows.map(row => ({...row, op: "inspect-sieve"})),
+  ...rejected.flatMap(row => [{...row, op: "inspect-sieve"}, {...row, op: "inspect"}]),
+];
+const input = requests.map(({op, observation, budget}) =>
+  JSON.stringify({op, observation, endgameBudgetMs:budget})).join("\n") + "\n";
 const cli = spawnSync(resolve(values.native), [], {
   input,
   encoding: "utf8",
@@ -161,7 +159,7 @@ const actual = cli.stdout
   .trim()
   .split("\n")
   .map((line) => JSON.parse(line));
-if (actual.length !== rows.length) throw Error("Incomplete native response");
+if (actual.length !== requests.length) throw Error("Incomplete native response");
 const matches = {};
 let full = 0;
 rows.forEach(({ id, expected }, index) => {
@@ -195,13 +193,25 @@ rows.forEach(({ id, expected }, index) => {
   if (different.length) console.error(JSON.stringify({ id, different }));
   else full++;
 });
+let matchedErrors = 0;
+for (const [index, {id, phase, error}] of rejected.entries()) {
+  const decision = actual[rows.length + index * 2];
+  const inspection = actual[rows.length + index * 2 + 1];
+  if (decision.error === error && !decision.action && (phase === "replay"
+      ? inspection.error === error : Array.isArray(inspection.beliefs))) {
+    matchedErrors++;
+  } else {
+    console.error(JSON.stringify({id, phase, expectedError:error, decision, inspection}));
+  }
+}
 console.log(
   JSON.stringify({
     observations: rows.length,
     matched: full,
     matches,
     ...(values.input ? {} : { completedGames }),
+    matchedErrors,
     oracleErrors,
   }),
 );
-if (full !== rows.length || oracleErrors.length) process.exitCode = 1;
+if (full !== rows.length || matchedErrors !== oracleErrors.length) process.exitCode = 1;

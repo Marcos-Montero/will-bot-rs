@@ -83,6 +83,9 @@ pub(crate) trait SearchGame: Clone {
     fn search_project(&mut self, event: &Event) -> Result<(), String>;
     fn search_possible(&self, order: usize) -> IdentitySet;
     fn search_playable(&self, seat: usize, order: usize) -> bool;
+    fn count_other_hands_from_notes(&self) -> bool {
+        false
+    }
     fn prepare_search(&mut self) {}
     fn search_stall(&self) -> Option<Action> {
         SearchMove::UnspecifiedClue.choice(self.state())
@@ -224,6 +227,138 @@ impl Position {
     }
 }
 
+/// Counts copies using the same source of visible identities as the convention.
+struct DealKnowledge {
+    deck: Vec<Option<Identity>>,
+    slots: Vec<usize>,
+    pool: Pool,
+    unseen_useful: usize,
+}
+
+impl DealKnowledge {
+    fn from_views(game: &impl SearchGame) -> Self {
+        let s = game.state();
+        let mut deck: Vec<_> = s.deck.iter().map(|card| card.identity).collect();
+        let hand = &s.hands[s.seat];
+        let me = &game.views()[s.seat];
+        let mut seen = [0usize; 30];
+        for &order in s.hands.iter().flatten() {
+            if s.deck[order].owner != s.seat {
+                let face = if game.count_other_hands_from_notes() {
+                    me.identity(s, order, false, false)
+                } else {
+                    deck[order]
+                };
+                if let Some(id) = face {
+                    seen[s.variant.log_index(id)] += 1;
+                }
+            }
+        }
+        let mut slots = Vec::new();
+        let mut conventions: Vec<(Identity, Vec<usize>)> = Vec::new();
+        for &order in hand {
+            deck[order] = me.identity(s, order, false, false);
+            if let Some(id) = deck[order] {
+                seen[s.variant.log_index(id)] += 1;
+                continue;
+            }
+            if let Some(inferred) = me.identity(s, order, true, false) {
+                // expandShort(logCard(id)) resolves the first suit with that letter.
+                let id = Identity {
+                    suit_index: (s.variant.log_index(inferred) / 5) as u8,
+                    rank: inferred.rank,
+                };
+                if let Some((_, orders)) = conventions.iter_mut().find(|(face, _)| *face == id) {
+                    orders.push(order);
+                } else {
+                    conventions.push((id, vec![order]));
+                }
+            } else {
+                slots.push(order);
+            }
+        }
+        // Conflicting conventional identities are released together, in the
+        // order their groups first appeared after the naturally unknown slots.
+        for (id, orders) in conventions {
+            let key = s.variant.log_index(id);
+            let known = usize::from(s.base_count(id)) + seen[key];
+            if known + orders.len() <= usize::from(s.variant.copies(id)) {
+                seen[key] += orders.len();
+                for order in orders {
+                    deck[order] = Some(id);
+                }
+            } else {
+                slots.extend(orders);
+            }
+        }
+        let mut pool = Vec::new();
+        for id in IdentitySet::all(s.variant).iter() {
+            let known = usize::from(s.base_count(id)) + seen[s.variant.log_index(id)];
+            let missing = usize::from(s.variant.copies(id)).saturating_sub(known);
+            if missing > 0 {
+                pool.push((id, missing as u8));
+            }
+        }
+        let unseen_useful = pool
+            .iter()
+            .filter(|&&(id, n)| n == s.variant.copies(id) && !s.is_basic_trash(id))
+            .count();
+        Self {
+            deck,
+            slots,
+            pool,
+            unseen_useful,
+        }
+    }
+}
+
+/// Referential Sieve asserts the stock size only after completing a compatible
+/// assignment to the unknown hand. An ordinary unsolved game still falls back.
+pub(crate) fn check_reference_arrangements(game: &impl SearchGame) -> Result<(), String> {
+    let DealKnowledge {
+        slots,
+        mut pool,
+        unseen_useful,
+        ..
+    } = DealKnowledge::from_views(game);
+    let draws = game.state().cards_left;
+    let total: usize = pool.iter().map(|&(_, count)| usize::from(count)).sum();
+    if unseen_useful > 2 || draws + slots.len() == 0 || total == draws + slots.len() {
+        return Ok(());
+    }
+
+    fn can_assign(game: &impl SearchGame, slots: &[usize], pool: &mut Pool) -> bool {
+        let Some((&order, rest)) = slots.split_first() else {
+            return true;
+        };
+        let face = game.state().deck[order].identity;
+        for i in 0..pool.len() {
+            let (id, count) = pool[i];
+            if count == 0
+                || face.is_some_and(|known| known != id)
+                || !game.search_possible(order).contains(id)
+            {
+                continue;
+            }
+            pool[i].1 -= 1;
+            let valid = can_assign(game, rest, pool);
+            pool[i].1 += 1;
+            if valid {
+                return true;
+            }
+        }
+        false
+    }
+
+    if total >= slots.len() && can_assign(game, &slots, &mut pool) {
+        let remaining = total - slots.len();
+        return Err(format!(
+            "Invalid reference arrangement: {remaining} cards for {draws} draws"
+        ));
+    }
+    Ok(())
+}
+
 struct Search {
     start: Instant,
     budget: Duration,
@@ -273,85 +408,13 @@ impl Search {
         mut visit: impl FnMut(u8, usize, u64, &[Option<Identity>], &Pool) -> Option<()>,
     ) -> Option<Option<Vec<Identity>>> {
         let s = game.state();
-        let mut deck: Vec<_> = s.deck.iter().map(|card| card.identity).collect();
-        let hand = &s.hands[s.seat];
-        let me = &game.views()[s.seat];
-        let mut seen = [0usize; 30];
-        for &order in s.hands.iter().flatten() {
-            if s.deck[order].owner != s.seat {
-                if let Some(id) = deck[order] {
-                    seen[s.variant.log_index(id)] += 1;
-                }
-            }
-        }
-        let mut slots = Vec::new();
-        let mut conventions: Vec<(Identity, Vec<usize>)> = Vec::new();
-        for &order in hand {
-            deck[order] = me.identity(s, order, false, false);
-            if let Some(id) = deck[order] {
-                seen[s.variant.log_index(id)] += 1;
-                continue;
-            }
-            if let Some(inferred) = me.identity(s, order, true, false) {
-                // expandShort(logCard(id)) resolves the first suit with that letter.
-                let id = Identity { suit_index: (s.variant.log_index(inferred) / 5) as u8, rank: inferred.rank };
-                if let Some((_, orders)) = conventions.iter_mut().find(|(face, _)| *face == id) {
-                    orders.push(order);
-                } else {
-                    conventions.push((id, vec![order]));
-                }
-            } else {
-                slots.push(order);
-            }
-        }
-        // Conflicting conventional identities are released together, in the
-        // order their groups first appeared after the naturally unknown slots.
-        for (id, orders) in conventions {
-            let key = s.variant.log_index(id);
-            let known = usize::from(s.base_count(id)) + seen[key];
-            if known + orders.len() <= usize::from(s.variant.copies(id)) {
-                seen[key] += orders.len();
-                for order in orders {
-                    deck[order] = Some(id);
-                }
-            } else {
-                slots.extend(orders);
-            }
-        }
-        // A Referential Sieve reveal can replace a player's private notes
-        // with common notes. Count completely unseen useful identities from
-        // the observer's notes, as find_remaining_identities does upstream.
-        // Confirming the physical hand still uses the actual public faces.
-        if me.hidden_faces != 0 {
-            let noted = s.hands.iter().flatten().filter_map(|&order| {
-                if s.deck[order].owner == s.seat {
-                    deck[order]
-                } else {
-                    me.identity(s, order, false, false)
-                }
-            }).fold(0u32, |mask, id| mask | (1 << s.variant.log_index(id)));
-            let missing = IdentitySet::all(s.variant).iter()
-                .filter(|&id| noted & (1 << s.variant.log_index(id)) == 0
-                    && s.base_count(id) == 0 && !s.is_basic_trash(id))
-                .count();
-            if missing > 2 {
-                return None;
-            }
-        }
-        let mut pool = Vec::new();
-        for id in IdentitySet::all(s.variant).iter() {
-            let known = usize::from(s.base_count(id)) + seen[s.variant.log_index(id)];
-            let missing = usize::from(s.variant.copies(id)).saturating_sub(known);
-            if missing > 0 {
-                pool.push((id, missing as u8));
-            }
-        }
-        if pool
-            .iter()
-            .filter(|&&(id, n)| n == s.variant.copies(id) && !s.is_basic_trash(id))
-            .count()
-            > 2
-        {
+        let DealKnowledge {
+            mut deck,
+            slots,
+            mut pool,
+            unseen_useful,
+        } = DealKnowledge::from_views(game);
+        if unseen_useful > 2 {
             return None;
         }
         if slots.is_empty() && s.cards_left == 0 {

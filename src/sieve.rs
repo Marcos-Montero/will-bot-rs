@@ -39,6 +39,7 @@ pub(crate) fn solve_endgame(
         Rules::Referential,
         &crate::engine::endgame::with_notes(observation, pre_clues),
     )?;
+    crate::engine::endgame::check_reference_arrangements(&game)?;
     crate::engine::endgame::solve_json(&game, budget_ms, monte_carlo)
 }
 
@@ -54,6 +55,9 @@ struct Game {
     permission: u64,
     shifts: Vec<usize>,
     public_faces_at_rewind: Vec<Option<Identity>>,
+    // Playful initially freezes the observer's private Card and replaces it on
+    // the first clue patch or elimination. Its shallowCopy retains that Card.
+    frozen_draws: Vec<(usize, IdentitySet)>,
     last_was_lock: Vec<bool>,
     reasoning: Vec<usize>,
     waiting: Vec<connections::Waiting>,
@@ -62,6 +66,8 @@ struct Game {
     pending_identify: Option<(usize, Identity)>,
     last_move: &'static str,
 }
+
+const FROZEN_FACE: &str = "Cannot assign to read only property 'suitIndex' of object '#<Card>'";
 
 fn bit(order: usize) -> u64 {
     1 << order
@@ -94,6 +100,7 @@ impl Game {
             superpositions: 0,
             permission: 0,
             shifts: vec![],
+            frozen_draws: vec![],
             public_faces_at_rewind: vec![None; obs.variant.deck_size()],
             last_was_lock: vec![false; obs.player_count],
             reasoning: vec![],
@@ -133,6 +140,14 @@ impl Game {
                         || usize::from(id.suit_index) >= obs.variant.suits()
                     {
                         return Err(format!("event {i}: invalid revealed identity"));
+                    }
+
+                    if game.writes_frozen_face(order) {
+                        game.state
+                            .clone()
+                            .apply(e)
+                            .map_err(|s| format!("event {i}: {s}"))?;
+                        return Err(FROZEN_FACE.into());
                     }
 
                     if let Some(card) = game.common.thoughts.get(order) {
@@ -202,6 +217,9 @@ impl Game {
                         .collect::<Vec<_>>();
                     for order in keys {
                         let id = identified[order].unwrap();
+                        if game.writes_frozen_face(order) {
+                            return Err(FROZEN_FACE.into());
+                        }
                         game.state.identify_for_rewind(order, id)?;
                         game.common.thoughts[order].rewind_face = Some(id);
                         game.players[obs.seat].thoughts[order].rewind_face = Some(id);
@@ -213,6 +231,11 @@ impl Game {
                 return Ok(game);
             }
         }
+    }
+
+    fn writes_frozen_face(&self, order: usize) -> bool {
+        self.frozen_draws.iter().any(|&(o, _)| o == order)
+            && self.state.deck[order].identity.is_none()
     }
 
     fn remember_reveals(&mut self, game: &Game) {
@@ -390,6 +413,14 @@ impl Game {
             view.refresh_links(&self.state);
             view.update_stacks(&self.state, &disproved);
         }
+        if !self.frozen_draws.is_empty() {
+            let view = &self.players[self.state.seat];
+            self.frozen_draws.retain(|&(o, initial)| {
+                (draw || changed & bit(o) == 0)
+                    && self.state.hands[self.state.seat].contains(&o)
+                    && view.thoughts[o] == Thought::new(initial)
+            });
+        }
     }
 
     fn apply(&mut self, event: &Event) -> Result<(), String> {
@@ -421,6 +452,12 @@ impl Game {
                 self.common.draw();
                 for p in &mut self.players {
                     p.draw();
+                }
+                if self.rules == Rules::Playful && self.state.deck[order].owner == self.state.seat {
+                    self.frozen_draws.push((
+                        order,
+                        self.players[self.state.seat].thoughts[order].possible,
+                    ));
                 }
                 self.shifts.push(0);
                 self.reasoning.push(0);
