@@ -99,9 +99,8 @@ pub(super) fn note_urgent_save(game: &mut Game, event: &Event, focus: Option<(us
             .any(|c| s.deck[c.steps[0].order].owner == *giver)
         || game.common.thoughts[order].chop_moved
         || game.common.thoughts[order].touched(s.deck[order].clued)
-        || s.hands[*target]
-            .iter()
-            .any(|&o| game.common.trash(s, o) || game.players[*target].playable(s, o))
+        || s.hands[*target].iter().any(|&o| game.common.trash(s, o))
+        || super::signals::connectable_simple(game, s.next_player(*giver), *target, None)
     {
         return;
     }
@@ -185,6 +184,31 @@ impl Connections {
             })
     }
 
+    pub(super) fn note_important(&mut self, state: &State, focus: usize, steps: &[Step]) {
+        if state.level >= 5 {
+            let giver = state.current_player;
+            let target = state.deck[focus].owner;
+            let mut seat = state.next_player(giver);
+            while seat != giver {
+                if steps.iter().any(|s| {
+                    state.deck[s.order].owner == seat
+                        && matches!(s.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+                }) {
+                    self.important_turn = Some(state.turn);
+                    break;
+                }
+                if seat != target
+                    && !steps.iter().any(|s| {
+                        state.deck[s.order].owner == seat && !matches!(s.kind, Kind::Known)
+                    })
+                {
+                    break;
+                }
+                seat = state.next_player(seat);
+            }
+        }
+    }
+
     pub(super) fn record(
         &mut self,
         state: &State,
@@ -212,27 +236,8 @@ impl Connections {
                     .map(|s| s.order)
                     .eq(steps.iter().map(|s| s.order))
         }) {
-            if !symmetric && state.level >= 5 {
-                let giver = state.current_player;
-                let target = state.deck[focus].owner;
-                let mut seat = state.next_player(giver);
-                while seat != giver {
-                    if steps.iter().any(|s| {
-                        state.deck[s.order].owner == seat
-                            && matches!(s.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
-                    }) {
-                        self.important_turn = Some(state.turn);
-                        break;
-                    }
-                    if seat != target
-                        && !steps.iter().any(|s| {
-                            state.deck[s.order].owner == seat && !matches!(s.kind, Kind::Known)
-                        })
-                    {
-                        break;
-                    }
-                    seat = state.next_player(seat);
-                }
+            if !symmetric {
+                self.note_important(state, focus, steps);
             }
             self.chains.push(Chain {
                 turn: state.turn,
@@ -737,13 +742,13 @@ impl Connections {
         common: &mut [Thought],
         event: &Event,
         catchup: bool,
-    ) {
+    ) -> u64 {
         let Event::Turn {
             current_player_index,
             ..
         } = *event
         else {
-            return;
+            return 0;
         };
         let mut removed = Vec::new();
         for (focus, alternatives) in self.demonstrated_focus.drain(..) {
@@ -886,12 +891,15 @@ impl Connections {
                     .subtract(IdentitySet::singleton(chain.inference));
             }
         }
+        let mut resets = 0;
         for chain in &removed {
             let t = &mut common[chain.focus];
             if t.inferred.is_empty() && !t.reset {
                 t.reset_inferences();
+                resets |= 1 << chain.focus;
             }
         }
+        resets
     }
 
     pub(super) fn demonstrated_on_play(
@@ -1121,6 +1129,17 @@ impl Connections {
                 if self.ignored_orders(state.turn, id) & (1 << order) != 0 {
                     break;
                 }
+                // A public playable copy is the connector. Playing it must
+                // not look like a refusal of a second copy in a blind slot.
+                if state.hands.iter().flatten().copied().any(|o| {
+                    let card = &state.deck[o];
+                    o != focus
+                        && card.clued
+                        && card.identity == Some(id)
+                        && thoughts[o].inferred.only() == Some(id)
+                }) {
+                    break;
+                }
                 let stack = &mut stacks[usize::from(id.suit_index)];
                 if id.rank != *stack + 1 {
                     break;
@@ -1283,7 +1302,12 @@ impl Connections {
         } else {
             IdentitySet::singleton(needed).intersect(blind.possible)
         };
-        let inferred = if !truths.is_empty() && !intermediate {
+        // A truthful route followed by a prompt leaves the first blind
+        // card's truthful notes in place, even if a one-step bluff
+        // also explains the visible 3.
+        let inferred = if longer {
+            blind.inferred
+        } else if !truths.is_empty() && !intermediate {
             truths
         } else {
             compatible.union(truths)
@@ -1313,19 +1337,28 @@ impl Connections {
         } else {
             // The same first play can represent an intermediate colour bluff
             // towards a higher rank than the visible truthful focus.
-            let alternatives = self
-                .chains
+            let alternatives =
+                self.chains
+                    .iter()
+                    .filter(|c| {
+                        c.focus == focus
+                            && c.turn == state.turn
+                            && (c.steps.iter().all(|step| {
+                                matches!(step.kind, Kind::Known | Kind::Playable(_) | Kind::Prompt)
+                            }) || c.steps.first().is_some_and(|s| {
+                                s.order == order && matches!(s.kind, Kind::Bluff(_))
+                            }))
+                    })
+                    .map(|c| c.inference)
+                    .collect();
+            let direct = thoughts[focus]
+                .inferred
                 .iter()
-                .filter(|c| {
-                    c.focus == focus
-                        && c.turn == state.turn
-                        && c.steps
-                            .first()
-                            .is_some_and(|s| s.order == order && matches!(s.kind, Kind::Bluff(_)))
-                })
-                .map(|c| c.inference)
+                .filter(|&id| state.is_playable(id))
                 .collect();
-            bluff_focus.union(thoughts[focus].inferred.intersect(alternatives))
+            bluff_focus
+                .union(direct)
+                .union(thoughts[focus].inferred.intersect(alternatives))
         };
     }
 }

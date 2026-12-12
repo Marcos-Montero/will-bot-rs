@@ -174,9 +174,7 @@ pub(super) fn interpret(game: &mut Game, giver: usize, target: usize, focus: usi
         game.connections
             .record(&game.state, focus, id, symmetric, &steps, &game.thoughts);
         if !symmetric {
-            for step in steps {
-                assignment.apply(game, step, &mut assigned);
-            }
+            assignment.apply_path(game, steps, &mut assigned);
         }
     }
     let t = &mut game.thoughts[focus];

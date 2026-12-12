@@ -100,7 +100,7 @@ for (const [name, run] of engines) {
     // Replayed refusals can demonstrate an earlier focus, or retain an
     // earlier public reveal while a later clue reinterprets a hidden layer.
     ["base-5p-4c-h5-s1600", [16, 25, 30]],
-    ["rainbow-4p-4c-h9-s1501", [45, 46, 49]],
+    ["rainbow-4p-4c-h9-s1501", [45, 46, 47, 49]],
     // Refusing a visible bluff releases the playable focus immediately.
     ["rainbow-4p-4c-h13-s1501", [28]],
     ["base-5p-4c-h1-s8117", [12], 7717],
@@ -143,6 +143,8 @@ for (const [name, run] of engines) {
     ["rainbow-3p-5c-h14-s1401", [25, 32, 35, 41, 42, 43, 54]],
     // A previous gentleman's discard can still be layered, blocking a
     // fresh bluff. A literal chop save cannot double as a trash finesse.
+    // A clued green 3 supplies the connecting rank before a blind duplicate.
+    ["rainbow-5p-4c-h4-s1601", [49]],
     ["rainbow-5p-4c-h14-s1601", [20, 37, 41, 44, 49, 55]],
     // A playable finesse can wait for an alternative that still requires
     // another seat's yellow 2. Playing its own blind slot can then be a bluff.
@@ -172,7 +174,15 @@ for (const [name, run] of engines) {
     ["rainbow-3p-5c-h2-s7918", [2], 7717],
     ["rainbow-5p-4c-h2-s8118", [10, 14], 7717],
     ["rainbow-4p-4c-h1-s1501", [43]],
-    ["rainbow-5p-4c-h1-s8118", [6], 7717],
+    // A public prompt can explain a different focus from an adjacent
+    // bluff. Revealing the observer's blind card reinterprets both.
+    ["rainbow-3p-5c-h11-s7918", [12, 13, 14, 15], 7717],
+    ["rainbow-3p-5c-h13-s7918", [11], 7717],
+    // The same rank clue admits a prompt on us or a known connector in
+    // the giver's hand. Later copy elimination breaks a private lock.
+    ["rainbow-5p-4c-h1-s8118", [6, 7, 8, 11], 7717],
+    ["rainbow-5p-4c-h3-s8118", [11], 7717],
+    ["rainbow-5p-4c-h11-s8118", [7], 7717],
     // Previously known plays advance the stacks used to find the next connector.
     ["rainbow-4p-4c-h5-s1501", [4, 8]], ["rainbow-5p-4c-h5-s1601", [12]],
     // Public reveals refine a bluff with a second, previously clued connector.
@@ -189,6 +199,21 @@ for (const [name, run] of engines) {
       assert.deepEqual(run({op:"inspect-conventions",observation}).chopMoved, expected.chopMoved, label);
     }
     assert.deepEqual([...pending], [], "missing checkpoints for " + prefix);
+  }
+  // With search already expired, an important symmetric green clue can
+  // preserve a finesse. Its genuine connector is still the best action.
+  for (const level of [11, 13]) {
+    const prefix = `rainbow-5p-4c-h${level}-s1601`;
+    let found = false;
+    for await (const { id, observation } of tableCases({ filter: prefix, turns: 44 })) {
+      if (!id.endsWith("-t43")) continue;
+      const label = name + " " + id + " expired deadline";
+      const { action, reason } = await reference(observation, 0);
+      assert.deepEqual({ action, reason }, { action: { type: 0, target: 39 }, reason: "finesse-play" }, label);
+      assert.deepEqual(run({ op: "decide", observation, endgameBudgetMs: 0 }), { action, reason }, label);
+      found = true;
+    }
+    assert.ok(found, "missing " + prefix + " fallback");
   }
   // The recipient cannot be asked to layer blue 1 and red 1 on their own
   // hand to connect a rank-two focus. A subsequent legal rank-four clue
@@ -245,6 +270,8 @@ for (const [name, run] of engines) {
     ["base-3p-4c-h13-s1300", 19, {type:2,target:2,value:2}, "efficient-clue"],
     // Two visible external finesses keep the rank clue less precise than green.
     ["base-5p-4c-h2-s1600", 22, {type:2,target:1,value:2}, "finesse-clue"],
+    // The same blue bluff can point to rainbow two or green three.
+    ["rainbow-4p-4c-h11-s1501", 21, {type:2,target:3,value:0}, "finesse-clue"],
     // A visible prompt supplies rainbow 4 after the already known rainbow 3.
     ["rainbow-4p-4c-h2-s1501", 60, {type:3,target:3,value:4}, "efficient-clue"],
     // At H1 the other play has released the hypothetical purple finesse.

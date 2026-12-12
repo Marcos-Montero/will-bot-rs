@@ -86,7 +86,12 @@ impl Thought {
             .filter(|set| !set.is_empty());
         self.inferred = locked.unwrap_or(self.possible);
         self.finesse = None;
-        self.info_lock = Some(self.inferred);
+        // An impossible information lock is discarded. Future clues may
+        // narrow the restored possibilities independently in each seat.
+        self.info_lock = match self.info_lock {
+            Some(_) => locked,
+            None => Some(self.inferred),
+        };
     }
 }
 
@@ -599,7 +604,7 @@ impl Game {
         if matches!(event, Event::Turn { .. }) {
             self.connections.resolve_other_plays(&mut self.thoughts);
         }
-        self.connections.release_retained_self(
+        let implicit_resets = self.connections.release_retained_self(
             &self.state,
             &mut self.thoughts,
             event,
@@ -609,6 +614,15 @@ impl Game {
         for (o, (before, after)) in before_interp.iter().zip(&self.thoughts).enumerate() {
             if before != after {
                 patches |= 1 << o;
+            }
+        }
+        // remove_finesse writes the focus inference as a team patch, then
+        // resets the common card directly. Each seat retains its own lock
+        // and can still reset privately if later copy elimination breaks it.
+        for (order, previous) in before_interp.iter_mut().enumerate() {
+            if implicit_resets & (1 << order) != 0 {
+                previous.reset = self.thoughts[order].reset;
+                previous.info_lock = self.thoughts[order].info_lock;
             }
         }
         std::mem::swap(&mut self.thoughts, &mut self.common.thoughts);

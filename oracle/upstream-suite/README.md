@@ -32,7 +32,7 @@ case. The decisions include action, Finesse reason, private possible/inferred
 identity bitsets for every held order, and commonly chop-moved orders. The
 additional views compare beliefs and chop moves on other players' turns.
 
-A strict regression set of 23 representative decisions covers saves, bluff and
+A strict regression set of 28 representative decisions covers saves, bluff and
 finesse plays, finesse clues, sarcastic and gentleman's discards, and stalls.
 It includes a five chop move at eight clue tokens after a discard ends the early game.
 A neutral order chop move tests two unsaved duplicate cards of equal value.
