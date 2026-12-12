@@ -38,3 +38,7 @@ Normal a dos jugadores y las dos modalidades con pólvora se midieron en serie. 
 El archivo attempts-excluded.csv contiene el estado, el score disponible, el hash del mazo y los tiempos de las decisiones completadas por ambos motores en cada pareja excluida.
 
 Los [resultados por configuración](summary.csv) y los [resultados por partida](games.csv) proceden del WASM publicado de la versión 0.2.0. El [archivo de ensayos](trials.zip) incluye los datos por turno, el informe de los intentos excluidos y los arneses usados, sin el código de Finesse. El SHA-256 del archivo es `7e66af05e47002a939943fe404355600995ca1a8fd1b0d130d3a5c2cbb375706`.
+
+Las ocho parejas de multicolor a cinco jugadores dieron tres empates y cinco repartos en los que JS consiguió más puntos. En multicolor a cuatro, la semilla de sustitución 10009 terminó 13–30 y explica 17 de los 19 puntos acumulados de diferencia. El historial de cada reparto permite distinguir los cambios de puntuación de los cambios de jugada.
+
+[Controles de paridad de la revisión posterior](revision.md).
