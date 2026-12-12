@@ -231,8 +231,7 @@ impl Game {
                         assignments[step.order].union(IdentitySet::singleton(step.id));
                     if step.kind == Kind::Finesse {
                         let c = &mut self.common.thoughts[step.order];
-                        self.old_finesse[step.order] =
-                            Some((c.inferred, c.chop_moved, c.info_lock));
+                        c.sieve_old_finesse = Some((c.inferred, c.chop_moved));
                         c.mark_finesse(self.state.turn);
                         c.chop_moved = false;
                         c.called_to_play = false;
@@ -344,7 +343,7 @@ impl Game {
                         || matches!(step.kind, Kind::Known | Kind::Playable)
                             && !matches!(event, Some(Event::Discard { failed: false, .. }))
                         || step.kind == Kind::Prompt && matches!(event, Some(Event::Play { .. }))
-                        || matches!(event, Some(Event::Discard { failed: true, .. })))
+                        || matches!(event, Some(Event::Discard { failed: true, order, .. }) if self.players[actor].thoughts[order].possible.contains(step.id)))
             {
                 self.waiting.push(wc);
                 continue;

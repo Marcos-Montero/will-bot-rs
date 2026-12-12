@@ -53,7 +53,6 @@ struct Game {
     superpositions: u64,
     permission: u64,
     shifts: Vec<usize>,
-    old_finesse: Vec<Option<(IdentitySet, bool, Option<IdentitySet>)>>,
     public_faces_at_rewind: Vec<Option<Identity>>,
     last_was_lock: Vec<bool>,
     reasoning: Vec<usize>,
@@ -95,7 +94,6 @@ impl Game {
             superpositions: 0,
             permission: 0,
             shifts: vec![],
-            old_finesse: vec![],
             public_faces_at_rewind: vec![None; obs.variant.deck_size()],
             last_was_lock: vec![false; obs.player_count],
             reasoning: vec![],
@@ -183,19 +181,6 @@ impl Game {
                     || matches!(e, Event::Draw { .. })
                         && game.state.deck.len() == obs.player_count * obs.hand_size;
                 if boundary {
-                    if let Some(board) = board_notes.filter(|_| matches!(e, Event::Draw { .. })) {
-                        crate::engine::endgame::prepare_notes(
-                            &mut game.state,
-                            &mut game.common,
-                            &mut game.players,
-                            &board.pre_clues,
-                        )?;
-                        let annotated = board
-                            .pre_clues
-                            .iter()
-                            .fold(0, |mask, pre| mask | bit(pre.order));
-                        game.sync_mask(annotated, false);
-                    }
                     #[cfg(feature = "upstream-fixtures")]
                     if matches!(e, Event::Draw { .. }) {
                         crate::engine::fixture::apply_views(
@@ -376,23 +361,7 @@ impl Game {
         self.sync_mask(changed, draw);
     }
     fn sync_mask(&mut self, changed: u64, draw: bool) {
-        let mut restored = 0;
-        for (o, previous) in self.old_finesse.iter_mut().enumerate() {
-            let card = &mut self.common.thoughts[o];
-            if card.reset && card.finesse.is_none() {
-                if let Some((old, cm, lock)) = previous.take() {
-                    card.chop_moved = cm;
-                    card.info_lock = lock
-                        .map(|set| set.intersect(card.possible))
-                        .filter(|set| !set.is_empty());
-                    card.inferred = card
-                        .info_lock
-                        .unwrap_or_else(|| old.intersect(card.possible));
-                    restored |= bit(o);
-                }
-            }
-        }
-        let changed = changed | restored | std::mem::take(&mut self.pending_notes);
+        let changed = changed | std::mem::take(&mut self.pending_notes);
         self.common.sieve_good_touch(&self.state);
         self.common.refresh_links(&self.state);
         let disproved = self.disproved();
@@ -436,6 +405,7 @@ impl Game {
         } else {
             None
         };
+        let opening = self.state.defer_opening(event);
         if projected {
             self.state.apply_search_event(event)?;
         } else {
@@ -453,10 +423,31 @@ impl Game {
                     p.draw();
                 }
                 self.shifts.push(0);
-                self.old_finesse.push(None);
                 self.reasoning.push(0);
                 self.common.card_elim(&self.state);
                 self.sync(&previous, true);
+                let has_board = opening.is_some();
+                self.state.install_deferred_opening(opening)?;
+                if has_board {
+                    let board = self.state.opening.as_ref().unwrap();
+                    let mut annotated = 0;
+                    for pre in &board.pre_clues {
+                        let t = &mut self.common.thoughts[pre.order];
+                        t.possible = self.state.deck[pre.order].possible;
+                        t.inferred = t.possible;
+                        annotated |= bit(pre.order);
+                    }
+                    for &o in &board.chop_moved {
+                        self.common.thoughts[o].mark_chop_moved();
+                        annotated |= bit(o);
+                    }
+                    self.common.hypo_stacks.clone_from(&self.state.stacks);
+                    for p in &mut self.players {
+                        p.hypo_stacks.clone_from(&self.state.stacks);
+                    }
+                    self.common.card_elim(&self.state);
+                    self.sync_mask(annotated, false);
+                }
                 return Ok(());
             }
             Event::Clue {
@@ -471,7 +462,7 @@ impl Game {
                     let c = &mut self.common.thoughts[o];
                     if list.contains(&o) {
                         if !old.state.deck[o].clued {
-                            self.old_finesse[o] = None;
+                            c.sieve_old_finesse = None;
                             c.finesse = None;
                             c.called_to_play = false;
                             c.chop_moved = false;
@@ -565,7 +556,7 @@ impl Game {
                 }
                 previous = self.common.thoughts.clone();
                 let before_notes = &previous;
-                self.clue(old, giver, target, clue, list, fix);
+                self.clue(old, giver, target, clue, list, fix)?;
                 self.last_was_lock[giver] =
                     self.rules == Rules::Playful && self.last_move == "lock";
                 if self.rules == Rules::Referential

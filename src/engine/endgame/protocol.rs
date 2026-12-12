@@ -43,6 +43,11 @@ pub(crate) fn prepare_notes(
     players: &mut [View],
     pre_clues: &[PreClue],
 ) -> Result<(), String> {
+    // The puzzle helper assigns public stacks to every model after dealing.
+    common.hypo_stacks.clone_from(&state.stacks);
+    for view in players.iter_mut() {
+        view.hypo_stacks.clone_from(&state.stacks);
+    }
     let mut patched = Vec::new();
     for pre in pre_clues {
         let card = state

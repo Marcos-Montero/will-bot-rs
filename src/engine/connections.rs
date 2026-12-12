@@ -50,6 +50,13 @@ impl Chain {
 
     // JS getRealConnects indexes a rewind by non-hidden connectors already
     // played. A bluff's exposed face can belong to a different suit.
+    fn impossible(&self, common: &[Thought]) -> bool {
+        !common[self.focus].possible.contains(self.inference)
+            || self.steps.iter().any(|step| {
+                common[step.order].possible.intersect(step.identities()).is_empty()
+            })
+    }
+
     fn ignore_step(&self, index: usize) -> (usize, usize, Identity) {
         let rank = self.next_rank
             + self.steps[..index]
@@ -760,6 +767,21 @@ impl Connections {
         catchup: bool,
         last_clue_stalled: bool,
     ) -> u64 {
+        let mut removed = Vec::new();
+        if let Event::Clue { giver, list, .. } = event {
+            if list.is_empty() {
+                // The giver cannot refute their own focused card by giving
+                // negative information to another hand.
+                self.chains.retain(|chain| {
+                    if state.deck[chain.focus].owner != *giver && chain.impossible(common) {
+                        removed.push(chain.clone());
+                        return false;
+                    }
+                    true
+                });
+                return Self::remove_finesses(common, &removed);
+            }
+        }
         let Event::Turn {
             current_player_index,
             ..
@@ -767,7 +789,6 @@ impl Connections {
         else {
             return 0;
         };
-        let mut removed = Vec::new();
         for (focus, alternatives) in self.demonstrated_focus.drain(..) {
             // Releasing an excluded interpretation also restores the notes on
             // its remaining connecting cards when the route was genuine.
@@ -836,13 +857,7 @@ impl Connections {
         self.chains.retain_mut(|c| {
             let (may_hesitate, unplayable_meaning) = deferred.next().unwrap();
             let first = c.steps[0];
-            let impossible = !common[c.focus].possible.contains(c.inference)
-                || c.steps.iter().any(|step| {
-                    common[step.order]
-                        .possible
-                        .intersect(step.identities())
-                        .is_empty()
-                });
+            let impossible = c.impossible(common);
             let skipped_finesse = (c.symmetric || matches!(first.kind, Kind::Bluff(_)))
                 && previous == state.seat
                 && matches!(last, Some(Event::Play { order, .. }) if *order != first.order
@@ -865,6 +880,16 @@ impl Connections {
                 && last_clue_stalled
                 && matches!(last, Some(Event::Clue { .. }))
                 && self.important_turn != Some(turn);
+            // A visible player may disprove an optional hidden layer by
+            // playing another card. An older queued finesse keeps precedence.
+            let skipped_layer = previous != state.seat
+                && c.symmetric
+                && matches!(first.kind, Kind::Hidden)
+                && matches!(last, Some(Event::Play { order, .. }) if *order != first.order
+                    && !c.old_inferred.iter().any(|(connector, _)| connector == order)
+                    && common[*order].finesse.is_none_or(|played| {
+                        common[first.order].finesse_index.is_none_or(|index| played > index)
+                    }));
             // A visible responder can disprove a symmetric finesse by
             // keeping its playable card to discard or give an unimportant clue.
             let external_finesse = previous != state.seat
@@ -882,6 +907,7 @@ impl Connections {
                 || (refused
                     || skipped_finesse
                     || external_bluff
+                    || skipped_layer
                     || stalled_prompt
                     || external_finesse)
                     && !may_hesitate
@@ -897,17 +923,21 @@ impl Connections {
                         face.rank <= state.stacks[usize::from(face.suit_index)] + 1
                     })
                     && common[first.order].rewind_face.is_none()
-                    && !state.deck[first.order]
+                    && (skipped_layer || !state.deck[first.order]
                         .clues
                         .iter()
-                        .any(|r| r.turn > c.turn);
+                        .any(|r| r.turn > c.turn));
             c.self_passback |= may_hesitate;
             if remove {
                 removed.push(c.clone());
             }
             !remove
         });
-        for chain in &removed {
+        Self::remove_finesses(common, &removed)
+    }
+
+    fn remove_finesses(common: &mut [Thought], removed: &[Chain]) -> u64 {
+        for chain in removed {
             for s in &chain.steps {
                 if chain.symmetric || matches!(s.kind, Kind::Known | Kind::Playable(_)) {
                     continue;
@@ -935,7 +965,7 @@ impl Connections {
             }
         }
         let mut resets = 0;
-        for chain in &removed {
+        for chain in removed {
             let t = &mut common[chain.focus];
             if t.inferred.is_empty() && !t.reset {
                 t.reset_inferences();
@@ -1192,7 +1222,8 @@ impl Connections {
                     rank: id.rank + 1,
                 };
                 layers.push((order, id));
-                if clue.matches_in(state.variant, inference)
+                if (clue.kind != 1 || inference.rank == clue.value)
+                    && clue.matches_in(state.variant, inference)
                     && state.deck[focus].possible.contains(inference)
                     && state.max_ranks[usize::from(id.suit_index)] >= inference.rank
                 {
@@ -1547,7 +1578,9 @@ pub(super) fn refused_revisions(
             || !(matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
                 || refused_prompt)
             || !s.is_playable(step.id)
-            || game.common.thoughts[step.order].focused
+            || (matches!(last, Some(Event::Clue { .. }))
+                && game.common.thoughts[step.order].focused
+                && s.deck[step.order].clues.last().is_some_and(|c| c.turn > chain.turn))
             || game.level >= 5 && game.common.older_queued_finesse(s, step.order)
             || !matches!(step.kind, Kind::Bluff(_))
                 && game

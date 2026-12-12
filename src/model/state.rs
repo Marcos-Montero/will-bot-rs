@@ -13,6 +13,8 @@ pub struct State {
     /// the observer's existing player models retain their original notes.
     assigned_for_search: u64,
     pub opening: Option<Opening>,
+    #[cfg(feature = "upstream-fixtures")]
+    diagnostic_opening_deferred: bool,
     pub starting_seat: usize,
     pub current_player: usize,
     pub clue_tokens: i16,
@@ -78,6 +80,8 @@ impl State {
             deck: Vec::new(),
             assigned_for_search: 0,
             opening: observation.opening.clone(),
+            #[cfg(feature = "upstream-fixtures")]
+            diagnostic_opening_deferred: false,
             starting_seat,
             current_player: starting_seat,
             clue_tokens: 8,
@@ -97,6 +101,35 @@ impl State {
 
     pub fn opening_count(&self, id: Identity) -> u8 {
         self.opening.as_ref().map_or(0, |board| board.count(id))
+    }
+
+    fn completing_initial_deal(&self, event: &Event) -> bool {
+        matches!(event, Event::Draw { .. })
+            && self.phase == Phase::Deal
+            && self.deck.len() + 1 == self.hand_size * self.player_count()
+    }
+
+    /// test-utils deals into a clean board. Draw-time elimination must see
+    /// that board even on the last card, before installing stacks or notes.
+    pub(crate) fn defer_opening(&mut self, event: &Event) -> Option<Opening> {
+        if !self.completing_initial_deal(event) {
+            return None;
+        }
+        #[cfg(feature = "upstream-fixtures")]
+        { self.diagnostic_opening_deferred = true; }
+        self.opening.take()
+    }
+
+    pub(crate) fn install_deferred_opening(&mut self, pending: Option<Opening>) -> Result<(), String> {
+        if let Some(board) = pending {
+            self.opening = Some(board);
+            self.finish_opening()?;
+        }
+        #[cfg(feature = "upstream-fixtures")]
+        if std::mem::take(&mut self.diagnostic_opening_deferred) {
+            crate::engine::fixture::apply_board(self)?;
+        }
+        Ok(())
     }
 
     fn finish_opening(&mut self) -> Result<(), String> {
@@ -356,7 +389,6 @@ impl State {
             || !clue.valid_in(self.variant)
             || target >= self.player_count()
             || target == giver
-            || list.is_empty()
         {
             return Err("invalid clue".into());
         }
@@ -372,6 +404,13 @@ impl State {
     }
     /// All checks for an event precede its mutation, so a failed replay step is retryable.
     pub fn apply(&mut self, event: &Event) -> Result<(), String> {
+        if self.opening.is_some() && self.completing_initial_deal(event) {
+            // The final face and the preset board must be valid together.
+            let mut next = self.clone();
+            next.apply_event(event, false)?;
+            *self = next;
+            return Ok(());
+        }
         self.apply_event(event, false)
     }
 
@@ -434,7 +473,9 @@ impl State {
                 } else if self.deck.len() == self.hand_size * self.player_count() {
                     self.finish_opening()?;
                     #[cfg(feature = "upstream-fixtures")]
-                    crate::engine::fixture::apply_board(self)?;
+                    if !self.diagnostic_opening_deferred {
+                        crate::engine::fixture::apply_board(self)?;
+                    }
                     self.phase = Phase::Act;
                     self.turn = 1;
                 }

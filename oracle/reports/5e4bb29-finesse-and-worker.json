@@ -1,0 +1,53 @@
+{
+  "revision": "5e4bb29289549d063fe21c6df2a14f26a69ae7dd",
+  "wasmSha256": "58ec45ae2b309ba729e1aa9982f7626583890ce0f8769bbd6d5688695f36f679",
+  "upstream": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+  "endgameBudgetMs": 0,
+  "originalFinesseGames": 130,
+  "originalFinesse": {
+    "JS/native": {
+      "observations": 8203,
+      "matched": {
+        "action": 8203,
+        "reason": 8203,
+        "beliefs": 8203,
+        "chopMoved": 8203,
+        "all": 8203
+      }
+    },
+    "JS/wasm": {
+      "observations": 8203,
+      "matched": {
+        "action": 8203,
+        "reason": 8203,
+        "beliefs": 8203,
+        "chopMoved": 8203,
+        "all": 8203
+      }
+    },
+    "native/wasm": {
+      "observations": 8203,
+      "matched": {
+        "action": 8203,
+        "reason": 8203,
+        "beliefs": 8203,
+        "chopMoved": 8203,
+        "all": 8203
+      }
+    }
+  },
+  "namedRegressions": {
+    "native": "passed",
+    "wasm": "passed"
+  },
+  "browserWorker": {
+    "browser": "Chromium 152.0.0.0 macOS",
+    "nativeMatched": 4,
+    "cases": [
+      "Base/HGroup/2",
+      "White 6/HGroup/6",
+      "Prism 5/RefSieve/3",
+      "Pink 5/PlayfulSieve/2"
+    ]
+  }
+}

@@ -6,6 +6,7 @@ use crate::model::{Clue, Event, IdentitySet};
 pub(super) enum Result {
     Stall(u8),
     Asymmetric,
+    Partial,
 }
 
 pub(super) struct Stall {
@@ -201,7 +202,7 @@ impl Stall {
         } else if self.giver == s.seat {
             Some(Result::Asymmetric)
         } else {
-            None
+            Some(Result::Partial)
         }
     }
 }

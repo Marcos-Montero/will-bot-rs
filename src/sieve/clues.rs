@@ -46,7 +46,7 @@ impl Game {
         clue: Clue,
         list: &[usize],
         mut fix: bool,
-    ) {
+    ) -> Result<(), String> {
         let hand = self.state.hands[target].clone();
         let fresh = hand
             .iter()
@@ -112,7 +112,7 @@ impl Game {
                         .collect();
                     card.certain_finessed = true;
                     card.reset = false;
-                    return;
+                    return Ok(());
                 }
             }
             let previously_loaded = old.called_discard(target)
@@ -121,14 +121,15 @@ impl Game {
                 });
             if fresh.is_empty() {
                 if (!fix && previously_loaded) || !loaded {
+                    let order = list.iter().max().ok_or("RefSieve reclue has no touched target")?;
                     self.last_move =
-                        if self.target_play(giver, target, *list.iter().max().unwrap(), &fresh) {
+                        if self.target_play(giver, target, *order, &fresh) {
                             "reclue"
                         } else {
                             "none (clue)"
                         };
                 }
-                return;
+                return Ok(());
             }
             if (!fix && previously_loaded)
                 || trash_push
@@ -171,7 +172,7 @@ impl Game {
                     self.lock_hand(target);
                 }
             }
-            return;
+            return Ok(());
         }
 
         if let Some(Event::Play { order, .. }) = old.last_action(giver) {
@@ -219,7 +220,7 @@ impl Game {
                 }
             }
             self.last_move = "locked clue";
-            return;
+            return Ok(());
         }
 
         let new_trash = !trash_push
@@ -229,7 +230,7 @@ impl Game {
                     && !old.common.trash(&old.state, o)
             });
         if fix || (list.len() != fresh.len() && (has_new_play || new_trash)) {
-            return;
+            return Ok(());
         }
         if list
             .iter()
@@ -241,18 +242,18 @@ impl Game {
                 }
             }
             self.last_move = "trash dump";
-            return;
+            return Ok(());
         }
         if fresh.is_empty() {
             self.call_discard(hand[0]);
             self.last_move = "fill in";
-            return;
+            return Ok(());
         }
         if clue.kind == 0 || trash_push {
             let o = self.refer(target, &fresh, true);
             if o == hand[0] && !loaded {
                 self.lock_hand(target);
-                return;
+                return Ok(());
             }
             let mut ids = self.playable_ids();
             if loaded {
@@ -310,6 +311,7 @@ impl Game {
                 self.last_move = "ref dc";
             }
         }
+        Ok(())
     }
 
     pub(super) fn last_action(&self, actor: usize) -> Option<&Event> {

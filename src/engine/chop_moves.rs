@@ -251,6 +251,13 @@ pub struct Tempo {
     can_prompt: IdentitySet,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TempoResult {
+    ChopMoved,
+    Stall,
+    NoChop,
+}
+
 impl Tempo {
     pub fn before(
         game: &Game,
@@ -270,6 +277,11 @@ impl Tempo {
             return None;
         }
         let common = &game.common;
+        let hand = &state.hands[*target];
+        if hand.iter().all(|&o| common.thoughts[o].touched(state.deck[o].clued) || common.thoughts[o].chop_moved)
+            && !hand.iter().any(|&o| common.playable(state,o) || common.trash(state,o)) {
+            return None;
+        }
         let newly_clued: Vec<_> = list
             .iter()
             .copied()
@@ -315,7 +327,7 @@ impl Tempo {
         })
     }
 
-    pub fn apply(&self, game: &mut Game) -> bool {
+    pub fn apply(&self, game: &mut Game, partial_stall: bool) -> Option<TempoResult> {
         let state = &game.state;
         let common = &mut game.common;
         // The literal clue may identify a unique copy in a different slot,
@@ -326,13 +338,8 @@ impl Tempo {
                 .subtract(self.prior_trash)
                 .is_empty()
         }) {
-            return false;
+            return None;
         }
-        let Some(chop) = state.hands[self.target].iter().rev().copied().find(|&o| {
-            !common.thoughts[o].touched(state.deck[o].clued) && !common.thoughts[o].chop_moved
-        }) else {
-            return false;
-        };
         let score = |stacks: &[u8], unknown: u32| {
             stacks.iter().map(|&x| u32::from(x)).sum::<u32>() + unknown
         };
@@ -344,14 +351,14 @@ impl Tempo {
             || score(&common.hypo_stacks, common.unknown_plays.count_ones())
                 != score(&self.stacks, self.unknown) + 1
         {
-            return false;
+            return None;
         }
         if common.unknown_plays & (1 << self.focus) == 0
             && state.deck[self.focus]
                 .identity
                 .is_some_and(|id| common.hypo_stacks[usize::from(id.suit_index)] < id.rank)
         {
-            return false;
+            return None;
         }
         let focused = &common.thoughts[self.focus];
         if super::variant_policy::known_as(
@@ -363,12 +370,12 @@ impl Tempo {
             focused.possible,
             crate::model::SuitKind::brownish,
         ) {
-            return false;
+            return None;
         }
         if focused.inferred.intersect(self.can_prompt).is_empty()
             && focused.inferred.only().is_none_or(|id| id.rank != 5)
         {
-            return false;
+            return None;
         }
         if state
             .hands
@@ -376,7 +383,17 @@ impl Tempo {
             .flatten()
             .any(|&o| common.thoughts[o].finesse.is_some() && self.old_blind & (1 << o) == 0)
         {
-            return false;
+            return None;
+        }
+        let Some(chop) = state.hands[self.target].iter().rev().copied().find(|&o| {
+            !common.thoughts[o].touched(state.deck[o].clued) && !common.thoughts[o].chop_moved
+        }) else {
+            return Some(TempoResult::NoChop);
+        };
+        // The literal and play inferences survive when some observers see a
+        // stall, but the table cannot infer a common chop move.
+        if partial_stall {
+            return Some(TempoResult::Stall);
         }
         let inferred = common.thoughts[chop]
             .inferred
@@ -395,6 +412,6 @@ impl Tempo {
             .collect();
         common.thoughts[chop].inferred = inferred;
         common.thoughts[chop].mark_chop_moved();
-        true
+        Some(TempoResult::ChopMoved)
     }
 }

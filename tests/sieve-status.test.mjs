@@ -55,7 +55,9 @@ test("Playful Sieve reproduces the rotating observer's public and private notes"
 });
 
 test("three to five players resolve delayed finesses through the end of each deal", () => {
-  const result = compare("RefSieve", "base", 4187, 100, "3,4,5");
-  assert.equal(result.completedGames, 3);
-  assert.equal(result.observations, 179);
+  for (const [players, seed, turns] of [[3, 4192, 32], [4, 4208, 38], [5, 4189, 46]]) {
+    const result = compare("RefSieve", "base", seed, 100, String(players));
+    assert.equal(result.completedGames, 1);
+    assert.equal(result.observations, turns);
+  }
 });

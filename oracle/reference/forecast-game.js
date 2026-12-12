@@ -1,5 +1,7 @@
 // Will-Bot browser adaptation, finesse.cards. GPL-3.0.
-import { createWillGame } from "./runtime.js"
+import { replayWillGame } from "./runtime.js"
+import { colourableSuits } from "./src/variants.js"
+import { legalRankClue } from "./finesse-variants.js"
 import { globals, performToAction } from "./src/tools/util.js"
 import { ACTION } from "./src/constants.js"
 
@@ -15,12 +17,12 @@ function viewEvent(event, seat, deck) {
 }
 
 export function restoreWillSeats(observation, deck) {
-  return Array.from({ length: observation.playerCount }, (_, seat) => {
-    let game = createWillGame(observation, seat)
+  return Array.from({ length: observation.playerCount ?? observation.playerNames.length }, (_, seat) => {
+    const events = observation.events.map(event => viewEvent(event, seat, deck))
+    const game = replayWillGame(observation, events, seat)
     // Each forecast covers many turns on one background CPU. On timeout
     // H-Group resumes its normal endgame move selection at the same level.
     game.state.options.endgameBudgetMs = 100
-    for (const event of observation.events) game = game.handle_action(viewEvent(event, seat, deck))
     return game
   })
 }
@@ -35,8 +37,10 @@ function publicAction(state, move, deck) {
     if (!state.hands[move.target] || move.target === seat || state.clue_tokens === 0) {
       throw new Error("Invalid simulated clue target")
     }
-    const min = move.type === ACTION.COLOUR ? 0 : 1
-    if (!Number.isInteger(move.value) || move.value < min || move.value > min + 4) {
+    const legal = move.type === ACTION.COLOUR
+      ? Number.isInteger(move.value) && move.value >= 0 && move.value < colourableSuits(state.variant).length
+      : legalRankClue(state.variant, move.value)
+    if (!legal) {
       throw new Error("Invalid simulated clue value")
     }
   } else {

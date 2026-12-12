@@ -13,17 +13,15 @@ options, or changes in playing strength require separate verification.
 | Search and forecast | The bounded endgame solver accepts convention-specific policies. Every acting seat receives its own redacted draw history. Compare identical deadlines separately from wall-clock races. |
 | Compiled targets | The browser smoke test compares all fields for four cases spanning three conventions in a real module worker. The strict comparison reports JavaScript/native, JavaScript/WASM and native/WASM separately. |
 
-The full-suite collector executes all 48 original test files. At the pinned
-revision, 600 assertions registered as tests pass, three are skipped. The
-collector reconstructs 263 acting and 439 nonacting observations with
-original seats and identities. Its eligibility report counts presets, custom
-initializers and unidentified visible draws separately. Successful execution
-of an upstream JavaScript test does not establish parity for the Rust port.
+The full collector executes all 48 original test files. At the pinned revision
+600 tests pass and three are skipped in JavaScript. The Rust comparisons below
+replay the recorded observations and separately contrast decisions taken by
+the original games in memory.
 
-The clean commit `01d184d` matched all 8,203 pre-turns of the original
-Finesse corpus, all 263 exact upstream decisions and all 439 additional
-observers on JS, native and WASM. The upstream decisions included 195 H-Group
-reason strings. Sieve also matched all native/WASM reasons.
+The clean commit `5e4bb29` matched all four fields on all 8,203 pre-turns
+from 130 Finesse games. A real Chromium module worker matched the native
+output on four tables spanning all three conventions. Both compiled targets
+passed the named regressions. [Revisions, scopes and counts](oracle/reports/5e4bb29-finesse-and-worker.json).
 
 The complete audit reconstructs all 599 setup sites exercised upstream,
 including 18 that directly mutate internal state. Production builds accept

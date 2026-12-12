@@ -13,7 +13,6 @@ jobs:
           node-version: 24
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
-      - run: node --test tests/parity-oracle.test.mjs tests/sieve-status.test.mjs
       - run: cargo test --locked
       - name: Compare physical rules for the pinned Hanabi Live catalog
         run: |
@@ -45,6 +44,15 @@ jobs:
           name: will-bot-rs-native-${{ github.sha }}
           path: target/release/will-bot
           if-no-files-found: error
+
+  reference-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/parity-oracle.test.mjs tests/sieve-status.test.mjs oracle/upstream-suite/legal.test.mjs
 
   finesse-parity:
     needs: build

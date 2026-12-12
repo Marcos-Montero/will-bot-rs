@@ -56,7 +56,7 @@ export function legal({ playerCount, handSize, variant, seat, events, startingSe
       if (finalTurns !== undefined) finalTurns--;
       if (e.type === 'clue') {
         if (e.giver !== actor || e.target === actor || !hands[e.target] || !tokens ||
-            !e.list.length || new Set(e.list).size !== e.list.length || !e.list.every(o => hands[e.target].includes(o))) return 'invalid clue';
+            new Set(e.list).size !== e.list.length || !e.list.every(o => hands[e.target].includes(o))) return 'invalid clue';
         const { type, value } = e.clue;
         if (!(type === 0 && value >= 0 && value < colourableSuits(rules).length || type === 1 && legalRankClue(rules, value))) return 'invalid clue';
         for (const o of hands[e.target]) {

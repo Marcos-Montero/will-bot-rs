@@ -54,3 +54,13 @@ test('opening clues constrain one physical order and allow unmarked identical ca
   obs.opening.preClues[0].clues = [{type:0, value:0, giver:1}];
   assert.equal(legal(obs), undefined);
 });
+
+
+test('an empty server clue must agree with the entire recipient hand', () => {
+  const obs = opening();
+  const hint = {type:'clue', giver:0, target:1, list:[], clue:{type:1, value:2}};
+  obs.events.push(hint, {type:'turn', num:1, currentPlayerIndex:1});
+  assert.equal(legal(obs, 1), undefined);
+  hint.clue.value = 1;
+  assert.equal(legal(obs, 1), 'no physical deck matches known clues and reveals');
+});

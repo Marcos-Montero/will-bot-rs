@@ -12,6 +12,7 @@ pub struct Thought {
     pub was_chop_moved: bool,
     pub finesse: Option<usize>,
     pub previous_finesse: Option<usize>,
+    pub(crate) sieve_old_finesse: Option<(IdentitySet, bool)>,
     pub(super) finesse_index: Option<usize>,
     pub first_chop: bool,
     pub first_touch: Option<(usize, usize)>,
@@ -43,6 +44,7 @@ impl Thought {
             was_chop_moved: false,
             finesse: None,
             previous_finesse: None,
+            sieve_old_finesse: None,
             finesse_index: None,
             first_chop: false,
             first_touch: None,
@@ -94,6 +96,16 @@ impl Thought {
             .info_lock
             .map(|set| set.intersect(self.possible))
             .filter(|set| !set.is_empty());
+        if let (Some(_), Some((old, chop_moved))) = (self.finesse, self.sieve_old_finesse) {
+            self.finesse = None;
+            self.chop_moved = chop_moved;
+            self.hidden = false;
+            if locked.is_none() {
+                self.info_lock = None;
+            }
+            self.inferred = self.info_lock.unwrap_or_else(|| old.intersect(self.possible));
+            return;
+        }
         self.inferred = locked.unwrap_or(self.possible);
         self.finesse = None;
         // An impossible information lock is discarded. Future clues may
@@ -393,6 +405,7 @@ impl Game {
         let tempo = super::chop_moves::Tempo::before(self, event, focused, trash_move);
         let prior_signal = self.discard_state;
         let discard = super::discard::Discard::before(self, event);
+        let pending_opening = self.state.defer_opening(event);
         if endgame_search {
             self.state.apply_search_event(event)?;
         } else if self.hypothetical {
@@ -479,7 +492,7 @@ impl Game {
         } else {
             TeamUpdate::Literal
         };
-        self.sync_views(&old_common, patches, None, update);
+        self.sync_views(&old_common, patches, update);
         // checkFix resets the common thoughts after the literal-clue team update.
         // Private views retain their own empty inference until a later public patch.
         let mut fix = false;
@@ -595,16 +608,15 @@ impl Game {
         } else {
             None
         };
+        let partial_stall = matches!(stall, Some(super::clue_intent::Result::Partial));
+        let stall = stall.filter(|_| !partial_stall);
         let mut before_interp = self.common.thoughts.clone();
         // A newly touched duplicate can already advance the projected stack.
         // The reference checks tempo on the literal clue before marking it trash.
-        let trash_tempo = !literal_only
-            && stall.is_none()
-            && trash_move
-            && tempo.as_ref().is_some_and(|tempo| {
+        let trash_tempo = tempo.as_ref().filter(|_| !literal_only && stall.is_none() && trash_move).and_then(|tempo| {
                 let disproved = self.connections.disproved_foci(&self.state);
                 self.common.update_stacks(&self.state, &disproved);
-                tempo.apply(self)
+                tempo.apply(self, partial_stall)
             });
         std::mem::swap(&mut self.thoughts, &mut self.common.thoughts);
         let distribution = match (event, focused) {
@@ -672,10 +684,10 @@ impl Game {
             self.thoughts[o].reset = false;
             self.last_clue_matches = true;
             self.last_distribution = true;
-        } else if trash_tempo {
+        } else if let Some(result) = trash_tempo {
             if self.level >= 6 && self.state.player_count() > 2 {
-                self.last_clue_matches = true;
-                self.last_clue_stall = Some(1);
+                self.last_clue_matches = result != super::chop_moves::TempoResult::NoChop;
+                self.last_clue_stall = self.last_clue_matches.then_some(1);
             }
         } else if let Some(cm) = cm.filter(|m| m.valid_after(self)) {
             if focused.is_some() {
@@ -784,6 +796,11 @@ impl Game {
         };
         if let Some(id) = restore {
             patches |= self.common.restore(id);
+            // A sarcastic discard searches each hand after undoing its
+            // private Good Touch elimination of the revealed identity.
+            for view in &mut self.players {
+                view.restore(id);
+            }
         }
         let before_discard = self.common.thoughts.clone();
         if matches!(event,Event::Play{player_index,..}|Event::Discard{player_index,..} if *player_index==self.state.seat)
@@ -801,7 +818,11 @@ impl Game {
         if let Some(tempo) =
             tempo.filter(|_| !trash_move && !literal_only && !positional && stall.is_none())
         {
-            tempo.apply(self);
+            match tempo.apply(self, partial_stall) {
+                Some(super::chop_moves::TempoResult::Stall) => self.last_clue_stall = Some(1),
+                Some(super::chop_moves::TempoResult::NoChop) => self.last_clue_matches = false,
+                _ => {}
+            }
         }
         for (o, (before, after)) in before_discard.iter().zip(&self.common.thoughts).enumerate() {
             if before != after {
@@ -817,7 +838,7 @@ impl Game {
                 Event::Discard { .. } | Event::Play { .. } | Event::Clue { .. }
             )
         {
-            self.sync_views(&before_interp, patches, restore, TeamUpdate::Interpretation);
+            self.sync_views(&before_interp, patches, TeamUpdate::Interpretation);
         }
         if matches!(
             event,
@@ -842,11 +863,11 @@ impl Game {
         if matches!(event, Event::Draw { .. })
             && self.state.deck.len() == self.state.hand_size * self.state.player_count()
         {
+            self.state.install_deferred_opening(pending_opening)?;
             if let Some(notes) = self
                 .state
                 .opening
                 .as_ref()
-                .filter(|board| !board.pre_clues.is_empty() || !board.chop_moved.is_empty())
                 .map(|board| board.pre_clues.clone())
             {
                 super::endgame::prepare_notes(
@@ -874,14 +895,10 @@ impl Game {
         &mut self,
         old_common: &[Thought],
         patches: u64,
-        restore: Option<Identity>,
         update: TeamUpdate,
     ) {
         let disproved = self.connections.disproved_foci(&self.state);
         for view in &mut self.players {
-            if let Some(id) = restore {
-                view.restore(id);
-            }
             for (o, common) in self.common.thoughts.iter().enumerate() {
                 if patches & (1 << o) == 0 {
                     continue;

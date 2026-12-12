@@ -101,3 +101,14 @@ fn discard_reference_skips_the_touched_cards_and_rank_at_the_edge_can_lock() {
         json!([7, 8, 9])
     );
 }
+
+#[test]
+fn empty_rank_clue_can_dump_a_playful_hand_without_a_referential_target() {
+    let hand = [(0, 1), (0, 2), (1, 4), (2, 5), (3, 5)];
+    let obs = observation("PlayfulSieve", &hand, 0, Some((1, 3)));
+    assert_eq!(run("inspect-conventions", &obs)["calledToDiscard"], json!([5,6,7,8,9]));
+    let obs = observation("RefSieve", &hand, 0, Some((1, 3)));
+    let request = json!({"op":"inspect","observation":obs});
+    let err = decide_json(&request.to_string()).unwrap_err();
+    assert!(err.contains("reclue has no touched target"), "{err}");
+}

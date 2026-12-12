@@ -361,7 +361,6 @@ impl Game {
                     p.draw();
                 }
                 g.shifts.push(0);
-                g.old_finesse.push(None);
                 g.reasoning.push(0);
             }
         }

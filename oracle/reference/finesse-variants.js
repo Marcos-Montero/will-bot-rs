@@ -8,8 +8,24 @@ for (const [name, id, index] of catalog.names) {
   byKey.set(id, descriptor)
 }
 const ordinary = ["Red", "Yellow", "Green", "Blue", "Purple"]
-const letters = { Black: "k", White: "w", Rainbow: "m", Pink: "i", Prism: "i", Brown: "n", Teal: "t", Omni: "o",
-  "Muddy Rainbow": "m", "Cocoa Rainbow": "c", "Dark Rainbow": "d" }
+// Exceptions to the suit's first letter in the same pinned suits.json used
+// by getShortForms, plus Will's three explicit overrides.
+const abbreviations = {
+  Black:"k", Pink:"i", Brown:"n", Rainbow:"m", Null:"u", "Light Pink":"i", Prism:"i",
+  "Dark Rainbow":"m", "Dark Pink":"i", Gray:"a", "Dark Brown":"n", "Dark Omni":"o",
+  "Dark Null":"u", "Cocoa Rainbow":"m", "Gray Pink":"i", "Dark Prism":"i", "Dark Orange":"o",
+}
+function shortForms(suits) {
+  const used = []
+  for (const suit of suits) {
+    const letter = abbreviations[suit] ?? suit[0].toLowerCase()
+    const fixed = suit === "Black" || suit === "Pink" || suit === "Brown"
+    used.push(!fixed && used.includes(letter)
+      ? [...suit.toLowerCase()].find(char => !used.includes(char))
+      : letter)
+  }
+  return used
+}
 export const variants = {
   base: { id: 0, name: "No Variant", suits: ordinary, shortForms: ["r", "y", "g", "b", "p"] },
   base6: { id: 1, name: "6 Suits", suits: [...ordinary, "Teal"], shortForms: ["r", "y", "g", "b", "p", "t"] },
@@ -23,7 +39,7 @@ for (const [suit, five, six] of [
     const suits = [...ordinary.slice(0, size - 1), suit]
     const key = suit === "Rainbow" && size === 6 ? "rainbow" : suit[0].toLowerCase() + suit.slice(1).replaceAll(" ", "") + size
     variants[key] = { id, name: suit + " (" + size + " Suits)", suits,
-      shortForms: suits.map(name => letters[name] ?? name[0].toLowerCase()) }
+      shortForms: shortForms(suits) }
   }
 }
 
@@ -40,10 +56,11 @@ for (const [prefix, label, flag, five, six] of [
 }
 
 export function resolveVariant(profile) {
-  if (typeof profile === "object" && Array.isArray(profile?.suits)) return profile
+  if (typeof profile === "object" && Array.isArray(profile?.suits))
+    return profile.shortForms ? profile : { ...profile, shortForms: shortForms(profile.suits) }
   if (Object.hasOwn(variants, profile)) return variants[profile]
   const descriptor = byKey.get(profile)
-  if (descriptor) return { ...descriptor, shortForms: descriptor.suits.map(name => letters[name] ?? name[0].toLowerCase()) }
+  if (descriptor) return { ...descriptor, shortForms: shortForms(descriptor.suits) }
   throw Error("Unknown reference variant: " + JSON.stringify(profile))
 }
 

@@ -366,7 +366,7 @@ struct WireVariant(#[serde(deserialize_with = "catalog::deserialize")] Variant);
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct TableOptions {
-    variant_name: Option<WireVariant>,
+    variant_name: Option<serde_json::Value>,
     one_less_card: bool,
     one_extra_card: bool,
 }
@@ -379,9 +379,11 @@ struct WireObservation {
     starting_seat: usize,
     variant: Option<WireVariant>,
     level: Option<u8>,
-    player_count: usize,
+    player_count: Option<usize>,
+    player_names: Option<Vec<serde::de::IgnoredAny>>,
     hand_size: Option<usize>,
-    seat: usize,
+    seat: Option<usize>,
+    our_player_index: Option<usize>,
     events: Vec<Event>,
     #[serde(default)]
     options: TableOptions,
@@ -397,23 +399,30 @@ fn normal_hand_size(players: usize) -> Result<usize, &'static str> {
 }
 
 impl TryFrom<WireObservation> for Observation {
-    type Error = &'static str;
+    type Error = String;
 
     fn try_from(raw: WireObservation) -> Result<Self, Self::Error> {
         let options = raw.options;
-        let size = normal_hand_size(raw.player_count)?;
+        let players = raw.player_count.or_else(|| raw.player_names.map(|names| names.len()))
+            .ok_or("missing playerCount or playerNames")?;
+        let size = normal_hand_size(players)?;
+        let variant = match raw.variant {
+            Some(WireVariant(variant)) => variant,
+            None => catalog::deserialize(options.variant_name.ok_or("missing variant")?)
+                .map_err(|error| error.to_string())?,
+        };
         Ok(Self {
             opening: raw.opening,
             starting_seat: raw.starting_seat,
-            variant: raw.variant.or(options.variant_name).ok_or("missing variant")?.0,
+            variant,
             level: raw.level.unwrap_or(1),
-            player_count: raw.player_count,
+            player_count: players,
             hand_size: raw.hand_size.unwrap_or_else(|| {
                 if options.one_less_card { size - 1 }
                 else if options.one_extra_card { size + 1 }
                 else { size }
             }),
-            seat: raw.seat,
+            seat: raw.seat.or(raw.our_player_index).ok_or("missing seat or ourPlayerIndex")?,
             events: raw.events,
         })
     }

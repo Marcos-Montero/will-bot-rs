@@ -29,6 +29,7 @@ pub struct View {
     pub linked_orders: u64,
     /// Observer faces replaced by a convention update on this private view.
     pub(crate) hidden_faces: u64,
+    variant: Variant,
     all_possible: IdentitySet,
     /// Per identity, orders on which Good Touch removed that inference.
     eliminated: [u64; 30],
@@ -84,9 +85,9 @@ impl<'a> Empathy<'a> {
                     .view
                     .identity(state, order, false, pass.view.seat.is_none())
                 {
-                    pass.known[index(id)] |= bit(order);
+                    pass.known[state.variant.log_index(id)] |= bit(order);
                     if possible.len() > 1 {
-                        pass.hidden_from_owner[index(id)] |= bit(order);
+                        pass.hidden_from_owner[state.variant.log_index(id)] |= bit(order);
                     }
                 }
                 if possible.len() > 1
@@ -111,8 +112,8 @@ impl<'a> Empathy<'a> {
         if card.inferred.is_empty() && !card.reset {
             card.reset_inferences();
         } else if let Some(sole) = card.possible.only() {
-            self.known[index(sole)] |= bit(order);
-            self.hidden_from_owner[index(sole)] &= !bit(order);
+            self.known[self.state.variant.log_index(sole)] |= bit(order);
+            self.hidden_from_owner[self.state.variant.log_index(sole)] &= !bit(order);
             self.candidates.retain(|&candidate| candidate != order);
             return (true, Some(sole));
         }
@@ -120,7 +121,7 @@ impl<'a> Empathy<'a> {
     }
 
     fn update(&mut self, id: Identity, exclude: u8) -> (bool, Vec<Identity>) {
-        let i = index(id);
+        let i = self.state.variant.log_index(id);
         let mut changed = false;
         let mut singletons = Vec::new();
         for (seat, hand) in self.state.hands.iter().enumerate() {
@@ -143,7 +144,7 @@ impl<'a> Empathy<'a> {
         let mut changed = false;
         let mut next = Vec::new();
         for id in ids {
-            if u32::from(self.state.base_count(id)) + self.known[index(id)].count_ones()
+            if u32::from(self.state.base_count(id)) + self.known[self.state.variant.log_index(id)].count_ones()
                 != u32::from(self.state.variant.copies(id))
             {
                 continue;
@@ -188,7 +189,7 @@ impl<'a> Empathy<'a> {
             }
         }
         for (id, group) in groups {
-            if (group | self.known[index(id)]).count_ones()
+            if (group | self.known[self.state.variant.log_index(id)]).count_ones()
                 >= u32::from(self.state.variant.copies(id) - self.state.base_count(id))
             {
                 let owners =
@@ -220,7 +221,7 @@ impl<'a> Empathy<'a> {
         let next_certains = possible
             .subtract(ids)
             .iter()
-            .fold(certains, |set, id| set | self.known[index(id)])
+            .fold(certains, |set, id| set | self.known[self.state.variant.log_index(id)])
             & !next_included;
         self.cross(next_included, ids.union(possible), next_certains, at + 1)
             || self.cross(included, ids, certains, at + 1)
@@ -274,6 +275,7 @@ impl View {
         Self {
             seat,
             thoughts: vec![],
+            variant,
             all_possible: IdentitySet::all(variant),
             links: vec![],
             play_links: vec![],
@@ -361,9 +363,9 @@ impl View {
                 if let Some(id) =
                     self.identity(s, o, true, self.seat.is_none() || self.seat == Some(seat))
                 {
-                    matched[index(id)] |= bit(o);
+                    matched[s.variant.log_index(id)] |= bit(o);
                     if self.identity(s, o, false, false) == Some(id) || self.thoughts[o].focused {
-                        hard[index(id)] |= bit(o);
+                        hard[s.variant.log_index(id)] |= bit(o);
                     }
                 }
             }
@@ -433,7 +435,7 @@ impl View {
             let mut next = 0;
             while let Some(&id) = queue.get(next) {
                 next += 1;
-                let i = index(id);
+                let i = s.variant.log_index(id);
                 let all = matched[i];
                 if s.is_basic_trash(id) || all == 0 {
                     continue;
@@ -544,27 +546,29 @@ impl View {
                     changed = true;
                 }
             }
-            if !changed {
-                // A cross elimination can identify a card in one hand. That
-                // new singleton participates in ordinary Good Touch before
-                // H-Group searches the clue's connections.
-                if sieve || self.seat.is_some() || !self.cross_good_touch(s, self.cross_groups(s, true)) {
-                    break;
+            if sieve && self.seat.is_none() {
+                // The original keeps its initial groups while ordinary Good
+                // Touch is running. A newly identified member can in turn
+                // eliminate its face from another hand in the same pass.
+                for (ids, orders) in self.cross_groups(s, false) {
+                    if let Some((_, group)) = cross_groups.iter_mut().find(|(p, _)| *p == ids) {
+                        for order in orders {
+                            if !group.contains(&order) {
+                                group.push(order);
+                            }
+                        }
+                    } else {
+                        cross_groups.push((ids, orders));
+                    }
                 }
+                changed |= self.cross_good_touch(s, cross_groups.clone());
+            } else if !changed && self.seat.is_none() {
+                changed = self.cross_good_touch(s, self.cross_groups(s, true));
+            }
+            if !changed {
+                break;
             }
             (matched, hard) = self.good_touch_matches(s);
-        }
-        if sieve && self.seat.is_none() {
-            for (ids, orders) in self.cross_groups(s, false) {
-                if let Some((_, group)) = cross_groups.iter_mut().find(|(p, _)| *p == ids) {
-                    for order in orders {
-                        if !group.contains(&order) { group.push(order); }
-                    }
-                } else {
-                    cross_groups.push((ids, orders));
-                }
-            }
-            self.cross_good_touch(s, cross_groups);
         }
     }
 
@@ -1007,12 +1011,12 @@ impl View {
     pub fn restore_after_reset(&mut self, order: usize, id: Identity) -> u64 {
         let stack = &mut self.hypo_stacks[id.suit_index as usize];
         *stack = (*stack).min(id.rank - 1);
-        self.eliminated[index(id)] &= !bit(order);
+        self.eliminated[self.variant.log_index(id)] &= !bit(order);
         self.restore(id)
     }
     pub fn restore(&mut self, id: Identity) -> u64 {
         let mut changed = 0;
-        for order in orders(std::mem::take(&mut self.eliminated[index(id)])) {
+        for order in orders(std::mem::take(&mut self.eliminated[self.variant.log_index(id)])) {
             let t = &mut self.thoughts[order];
             // Will 1.12.0 restores each recorded elimination on an unfocused
             // card. Its JS filter returns a predicate function, so possible
@@ -1030,6 +1034,36 @@ impl View {
 mod tests {
     use super::*;
     use crate::model::{Event, Observation};
+
+    #[test]
+    fn a_cross_elimination_supplies_the_other_known_connector_before_resolution() {
+        let red_three = Identity { suit_index: 0, rank: 3 };
+        let red_four = Identity { suit_index: 0, rank: 4 };
+        let pair: IdentitySet = [red_three, red_four].into_iter().collect();
+        let observation = Observation {
+            opening: None,
+            starting_seat: 0,
+            variant: Variant::Black5,
+            level: 3,
+            player_count: 2,
+            hand_size: 5,
+            seat: 0,
+            events: vec![
+                Event::Draw { player_index: 0, order: 0, suit_index: -1, rank: -1 },
+                Event::Draw { player_index: 1, order: 1, suit_index: 0, rank: 3 },
+            ],
+        };
+        let mut state = State::replay(&observation).unwrap();
+        let mut common = View::new(observation.variant, None);
+        for card in &mut state.deck {
+            card.clued = true;
+            common.thoughts.push(Thought::new(pair));
+        }
+        common.thoughts[0].focused = true;
+        common.good_touch(&state);
+        assert_eq!(common.thoughts[0].inferred.only(), Some(red_four));
+        assert_eq!(common.thoughts[1].inferred.only(), Some(red_three));
+    }
 
     #[test]
     fn newly_visible_five_leaves_a_pair_of_spent_ones() {
