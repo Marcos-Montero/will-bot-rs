@@ -1,6 +1,8 @@
 // Independent port of Will-Bot JS 1.12.0. SPDX-License-Identifier: GPL-3.0-only
 mod beliefs;
 mod clues;
+mod connections;
+mod endgame;
 mod simulation;
 
 use crate::model::{Action, Identity, Observation};
@@ -17,7 +19,7 @@ pub struct Decision {
 fn select(game: &Game) -> Result<Decision, String> {
     select_budget(game, 30_000)
 }
-fn select_budget(game: &Game, _budget_ms: u64) -> Result<Decision, String> {
+fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     let s = &game.state;
     if s.current_player != s.seat {
         return Err("observation is not for the acting seat".into());
@@ -97,6 +99,12 @@ fn select_budget(game: &Game, _budget_ms: u64) -> Result<Decision, String> {
             }
             return choose(save.action.clone(), "save");
         }
+    }
+    if let Some(action) = endgame::solve(game, budget_ms, &clues) {
+        if action.kind >= 2 {
+            return choose(best_play.map_or(action, |c| c.action), "endgame-clue");
+        }
+        return choose(action, "endgame-search");
     }
     if s.endgame_turns.is_some() {
         if let Some(o) = best {

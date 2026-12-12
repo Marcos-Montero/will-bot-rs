@@ -9,9 +9,10 @@ import { cases } from "./cases.mjs";
 const { values } = parseArgs({ options: {
   matrix: { type: "boolean" }, turns: { type: "string", default: "2" }, seed: { type: "string", default: "1200" },
   filter: { type: "string", default: "" }, native: { type: "string" }, wasm: { type: "string" },
-  dump: { type: "boolean" },
+  dump: { type: "boolean" }, equivalence: { type: "boolean" },
 } });
 if (!values.native && !values.wasm && !values.dump) throw Error("Specify --native PATH, --wasm PATH or --dump.");
+if (values.equivalence && !(values.native && values.wasm)) throw Error("--equivalence requires both --native and --wasm.");
 const turns = Number(values.turns), seed = Number(values.seed);
 if (!(Number.isSafeInteger(turns) && turns > 0) || !(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)) {
   throw Error("Expected positive --turns and unsigned 32-bit --seed.");
@@ -38,13 +39,16 @@ if (values.wasm) {
   const { loadEngine } = await import(pathToFileURL(resolve(dirname(path), "loader.mjs")));
   const engine = await loadEngine(await readFile(path));
   outputs.wasm = [];
-  for (const request of requests) outputs.wasm.push(await engine.decide(request));
+  for (const request of requests) {
+    try { outputs.wasm.push(await engine.decide(request)); }
+    catch (error) { outputs.wasm.push({ error: error.message }); }
+  }
 }
 for (const responses of Object.values(outputs)) {
   if (responses.length !== requests.length) throw Error("Engine returned wrong number of responses.");
 }
 
-function compare(name, expected, actual) {
+function compare(name, expected, actual, required = true) {
   const matched = { action: 0, reason: 0, beliefs: 0, all: 0 };
   for (const [index, { id }] of rows.entries()) {
     const want = expected[index], got = actual[index];
@@ -54,8 +58,9 @@ function compare(name, expected, actual) {
       matched[field]++;
       return false;
     });
+    if (want.error || got.error) different.push("error");
     if (!different.length) { matched.all++; continue; }
-    process.exitCode = 1;
+    if (required) process.exitCode = 1;
     const first = different[0];
     const diff = first === "beliefs" ? {
       want: want.beliefs?.find((row, i) => !isDeepStrictEqual(row, got.beliefs?.[i])),
@@ -73,5 +78,5 @@ function replies(list) {
   });
 }
 const expected = rows.map(row => row.expected);
-for (const [name, list] of Object.entries(outputs)) compare("JS/" + name, expected, replies(list));
+for (const [name, list] of Object.entries(outputs)) compare("JS/" + name, expected, replies(list), !values.equivalence);
 if (outputs.native && outputs.wasm) compare("native/wasm", replies(outputs.native), replies(outputs.wasm));

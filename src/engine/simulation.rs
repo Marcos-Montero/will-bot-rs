@@ -1,5 +1,5 @@
 // Independent Rust port of Finesse's Will-Bot forecast. SPDX-License-Identifier: GPL-3.0-only
-use super::{beliefs::Game, select};
+use super::{beliefs::Game, select_budget};
 use crate::model::{Action, Event, Identity, IdentitySet, Observation, State};
 
 /// Count assignments of physical copies to distinct hidden slots. Each row
@@ -205,7 +205,7 @@ pub fn simulate(obs: &Observation, deck: &[Identity], first: Option<Action>) -> 
         let actor = state.current_player;
         let move_ = match forced.take() {
             Some(action) => action,
-            None => select(&games[actor])?.action,
+            None => select_budget(&games[actor], 100)?.action,
         };
         advance(&mut games, move_, deck)?;
     }
@@ -246,4 +246,37 @@ pub(super) fn advance(games: &mut [Game], action: Action, deck: &[Identity]) -> 
         })?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sampled_public_regression_deals_respect_all_evidence() {
+        let obs: Observation =
+            serde_json::from_str(include_str!("../../oracle/fixtures/blue-four.json")).unwrap();
+        let sampler = Sampler::new(&obs).unwrap();
+        for seed in 0..16 {
+            let deck = sampler.deal(seed);
+            let games = restore(&obs, &deck).unwrap();
+            for (seat, g) in games.iter().enumerate() {
+                assert_eq!(g.state.deck.len() + g.state.cards_left, deck.len());
+                for &o in &g.state.hands[seat] {
+                    assert!(g.state.deck[o].identity.is_none());
+                }
+            }
+        }
+        let deck = sampler.deal(143);
+        assert_eq!(deck, sample(&obs, 143).unwrap());
+        let mut bad_deck = deck.clone();
+        bad_deck[0] = Identity {
+            suit_index: 9,
+            rank: 5,
+        };
+        assert!(simulate(&obs, &bad_deck, None).is_err());
+        assert!(simulate(&obs, &deck, Some(Action::discard(500))).is_err());
+        let score = simulate(&obs, &deck, None).unwrap();
+        assert!(score <= 25);
+    }
 }

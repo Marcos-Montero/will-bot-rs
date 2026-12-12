@@ -1,4 +1,5 @@
 // Ported from Will-Bot JS 1.12.0. SPDX-License-Identifier: GPL-3.0-only
+use super::connections::Connections;
 use crate::model::{Clue, Event, Identity, IdentitySet, Observation, State};
 
 #[derive(Clone, Debug)]
@@ -15,6 +16,7 @@ pub struct Game {
     pub state: State,
     pub thoughts: Vec<Thought>,
     pub level: u8,
+    pub connections: Connections,
 }
 
 pub fn select(set: IdentitySet, f: impl Fn(Identity) -> bool) -> IdentitySet {
@@ -31,6 +33,7 @@ impl Game {
             state: State::new(obs)?,
             thoughts: Vec::new(),
             level: obs.level,
+            connections: Connections::default(),
         };
         for event in &obs.events {
             game.apply(event)?;
@@ -119,6 +122,8 @@ impl Game {
         {
             self.interpret(*giver, *target, *clue, list, o, chop, old);
         }
+        self.connections
+            .update(&self.state, &mut self.thoughts, event, focused);
         Ok(())
     }
 

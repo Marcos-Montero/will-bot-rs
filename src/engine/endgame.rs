@@ -1,0 +1,353 @@
+//! Bounded search for the maximum still attainable score. Mirrors the arrangement,
+//! weighted draw and convention-action phases of Will-Bot's shared/endgame.js.
+use super::{
+    beliefs::Game,
+    clues::{self, Candidate},
+    simulation,
+};
+use crate::model::{Action, Event, Identity, IdentitySet, Observation, State};
+use web_time::{Duration, Instant};
+
+type Pool = Vec<(Identity, u8)>;
+struct Arrangement {
+    deck: Vec<Identity>,
+    remaining: Pool,
+}
+struct Group {
+    trash_mask: u8,
+    weight: u64,
+    arrangements: Vec<Arrangement>,
+}
+struct Search {
+    start: Instant,
+    budget: Duration,
+    goal: u8,
+}
+
+impl Search {
+    fn time(&self) -> Option<()> {
+        (self.start.elapsed() < self.budget).then_some(())
+    }
+
+    /// Condition on all exact identities; a conflicting convention inference is
+    /// released as a group when the available copies cannot support all of it.
+    fn arrange(&self, game: &Game) -> Option<Vec<Group>> {
+        let s = &game.state;
+        let mut deck: Vec<_> = s.deck.iter().map(|card| card.identity).collect();
+        let hand = &s.hands[s.seat];
+        for &order in hand {
+            deck[order] = game.thoughts[order].possible.only();
+        }
+        let mut pool = Vec::new();
+        for id in IdentitySet::all(s.variant).iter() {
+            let known = deck.iter().filter(|face| **face == Some(id)).count();
+            let mut missing = usize::from(id.copies()).checked_sub(known)?;
+            let inferred: Vec<_> = hand
+                .iter()
+                .copied()
+                .filter(|&order| {
+                    deck[order].is_none() && game.thoughts[order].inferred.only() == Some(id)
+                })
+                .collect();
+            if inferred.len() <= missing {
+                missing -= inferred.len();
+                for order in inferred {
+                    deck[order] = Some(id);
+                }
+            }
+            if missing > 0 {
+                pool.push((id, missing as u8));
+            }
+        }
+        if pool
+            .iter()
+            .filter(|&&(id, n)| n == id.copies() && !s.is_basic_trash(id))
+            .count()
+            > 2
+        {
+            return None;
+        }
+        let slots: Vec<_> = hand
+            .iter()
+            .copied()
+            .filter(|&order| deck[order].is_none())
+            .collect();
+        let mut groups = Vec::new();
+        self.arrange_slot(game, &slots, &mut deck, &mut pool, 0, 1, &mut groups)?;
+        Some(groups)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn arrange_slot(
+        &self,
+        game: &Game,
+        slots: &[usize],
+        deck: &mut [Option<Identity>],
+        pool: &mut Pool,
+        trash: u8,
+        weight: u64,
+        groups: &mut Vec<Group>,
+    ) -> Option<()> {
+        self.time()?;
+        let Some((&order, rest)) = slots.split_first() else {
+            let index = groups
+                .iter()
+                .position(|g| g.trash_mask == trash)
+                .unwrap_or_else(|| {
+                    groups.push(Group {
+                        trash_mask: trash,
+                        weight: 0,
+                        arrangements: vec![],
+                    });
+                    groups.len() - 1
+                });
+            let group = &mut groups[index];
+            group.weight += weight;
+            if group.arrangements.len() < 3 {
+                group.arrangements.push(Arrangement {
+                    deck: deck.iter().copied().collect::<Option<_>>()?,
+                    remaining: pool
+                        .iter()
+                        .copied()
+                        .filter(|(_, count)| *count > 0)
+                        .collect(),
+                });
+            }
+            return Some(());
+        };
+        for i in 0..pool.len() {
+            let (id, n) = pool[i];
+            if n == 0 || !game.thoughts[order].possible.contains(id) {
+                continue;
+            }
+            deck[order] = Some(id);
+            pool[i].1 -= 1;
+            self.arrange_slot(
+                game,
+                rest,
+                deck,
+                pool,
+                (trash << 1) | u8::from(game.state.is_basic_trash(id)),
+                weight * u64::from(n),
+                groups,
+            )?;
+            pool[i].1 += 1;
+            deck[order] = None;
+        }
+        Some(())
+    }
+
+    fn exhausted(&self, s: &State, deck: &[Identity]) -> bool {
+        let gap = usize::from(self.goal.saturating_sub(s.score()));
+        if s.ended() || s.max_score() < self.goal || s.pace() < 0 {
+            return true;
+        }
+        let Some(left) = s.endgame_turns else {
+            return false;
+        };
+        let mut useful_turns = 0;
+        for i in 0..left {
+            let hand = &s.hands[(s.current_player + i) % s.player_count()];
+            let mut useful = false;
+            let mut must_play = IdentitySet(0);
+            for &order in hand {
+                let id = deck[order];
+                if s.is_basic_trash(id) {
+                    continue;
+                }
+                useful = true;
+                if usize::from(id.copies() - s.base_count(id))
+                    == hand.iter().filter(|&&o| deck[o] == id).count()
+                {
+                    must_play = must_play.union(IdentitySet::singleton(id));
+                }
+            }
+            if must_play.len() > 1 {
+                return true;
+            }
+            useful_turns += usize::from(useful);
+        }
+        useful_turns < gap
+    }
+
+    fn moves(&self, game: &Game, deck: &[Identity], clues: &[Candidate]) -> Vec<Action> {
+        let s = &game.state;
+        let hand = &s.hands[s.seat];
+        let mut moves: Vec<_> = hand
+            .iter()
+            .copied()
+            .filter(|&o| game.playable(o))
+            .map(Action::play)
+            .collect();
+        let stalled = s
+            .history
+            .iter()
+            .rev()
+            .take_while(|e| !matches!(e, Event::Play { .. } | Event::Discard { .. }))
+            .filter(|e| matches!(e, Event::Clue { .. }))
+            .count();
+        if s.clue_tokens > 0 && stalled <= s.player_count() {
+            moves.extend(clues.iter().filter(|c| c.play || c.save).map(|c| c.action));
+            if !moves.iter().any(|a| a.kind >= 2) {
+                if let Some(clue) = clues
+                    .first()
+                    .map(|c| c.action)
+                    .or_else(|| s.legal_actions().into_iter().find(|a| a.kind >= 2))
+                {
+                    moves.push(clue);
+                }
+            }
+        }
+        if s.pace() > 0 && s.clue_tokens < 8 {
+            let discard = hand
+                .iter()
+                .copied()
+                .find(|&o| game.trash(o))
+                .or_else(|| hand.iter().copied().find(|&o| s.is_basic_trash(deck[o])));
+            if let Some(order) = discard {
+                moves.push(Action::discard(order));
+            }
+        }
+        moves
+    }
+
+    fn value(&self, games: &[Game], deck: &mut Vec<Identity>, pool: &mut Pool) -> Option<f64> {
+        self.time()?;
+        let s = &games[0].state;
+        if s.score() == self.goal {
+            return Some(1.0);
+        }
+        if self.exhausted(s, deck) {
+            return Some(0.0);
+        }
+        let game = &games[s.current_player];
+        let clue_options = clues::candidates(game);
+        let mut best: f64 = 0.0;
+        for action in self.moves(game, deck, &clue_options) {
+            best = best.max(self.after(games, deck, pool, action)?);
+            if best >= 1.0 {
+                break;
+            }
+        }
+        Some(best)
+    }
+
+    fn after(
+        &self,
+        games: &[Game],
+        deck: &mut Vec<Identity>,
+        pool: &mut Pool,
+        action: Action,
+    ) -> Option<f64> {
+        self.time()?;
+        if action.kind >= 2 || games[0].state.cards_left == 0 {
+            let mut next = games.to_vec();
+            simulation::advance(&mut next, action, deck).ok()?;
+            return self.value(&next, deck, pool);
+        }
+        let total: f64 = pool.iter().map(|(_, n)| f64::from(*n)).sum();
+        if total == 0.0 {
+            return None;
+        }
+        let mut expected = 0.0;
+        for i in 0..pool.len() {
+            let (id, n) = pool[i];
+            if n == 0 {
+                continue;
+            }
+            deck.push(id);
+            pool[i].1 -= 1;
+            let mut next = games.to_vec();
+            simulation::advance(&mut next, action, deck).ok()?;
+            expected += self.value(&next, deck, pool)? * f64::from(n) / total;
+            pool[i].1 += 1;
+            deck.pop();
+        }
+        Some(expected.min(1.0))
+    }
+}
+
+/// Timeout, contradictory beliefs and zero winning probability all resume
+/// H-Group's ordinary decision path. No partially explored move is returned.
+pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Option<Action> {
+    let state = &game.state;
+    let goal = state.max_score();
+    let needed = usize::from(goal - state.score());
+    if budget_ms == 0
+        || needed == 0
+        || !state.in_endgame()
+        || needed > state.variant.suits() + 1
+        || state.pace() < 0
+        || state.endgame_turns.is_some_and(|n| n < needed)
+    {
+        return None;
+    }
+    let search = Search {
+        start: Instant::now(),
+        budget: Duration::from_millis(budget_ms),
+        goal,
+    };
+    let groups = search.arrange(game)?;
+    let total: f64 = groups.iter().map(|g| g.weight as f64).sum();
+    let obs = Observation {
+        variant: state.variant,
+        level: game.level,
+        player_count: state.player_count(),
+        hand_size: state.hand_size,
+        seat: state.seat,
+        events: state.history.clone(),
+    };
+    let mut votes: Vec<(Action, f64)> = Vec::new();
+    for group in groups {
+        let weight = group.weight as f64 / (group.arrangements.len() as f64 * total);
+        for mut arrangement in group.arrangements {
+            search.time()?;
+            if search.exhausted(state, &arrangement.deck) {
+                continue;
+            }
+            let mut games = Vec::with_capacity(state.player_count());
+            for seat in 0..state.player_count() {
+                search.time()?;
+                games.push(if seat == state.seat {
+                    game.clone()
+                } else {
+                    Game::replay(&obs.for_seat(seat, &arrangement.deck).ok()?).ok()?
+                });
+            }
+            let mut best_moves = Vec::new();
+            let mut best: f64 = 0.0;
+            for action in search.moves(game, &arrangement.deck, candidates) {
+                let rate = search.after(
+                    &games,
+                    &mut arrangement.deck,
+                    &mut arrangement.remaining,
+                    action,
+                )?;
+                if rate > best {
+                    best = rate;
+                    best_moves.clear();
+                }
+                if rate > 0.0 && (rate - best).abs() < 1e-12 {
+                    best_moves.push(action);
+                }
+                if rate >= 1.0 {
+                    break;
+                }
+            }
+            for action in best_moves {
+                if let Some((_, rate)) = votes.iter_mut().find(|(a, _)| *a == action) {
+                    *rate += best * weight;
+                } else {
+                    votes.push((action, best * weight));
+                }
+            }
+        }
+    }
+    search.time()?;
+    votes
+        .into_iter()
+        .enumerate()
+        .map(|(i, (a, p))| (a, 1000.0 * p - i as f64))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(action, _)| action)
+}
