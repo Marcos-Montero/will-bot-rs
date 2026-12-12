@@ -234,7 +234,17 @@ impl Connections {
         steps: &[Step],
         before: &[Thought],
     ) {
-        if steps.iter().any(|step| {
+        // A bystander can supply an already playable card whose colour is
+        // still ambiguous to them. The receiver's symmetric route through it
+        // remains a waiting connection even when no prompt or finesse is needed.
+        let observer_play = symmetric
+            && state.current_player != state.seat
+            && state.deck[focus].owner != state.seat
+            && steps.iter().any(|step| {
+                matches!(step.kind, Kind::Playable(_))
+                    && state.deck[step.order].owner == state.seat
+            });
+        if (observer_play || steps.iter().any(|step| {
             matches!(
                 step.kind,
                 Kind::Finesse(_)
@@ -243,7 +253,7 @@ impl Connections {
                     | Kind::Prompt
                     | Kind::HiddenPrompt
             )
-        }) && !self.chains.iter().any(|chain| {
+        })) && !self.chains.iter().any(|chain| {
             chain.focus == focus
                 && chain.inference == inference
                 && chain

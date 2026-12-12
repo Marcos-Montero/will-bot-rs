@@ -87,3 +87,18 @@ fn a_rank_clue_rules_out_a_waiting_connection_before_testing_discard_safety() {
         assert_eq!(actual, expected);
     }
 }
+
+#[test]
+fn a_symmetric_route_through_an_ambiguous_playable_does_not_create_a_new_play() {
+    // At turn seven seat 1's colour clue touches a blue one. The receiver
+    // can also read a blue two connected through our two clued ones. By
+    // turn ten, cluing seat 3 would not add a playable to the common view.
+    let observation: Value =
+        serde_json::from_str(include_str!("fixtures/rainbow-observer-playable.json")).unwrap();
+    let input = json!({"op":"decide","observation":observation,"endgameBudgetMs":0});
+    let result: Value = serde_json::from_str(&decide_json(&input.to_string()).unwrap()).unwrap();
+    assert_eq!(
+        result,
+        json!({"action":{"type":0,"target":17},"reason":"inferred-play"})
+    );
+}
