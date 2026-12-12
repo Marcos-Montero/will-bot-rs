@@ -418,6 +418,9 @@ impl Game {
                 }
             }
         }
+        let after_distribution = self.last_distribution
+            && matches!(event, Event::Turn { .. })
+            && matches!(self.state.history.last(), Some(Event::Clue { .. }));
         let pending_opening = self.state.defer_opening(event);
         if endgame_search {
             self.state.apply_search_event(event)?;
@@ -495,9 +498,13 @@ impl Game {
             c.possible = self.state.deck[*order].possible;
             c.inferred = c.inferred.intersect(c.possible);
         }
-        self.common.card_elim(&self.state);
-        self.common.good_touch(&self.state);
-        self.common.refresh_links(&self.state);
+        // A distribution clue returns after team elimination. Its next turn
+        // applies good touch once, without refreshing the common links.
+        if !after_distribution {
+            self.common.card_elim(&self.state);
+            self.common.good_touch(&self.state);
+            self.common.refresh_links(&self.state);
+        }
         // Interpretation operates on the common thought model. The observed
         // private beliefs are restored from the resulting team updates below.
         let update = if matches!(event, Event::Draw { .. }) {
@@ -588,7 +595,7 @@ impl Game {
             fix = false;
         }
         patches = 0;
-        if let Some((focus, _, _)) = focused {
+        if let (Event::Clue { giver, .. }, Some((focus, _, _))) = (event, focused) {
             let thought = &mut self.common.thoughts[focus];
             // interpret-clue restores an empty focus after literal Good Touch,
             // including previously reset cards touched by a late hard burn.
@@ -596,6 +603,8 @@ impl Game {
                 thought.inferred = thought.possible;
                 patches |= 1 << focus;
             }
+            self.connections
+                .cancel_directly_clued_alternatives(&self.state, *giver, focus);
         }
         let literal_only = matches!(event, Event::Clue { .. })
             && (self.layers.mistake(self.state.turn) || self.level >= 3 && fix);
@@ -784,9 +793,12 @@ impl Game {
         std::mem::swap(&mut self.thoughts, &mut self.common.thoughts);
         // An ordinary discard has already eliminated and resolved links above.
         // Its convention reads those notes before any further elimination.
-        if !matches!(event, Event::Discard { .. }) {
+        let distribution_clue = self.last_distribution && matches!(event, Event::Clue { .. });
+        if !matches!(event, Event::Discard { .. }) && !distribution_clue {
             self.common.good_touch(&self.state);
-            self.common.refresh_links(&self.state);
+            if !after_distribution {
+                self.common.refresh_links(&self.state);
+            }
         }
         let restore = match event {
             Event::Discard {

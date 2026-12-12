@@ -1,5 +1,7 @@
 # Browser measurement, 12 December 2026
 
+The [full-game score and decision latency table](d40902d-score-matrix/README.md) covers 192 completed games on two to five seats across the four Finesse variants. It includes every measured turn, seeds and the two attempts excluded from the paired comparison.
+
 ## Released Ubuntu WASM on Android
 
 On a physical Pixel 11 Pro running Android 17 and Chrome Mobile 158, median opening decisions took 185.6 ms with JS and 213.2 ms with WASM. The first populated Finesse histogram took 4067.4 ms with JS and 506.9 ms with WASM. Two ten-second opening trials returned 8 and 5 scores in JS and 72 and 72 in WASM. The four-seat final round took a median 881.0 ms to decide in JS and 282.4 ms in WASM. [Physical device, timing conditions and raw trials](d40902d-pixel-11-pro.md).

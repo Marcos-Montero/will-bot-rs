@@ -34,6 +34,17 @@ struct Chain {
 }
 
 impl Chain {
+    fn directly_clued_step(&self, state: &State, giver: usize, face: Identity) -> Option<&Step> {
+        if state.deck[self.focus].owner == giver {
+            return None;
+        }
+        self.steps.iter().find(|step| {
+            step.identities().only() == Some(face)
+                && !(matches!(step.kind, Kind::Hidden(_) | Kind::HiddenPrompt)
+                    && state.deck[step.order].owner == giver)
+        })
+    }
+
     fn newer_finesse_queued(&self, game: &Game) -> bool {
         let s = &game.state;
         self.steps.iter().any(|step| {
@@ -234,7 +245,17 @@ impl Connections {
         steps: &[Step],
         before: &[Thought],
     ) {
-        if steps.iter().any(|step| {
+        // A bystander can supply an already playable card whose colour is
+        // still ambiguous to them. The receiver's symmetric route through it
+        // remains a waiting connection even when no prompt or finesse is needed.
+        let observer_play = symmetric
+            && state.current_player != state.seat
+            && state.deck[focus].owner != state.seat
+            && steps.iter().any(|step| {
+                matches!(step.kind, Kind::Playable(_))
+                    && state.deck[step.order].owner == state.seat
+            });
+        if (observer_play || steps.iter().any(|step| {
             matches!(
                 step.kind,
                 Kind::Finesse(_)
@@ -243,7 +264,7 @@ impl Connections {
                     | Kind::Prompt
                     | Kind::HiddenPrompt
             )
-        }) && !self.chains.iter().any(|chain| {
+        })) && !self.chains.iter().any(|chain| {
             chain.focus == focus
                 && chain.inference == inference
                 && chain
@@ -300,17 +321,25 @@ impl Connections {
         let face = s.deck[focus].identity?;
         self.chains
             .iter()
-            .filter(|c| !c.symmetric && s.deck[c.focus].owner != *giver)
+            .filter(|c| !c.symmetric)
             .find_map(|chain| {
-                let step = chain.steps.iter().find(|step| {
-                    step.id == face
-                        && !matches!(step.kind,Kind::Bluff(ids) if ids.len()>1)
-                        && !(matches!(step.kind, Kind::Hidden(_) | Kind::HiddenPrompt)
-                            && s.deck[step.order].owner == *giver)
-                })?;
+                let step = chain.directly_clued_step(s, *giver, face)?;
                 let entry = (chain.turn, step.order, step.id);
                 (!self.ignored.contains(&entry)).then_some(entry)
             })
+    }
+
+    pub(super) fn cancel_directly_clued_alternatives(
+        &mut self,
+        state: &State,
+        giver: usize,
+        focus: usize,
+    ) {
+        if let Some(face) = state.deck[focus].identity {
+            self.chains.retain(|chain| {
+                !chain.symmetric || chain.directly_clued_step(state, giver, face).is_none()
+            });
+        }
     }
 
     /// If this literal clue rules out our waiting connection and also
@@ -808,19 +837,23 @@ impl Connections {
         last_clue_stalled: bool,
     ) -> u64 {
         let mut removed = Vec::new();
-        if let Event::Clue { giver, list, .. } = event {
-            if list.is_empty() {
-                // The giver cannot refute their own focused card by giving
-                // negative information to another hand.
-                self.chains.retain(|chain| {
-                    if state.deck[chain.focus].owner != *giver && chain.impossible(common) {
-                        removed.push(chain.clone());
-                        return false;
-                    }
-                    true
-                });
-                return Self::remove_finesses(common, &removed);
-            }
+        if let Event::Clue { giver, target, list, .. } = event {
+            self.chains.retain(|chain| {
+                let owner = state.deck[chain.focus].owner;
+                // A new clue on the focus hand can rule out an earlier reading,
+                // even through a card the clue did not touch. Remove it before
+                // considering whether another connection permits hesitation.
+                let disproved = if list.is_empty() {
+                    owner != *giver && chain.impossible(common)
+                } else {
+                    owner == *target && !common[chain.focus].possible.contains(chain.inference)
+                };
+                if disproved {
+                    removed.push(chain.clone());
+                }
+                !disproved
+            });
+            return Self::remove_finesses(common, &removed);
         }
         let Event::Turn {
             current_player_index,
@@ -898,8 +931,9 @@ impl Connections {
             let (may_hesitate, unplayable_meaning) = deferred.next().unwrap();
             let first = c.steps[0];
             let impossible = c.impossible(common);
+            // Playing another card can decline a genuine or symmetric finesse.
             let skipped_finesse = c.last_advanced != Some(turn)
-                && (c.symmetric || matches!(first.kind, Kind::Bluff(_)))
+                && (c.symmetric || matches!(first.kind, Kind::Bluff(_) | Kind::Finesse(_)))
                 && previous == state.seat
                 && matches!(last, Some(Event::Play { order, .. }) if *order != first.order
                 && common[*order].finesse.is_none_or(|played_index| {

@@ -1,0 +1,33 @@
+{
+  "variant": "rainbow5",
+  "convention": "HGroup",
+  "startingSeat": 1,
+  "playerCount": 4,
+  "level": 11,
+  "handSize": 4,
+  "seat": 0,
+  "events": [
+    {"type":"draw","order":0,"playerIndex":0,"suitIndex":-1,"rank":-1},
+    {"type":"draw","order":1,"playerIndex":0,"suitIndex":-1,"rank":-1},
+    {"type":"draw","order":2,"playerIndex":0,"suitIndex":-1,"rank":-1},
+    {"type":"draw","order":3,"playerIndex":0,"suitIndex":-1,"rank":-1},
+    {"type":"draw","order":4,"playerIndex":1,"suitIndex":4,"rank":2},
+    {"type":"draw","order":5,"playerIndex":1,"suitIndex":3,"rank":3},
+    {"type":"draw","order":6,"playerIndex":1,"suitIndex":2,"rank":3},
+    {"type":"draw","order":7,"playerIndex":1,"suitIndex":3,"rank":4},
+    {"type":"draw","order":8,"playerIndex":2,"suitIndex":1,"rank":3},
+    {"type":"draw","order":9,"playerIndex":2,"suitIndex":2,"rank":4},
+    {"type":"draw","order":10,"playerIndex":2,"suitIndex":1,"rank":4},
+    {"type":"draw","order":11,"playerIndex":2,"suitIndex":0,"rank":2},
+    {"type":"draw","order":12,"playerIndex":3,"suitIndex":1,"rank":1},
+    {"type":"draw","order":13,"playerIndex":3,"suitIndex":4,"rank":4},
+    {"type":"draw","order":14,"playerIndex":3,"suitIndex":3,"rank":4},
+    {"type":"draw","order":15,"playerIndex":3,"suitIndex":2,"rank":2},
+    {"type":"clue","clue":{"type":0,"value":0},"giver":1,"target":0,"list":[2]},
+    {"type":"turn","num":1,"currentPlayerIndex":2},
+    {"type":"clue","clue":{"type":0,"value":0},"giver":2,"target":1,"list":[4]},
+    {"type":"turn","num":2,"currentPlayerIndex":3},
+    {"type":"clue","clue":{"type":0,"value":0},"giver":3,"target":2,"list":[11]},
+    {"type":"turn","num":3,"currentPlayerIndex":0}
+  ]
+}

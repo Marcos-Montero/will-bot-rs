@@ -382,10 +382,10 @@ impl View {
     }
 
     fn good_touch_mode(&mut self, s: &State, sieve: bool) {
-        // Sieve uses the cross-map from the beginning of the pass even when
+        // Preserve the groups from the beginning of the Good Touch pass even when
         // basic elimination reduces one of its members to a singleton.
-        let mut cross_groups = if sieve && self.seat.is_none() {
-            self.cross_groups(s, false)
+        let mut cross_groups = if self.seat.is_none() {
+            self.cross_groups(s, !sieve)
         } else {
             Vec::new()
         };
@@ -546,11 +546,11 @@ impl View {
                     changed = true;
                 }
             }
-            if sieve && self.seat.is_none() {
+            if self.seat.is_none() {
                 // The original keeps its initial groups while ordinary Good
                 // Touch is running. A newly identified member can in turn
                 // eliminate its face from another hand in the same pass.
-                for (ids, orders) in self.cross_groups(s, false) {
+                for (ids, orders) in self.cross_groups(s, !sieve) {
                     if let Some((_, group)) = cross_groups.iter_mut().find(|(p, _)| *p == ids) {
                         for order in orders {
                             if !group.contains(&order) {
@@ -562,8 +562,6 @@ impl View {
                     }
                 }
                 changed |= self.cross_good_touch(s, cross_groups.clone());
-            } else if !changed && self.seat.is_none() {
-                changed = self.cross_good_touch(s, self.cross_groups(s, true));
             }
             if !changed {
                 break;
@@ -1034,6 +1032,46 @@ impl View {
 mod tests {
     use super::*;
     use crate::model::{Event, Observation};
+
+    #[test]
+    fn hgroup_cross_eliminates_copies_after_a_focus_narrows_the_group() {
+        let green_three = Identity { suit_index: 2, rank: 3 };
+        let purple_three = Identity { suit_index: 4, rank: 3 };
+        let pair: IdentitySet = [green_three, purple_three].into_iter().collect();
+        let observation = Observation {
+            opening: None,
+            starting_seat: 0,
+            variant: Variant::Base,
+            level: 1,
+            player_count: 3,
+            hand_size: 5,
+            seat: 2,
+            events: vec![
+                Event::Draw { player_index: 0, order: 0, suit_index: 2, rank: 3 },
+                Event::Draw { player_index: 1, order: 1, suit_index: 2, rank: 3 },
+                Event::Draw { player_index: 0, order: 2, suit_index: 4, rank: 3 },
+            ],
+        };
+        let mut state = State::replay(&observation).unwrap();
+        let mut common = View::new(observation.variant, None);
+        for card in &mut state.deck {
+            card.clued = true;
+            common.thoughts.push(Thought::new(pair));
+        }
+        let focus = &mut common.thoughts[2];
+        focus.focused = true;
+        focus.inferred = IdentitySet::singleton(purple_three);
+
+        common.good_touch(&state);
+
+        // A focus eliminates purple from both cards. Their original group
+        // still lets each holder eliminate the green copy in the other hand.
+        for order in [0, 1] {
+            assert!(common.thoughts[order].inferred.is_empty());
+            assert_eq!(common.thoughts[order].possible, pair);
+        }
+        assert_eq!(common.thoughts[2].inferred.only(), Some(purple_three));
+    }
 
     #[test]
     fn a_cross_elimination_supplies_the_other_known_connector_before_resolution() {

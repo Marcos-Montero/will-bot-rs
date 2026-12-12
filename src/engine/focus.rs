@@ -951,15 +951,18 @@ impl Search<'_> {
                     kind: Kind::Known,
                 })
             })?;
+            let card = &s.deck[step.order];
+            if game.level == 1 && card.owner == s.seat {
+                // A prompt with a revealed face can connect publicly. A
+                // masked self-prompt cannot follow a finesse at level one.
+                match step.kind {
+                    Kind::Prompt if blind > 0 && card.identity.is_none() => return None,
+                    Kind::Finesse(_) if !steps.is_empty() => return None,
+                    _ => {}
+                }
+            }
             if matches!(step.kind, Kind::Finesse(_)) {
                 blind += 1;
-            }
-            if game.level == 1
-                && matches!(step.kind, Kind::Finesse(_))
-                && s.deck[step.order].owner == s.seat
-                && !steps.is_empty()
-            {
-                return None;
             }
             if matches!(step.kind, Kind::Finesse(_)) {
                 if let Some((_, layers)) = layered_paths
@@ -1335,8 +1338,10 @@ fn direct_alternatives(
                 (card.owner != state.seat || game.thoughts[step.order].rewind_face.is_some())
                     && (card.owner != search.target
                         || matches!(step.kind, Kind::Known | Kind::Playable(_))
-                        // From a third seat a rank clue has the same
-                        // physically visible receiver finesse as find_rank_focus.
+                        // A third seat can see the matching prompt in the
+                        // receiver's hand, including on a colour clue.
+                        || search.giver != state.seat && search.target != state.seat
+                            && matches!(step.kind, Kind::Prompt)
                         || clue.kind == 1 && search.giver != state.seat
                             && matches!(step.kind, Kind::Finesse(_) | Kind::Prompt))
                     && card.identity == Some(step.id)
@@ -1377,6 +1382,20 @@ fn direct_alternatives(
         .collect()
 }
 
+fn layered_playable(game: &Game, step: &Step) -> bool {
+    let Kind::Playable(linked) = step.kind else {
+        return false;
+    };
+    let s = &game.state;
+    s.hands[s.seat].iter().any(|&order| {
+        let t = &game.players[s.seat].thoughts[order];
+        linked & (1 << order) != 0
+            && !t.inferred.contains(step.id)
+            && t.uncertain
+            && t.finesse_ids.contains(step.id)
+    })
+}
+
 /// A colour skips a rank supplied by a known connector. An uncertain
 /// queued card that could be layered still leaves that rank on the focus.
 fn direct_colour_ranks(
@@ -1412,16 +1431,8 @@ fn direct_colour_ranks(
             !saved(step.id)
                 && match step.kind {
                     Kind::Known => true,
-                    Kind::Playable(linked) => {
-                        s.is_critical(step.id)
-                            || !s.hands[s.seat].iter().any(|&o| {
-                                let t = &game.players[s.seat].thoughts[o];
-                                linked & (1 << o) != 0
-                                    && !t.inferred.contains(step.id)
-                                    && t.uncertain
-                                    && t.finesse_ids.contains(step.id)
-                            })
-                    }
+                    Kind::Prompt => s.deck[step.order].identity == Some(step.id),
+                    Kind::Playable(_) => s.is_critical(step.id) || !layered_playable(game, step),
                     _ => false,
                 }
         })
@@ -2664,8 +2675,11 @@ pub fn connected(
                         let skip = game.connections.ignored_orders(s.turn, Identity {
                             rank: s.stacks[usize::from(id.suit_index)] + 1, ..id
                         });
-                        if sym.known_order(id, |o| skip & (1 << o) == 0)
-                            .is_some_and(|order| order != focus) {
+                        let known = sym.known_order(id, |o| skip & (1 << o) == 0)
+                            .or_else(|| playable_connection::visible_at_stacks(game, giver, id, skip, &s.stacks)
+                                .map(|(order, _)| order))
+                            .or_else(|| sym.asymmetric_known(id, skip, &s.stacks));
+                        if known.is_some_and(|order| order != focus) {
                             return None;
                         }
                         let path = extension.or_else(|| sym.path(focus, id))?;
@@ -2701,8 +2715,21 @@ pub fn connected(
             // play of the same identity. That save cannot wait on a finesse.
             for (id, steps) in alternatives.into_iter().filter(|(id, _)| !saved(*id)) {
                 game.connections.note_important(s, focus, &steps);
-                game.connections
-                    .record(s, focus, id, true, &steps, &game.thoughts);
+                // A layered playable leaves the lower colour rank as a direct
+                // reading. Both ranks already occur in the focus possibilities,
+                // so their existing play link needs no symmetric wait.
+                let direct_play_link = clue.kind == 0
+                    && !s.is_critical(actual)
+                    && steps
+                        .iter()
+                        .all(|step| matches!(step.kind, Kind::Known | Kind::Playable(_)))
+                    && steps
+                        .iter()
+                        .any(|step| step.id == actual && layered_playable(game, step));
+                if !direct_play_link {
+                    game.connections
+                        .record(s, focus, id, true, &steps, &game.thoughts);
+                }
                 for step in steps {
                     if let Kind::Playable(linked) = step.kind {
                         game.common.record_play_link(focus, linked, step.id);
@@ -3101,13 +3128,28 @@ pub fn connected(
         let Some(steps) = ordinary else {
             return Resolution::Matched(direct);
         };
-        if clue.kind == 1
-            && giver == s.seat
-            && rank_already_connected(&search, focus, actual, &steps)
-        {
-            // The giver already sees this rank connected elsewhere. The clue
-            // cannot ask for another copy of it after the same lead-in.
-            return Resolution::Matched(direct);
+        if giver == s.seat {
+            let passed_rank = match clue.kind {
+                1 => rank_already_connected(&search, focus, actual, &steps),
+                // The colour search continues through already known copies, up
+                // to the last connecting rank. Its focus must be a later rank.
+                0 if actual.rank < s.max_ranks[actual.suit_index as usize] => search
+                    .known_order(actual, |order| {
+                        order != focus && !steps.iter().any(|step| step.order == order)
+                    })
+                    .is_some_and(|order| {
+                        // A card only just identified by this clue cannot move
+                        // the focus past its rank while that focus could be it.
+                        !list.contains(&order)
+                            || s.deck[order].clues.len() > 1
+                            || game.thoughts[order].possible.len() == 1
+                            || !game.thoughts[focus].inferred.contains(actual)
+                    }),
+                _ => false,
+            };
+            if passed_rank {
+                return Resolution::Matched(direct);
+            }
         }
         // A truthful slot in our hand may still be a bluff to us, including
         // when the clue refocuses a previously touched card.
@@ -3163,10 +3205,14 @@ pub fn connected(
         let own_prompt = steps
             .iter()
             .any(|step| s.deck[step.order].owner == s.seat && matches!(step.kind, Kind::Prompt));
+        // A recipient cannot see the suit of a card they are prompted to
+        // play. Include its rank when searching their alternative readings.
         let receiver_ranks = steps
             .iter()
             .filter(|step| {
-                s.deck[step.order].owner == target && matches!(step.kind, Kind::Finesse(_))
+                s.deck[step.order].owner == target
+                    && (matches!(step.kind, Kind::Finesse(_))
+                        || giver == s.seat && clue.kind == 1 && matches!(step.kind, Kind::Prompt))
             })
             .fold(0u8, |mask, step| mask | (1 << step.id.rank));
         let external_finesse = steps.iter().any(|step| {
@@ -3441,21 +3487,26 @@ pub fn connected(
                     // symmetric route as a known connector. The receiver can
                     // see that card even when its private notes are ambiguous.
                     let giver_connection = || {
-                        if giver == s.seat
-                            || !steps.iter().any(|step| {
-                                s.deck[step.order].owner == target
-                                    && matches!(step.kind, Kind::Prompt)
-                            })
-                        {
+                        if giver == s.seat {
                             return None;
                         }
+                        let receiver_prompt = steps.iter().any(|step| {
+                            s.deck[step.order].owner == target && matches!(step.kind, Kind::Prompt)
+                        });
                         let mut guessed = 0;
                         alternative_search
                             .find_path(focus, alternative, true, Some(&mut guessed))
                             .filter(|path| {
-                                path.iter().all(|step| {
-                                    matches!(step.kind, Kind::Known | Kind::Playable(_))
-                                })
+                                // The giver can privately identify a queued play
+                                // even when the real route has no receiver prompt.
+                                let known_by_giver = target != s.seat && guessed == 0
+                                    && path.iter().any(|step| {
+                                        s.deck[step.order].owner == giver && matches!(step.kind, Kind::Known)
+                                    });
+                                (receiver_prompt || known_by_giver)
+                                    && path.iter().all(|step| {
+                                        matches!(step.kind, Kind::Known | Kind::Playable(_))
+                                    })
                             })
                     };
                     // The observing player can supply a real prompt or blind
@@ -4092,8 +4143,19 @@ pub fn connected(
             }
         }
         for (inference, path) in symmetric {
-            game.connections
-                .record(&game.state, focus, inference, true, &path, &game.thoughts);
+            // When the same already-playing cards connect both possible
+            // suits, find_focus_possible supplies both readings directly.
+            // Their prerequisites belong to the play link, not a second wait.
+            let shared_playable_path = steps.len() == path.len()
+                && steps.iter().zip(&path).all(|(real, other)| {
+                    real.order == other.order
+                        && matches!(real.kind, Kind::Known | Kind::Playable(_))
+                        && matches!(other.kind, Kind::Known | Kind::Playable(_))
+                });
+            if !shared_playable_path {
+                game.connections
+                    .record(&game.state, focus, inference, true, &path, &game.thoughts);
+            }
         }
         if let Some(order) = maybe_bluff {
             game.connections.mark_bluff(order);
