@@ -111,6 +111,8 @@ fn is_false(value: &bool) -> bool {
 struct JsonDescriptor {
     suits: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    short_forms: Option<Vec<Option<String>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     clue_ranks: Option<Vec<u8>>,
     #[serde(flatten)]
     properties: Properties,
@@ -183,6 +185,42 @@ impl Suit {
     }
 }
 
+// getShortForms falls back to the first unused character after consulting
+// suits.json. Will always assigns its three explicit overrides, even when an
+// earlier suit already uses that abbreviation.
+fn default_short_forms(suits: &[String]) -> Vec<Option<String>> {
+    let mut forms = Vec::with_capacity(suits.len());
+    for name in suits {
+        let lower = name.to_lowercase();
+        let abbreviation = match name.as_str() {
+            "Black" => "k",
+            "Pink" | "Dark Pink" | "Gray Pink" | "Light Pink" | "Prism" | "Dark Prism" => "i",
+            "Brown" | "Dark Brown" => "n",
+            "Rainbow" | "Dark Rainbow" | "Cocoa Rainbow" => "m",
+            "Null" | "Dark Null" => "u",
+            "Gray" => "a",
+            "Dark Omni" | "Dark Orange" => "o",
+            _ => &lower[..lower.chars().next().map_or(0, char::len_utf8)],
+        };
+        let mut value = Some(abbreviation.to_owned());
+        if !matches!(name.as_str(), "Black" | "Pink" | "Brown") && forms.contains(&value) {
+            value = lower.chars().map(|c| c.to_string()).find(|c|
+                !forms.iter().any(|used| used.as_ref() == Some(c)));
+        }
+        forms.push(value);
+    }
+    forms
+}
+
+fn suit_keys(forms: &[Option<String>], count: usize) -> [u8; 6] {
+    let mut keys = [0; 6];
+    for (i,key) in keys.iter_mut().enumerate().take(count) {
+        let form = forms.get(i).and_then(Option::as_ref);
+        *key = (0..i).find(|&j| forms.get(j).and_then(Option::as_ref) == form).unwrap_or(i) as u8;
+    }
+    keys
+}
+
 /// Physical rules from an upstream JSONVariant object. Cosmetic fields are
 /// omitted when serializing. All catalog suit spellings round-trip unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -190,6 +228,7 @@ impl Suit {
 pub struct Descriptor {
     pub(super) count: u8,
     pub(super) suits: [Suit; 6],
+    pub(super) log_suits: [u8; 6],
     pub(super) properties: Properties,
     pub(super) clue_ranks: Option<u8>,
 }
@@ -233,8 +272,10 @@ impl TryFrom<JsonDescriptor> for Descriptor {
                 })
             })
             .transpose()?;
+        let forms = raw.short_forms.unwrap_or_else(|| default_short_forms(&raw.suits));
         Ok(Self {
             count: raw.suits.len() as u8,
+            log_suits: suit_keys(&forms, raw.suits.len()),
             suits,
             properties: raw.properties,
             clue_ranks,
@@ -244,11 +285,15 @@ impl TryFrom<JsonDescriptor> for Descriptor {
 
 impl From<Descriptor> for JsonDescriptor {
     fn from(desc: Descriptor) -> Self {
+        let count = usize::from(desc.count);
+        let suits: Vec<_> = desc.suits[..count].iter().map(|suit| suit.spelling()).collect();
+        let default_keys = suit_keys(&default_short_forms(&suits), count);
+        let short_forms = (default_keys != desc.log_suits).then(||
+            desc.log_suits[..count].iter().map(|i| Some(char::from(b'a' + *i).to_string())).collect()
+        );
         Self {
-            suits: desc.suits[..usize::from(desc.count)]
-                .iter()
-                .map(|suit| suit.spelling())
-                .collect(),
+            suits,
+            short_forms,
             clue_ranks: desc.clue_ranks.map(|mask| {
                 (1..=5)
                     .filter(|rank| mask & (1 << (rank - 1)) != 0)

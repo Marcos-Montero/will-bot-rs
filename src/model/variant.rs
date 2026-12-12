@@ -222,6 +222,20 @@ impl Variant {
         }
     }
 
+    pub(crate) fn has_log_collisions(self) -> bool {
+        matches!(self, Self::Custom(d) if (0..d.count).any(|i| d.log_suits[usize::from(i)] != i))
+    }
+
+    /// Index for JS maps keyed by logCard. Physical identities remain distinct
+    /// when Will assigns two suits the same abbreviation.
+    pub fn log_index(self, id: Identity) -> usize {
+        let suit = match self {
+            Self::Custom(descriptor) => descriptor.log_suits[usize::from(id.suit_index)],
+            _ => id.suit_index,
+        };
+        usize::from(suit) * 5 + usize::from(id.rank - 1)
+    }
+
     pub fn suits(self) -> usize {
         usize::from(self.layout().0)
     }
