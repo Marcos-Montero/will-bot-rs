@@ -1,0 +1,93 @@
+{
+  "revision": "633e25802dadb9a7638894a7be00cdb329cb0652",
+  "upstream": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+  "endgameBudgetMs": 0,
+  "finesse": {
+    "seed": 1200,
+    "games": 130,
+    "targets": {
+      "JS/native": {
+        "observations": 8203,
+        "action": 8203,
+        "reason": 8203,
+        "beliefs": 8203,
+        "chopMoved": 8203,
+        "all": 8203
+      },
+      "JS/wasm": {
+        "observations": 8203,
+        "action": 8203,
+        "reason": 8203,
+        "beliefs": 8203,
+        "chopMoved": 8203,
+        "all": 8203
+      },
+      "native/wasm": {
+        "observations": 8203,
+        "action": 8203,
+        "reason": 8203,
+        "beliefs": 8203,
+        "chopMoved": 8203,
+        "all": 8203
+      }
+    }
+  },
+  "catalogOpenings": {
+    "seed": 20261212,
+    "seats": 2,
+    "hgroupLevel": 1,
+    "targets": [
+      {
+        "pair": "JS/native",
+        "observations": 2428,
+        "compared": {
+          "action": 2428,
+          "reason": 2428,
+          "beliefs": 2428,
+          "chopMoved": 2428
+        },
+        "matched": {
+          "action": 2428,
+          "reason": 2428,
+          "beliefs": 2428,
+          "chopMoved": 2428,
+          "all": 2428
+        }
+      },
+      {
+        "pair": "JS/wasm",
+        "observations": 2428,
+        "compared": {
+          "action": 2428,
+          "reason": 2428,
+          "beliefs": 2428,
+          "chopMoved": 2428
+        },
+        "matched": {
+          "action": 2428,
+          "reason": 2428,
+          "beliefs": 2428,
+          "chopMoved": 2428,
+          "all": 2428
+        }
+      },
+      {
+        "pair": "native/wasm",
+        "observations": 2428,
+        "compared": {
+          "action": 2428,
+          "reason": 2428,
+          "beliefs": 2428,
+          "chopMoved": 2428
+        },
+        "matched": {
+          "action": 2428,
+          "reason": 2428,
+          "beliefs": 2428,
+          "chopMoved": 2428,
+          "all": 2428
+        }
+      }
+    ]
+  }
+}
