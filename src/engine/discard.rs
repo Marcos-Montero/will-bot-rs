@@ -101,7 +101,7 @@ impl Discard {
         })
     }
 
-    fn sarcastic(&self, g: &mut Game) -> Vec<usize> {
+    fn sarcastic(&self, g: &mut Game, patches: &mut u64) -> Vec<usize> {
         let s = &g.state;
         let me = &g.players[s.seat];
         let id = self.id;
@@ -133,6 +133,14 @@ impl Discard {
             }
         }
         let ids = IdentitySet::singleton(id);
+        // A sarcastic discard writes to every compatible card. The same
+        // public inference can restore a face eliminated by a private view.
+        for &order in &targets {
+            *patches |= 1 << order;
+            if !visible || targets.len() != 1 {
+                g.common.thoughts[order].trash = false;
+            }
+        }
         if let [o] = targets.as_slice() {
             g.common.thoughts[*o].inferred = ids;
         } else {
@@ -151,7 +159,7 @@ impl Discard {
             if lock {
                 for &o in &s.hands[s.next_player(self.actor)] {
                     if !touched(g, o) {
-                        g.common.thoughts[o].chop_moved = true;
+                        g.common.thoughts[o].mark_chop_moved();
                     }
                 }
             }
@@ -339,7 +347,7 @@ impl Discard {
         }
     }
 
-    pub fn apply(self, g: &mut Game) {
+    pub fn apply(self, g: &mut Game, patches: &mut u64) {
         let s = &g.state;
         let next = s.next_player(self.actor);
         if g.connections.contains_connector(self.order) {
@@ -347,7 +355,7 @@ impl Discard {
                 && !s.is_basic_trash(self.id)
                 && (s.deck[self.order].clued || g.level >= 10 && touched(g, self.order));
             let mut transfers = if eligible {
-                self.sarcastic(g)
+                self.sarcastic(g, patches)
             } else {
                 Vec::new()
             };
@@ -372,7 +380,8 @@ impl Discard {
         {
             if s.deck[self.order].clued
                 && !self.failed
-                && (!self.sarcastic(g).is_empty() || (g.level >= 10 && !self.special(g).is_empty()))
+                && (!self.sarcastic(g, patches).is_empty()
+                    || (g.level >= 10 && !self.special(g).is_empty()))
             {
                 return;
             }
@@ -394,13 +403,13 @@ impl Discard {
                         chop(g, next)
                     };
                     if let Some(o) = move_chop {
-                        g.common.thoughts[o].chop_moved = true;
+                        g.common.thoughts[o].mark_chop_moved();
                     }
                 }
                 return;
             }
             if let Some(o) = self.trash_order_chop {
-                g.common.thoughts[o].chop_moved = true;
+                g.common.thoughts[o].mark_chop_moved();
             }
         }
         if g.level >= 8 && (g.state.in_endgame() || g.state.max_score() - g.state.score() < 4) {

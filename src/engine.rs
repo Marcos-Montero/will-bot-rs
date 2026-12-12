@@ -184,7 +184,7 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
         .find(|c| s.clue_tokens > 0 && c.stall == Some(1) && c.safe);
     if game.level >= 6 && players > 2 && s.clue_tokens > 0 {
         if let Some(c) = clues.iter().find(|c| {
-            if !c.tempo_chop || !c.safe {
+            if c.stall != Some(1) || !c.safe || c.value <= 0.0 {
                 return false;
             }
             let Some(chop) = game.chop(c.action.target) else {

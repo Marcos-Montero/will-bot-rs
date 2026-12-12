@@ -29,7 +29,7 @@ jobs:
         run: node scripts/browser-smoke.mjs
       - name: Require JS, native and WASM parity across variants, seats, and levels
         run: >-
-          node oracle/compare.mjs --matrix --turns 4 --combined
+          node oracle/compare.mjs --matrix --turns 5 --combined
           --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Require parity on named convention and endgame regressions
         run: >-

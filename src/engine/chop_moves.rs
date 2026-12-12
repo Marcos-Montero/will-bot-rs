@@ -30,7 +30,7 @@ impl ChopMove {
 
     pub fn apply(self, game: &mut Game) {
         match self {
-            Self::Order(order) => game.thoughts[order].chop_moved = true,
+            Self::Order(order) => game.thoughts[order].mark_chop_moved(),
             Self::Clue { saved, trash } => {
                 for order in trash {
                     let card = &mut game.thoughts[order];
@@ -49,7 +49,7 @@ impl ChopMove {
                         .filter(|&id| !trash_identity(game, order, id))
                         .collect();
                     game.thoughts[order].inferred = inferred;
-                    game.thoughts[order].chop_moved = true;
+                    game.thoughts[order].mark_chop_moved();
                 }
             }
         }
@@ -342,6 +342,6 @@ impl Tempo {
             })
             .collect();
         common.thoughts[self.chop].inferred = inferred;
-        common.thoughts[self.chop].chop_moved = true;
+        common.thoughts[self.chop].mark_chop_moved();
     }
 }

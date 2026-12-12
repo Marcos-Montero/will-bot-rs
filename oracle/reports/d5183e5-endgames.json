@@ -1,0 +1,71 @@
+{
+  "revision": "d5183e5453a14bdd7619bdd962def75d3b4ae5e5",
+  "sourceSha256": "494849afbf80c0f293535c2690589f06114b99492560b39d87e8524de5b86677",
+  "sourceModified": false,
+  "oracleTree": "8e3f32ad6e2c3650a11b898bc65b73c3d7d22e25",
+  "corpusSha256": "81770426d1f4b9d26455a547dfdf7d56271cf469307598aacf24262720196ce0",
+  "environment": {
+    "os": "darwin",
+    "release": "25.5.0",
+    "arch": "arm64",
+    "cpu": "Apple M3 Pro",
+    "node": "v26.5.1"
+  },
+  "referenceBudgetMs": 30000,
+  "targetBudgetMs": 30000,
+  "trajectories": 130,
+  "observations": 8203,
+  "endgameObservations": 505,
+  "targets": {
+    "native": {
+      "file": "will-bot",
+      "sha256": "fce8112dac62518c44839112a9bf63d5f0e6e2227e4798fa0fa26d715940479a",
+      "byReferenceReason": {
+        "endgame-search": {
+          "turns": 339,
+          "actions": 339,
+          "reasons": 339,
+          "both": 339
+        },
+        "endgame-clue": {
+          "turns": 126,
+          "actions": 126,
+          "reasons": 126,
+          "both": 126
+        },
+        "endgame-stall": {
+          "turns": 40,
+          "actions": 40,
+          "reasons": 40,
+          "both": 40
+        }
+      },
+      "differences": []
+    },
+    "wasm": {
+      "file": "will_bot_rs_bg.wasm",
+      "sha256": "2c80f22b50de8ddd3c0260f6cba141c218168502a6444a2783114a5c0e5fd024",
+      "byReferenceReason": {
+        "endgame-search": {
+          "turns": 339,
+          "actions": 339,
+          "reasons": 339,
+          "both": 339
+        },
+        "endgame-clue": {
+          "turns": 126,
+          "actions": 126,
+          "reasons": 126,
+          "both": 126
+        },
+        "endgame-stall": {
+          "turns": 40,
+          "actions": 40,
+          "reasons": 40,
+          "both": 40
+        }
+      },
+      "differences": []
+    }
+  }
+}

@@ -264,7 +264,7 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
             || old.reset
             || !old.inferred.contains(id)
             || old.inferred.is_empty()
-            || known_trash(&after, o)
+            || all_possible_trash(&after, o)
             || bad_orders & (1 << o) != 0
             || s.deck[o].clued
                 && (s.is_basic_trash(id)
@@ -326,7 +326,6 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
         }
         let prompt = s.hands[target]
             .iter()
-            .rev()
             .copied()
             .find(|&o| super::focus::prompt(game, o, actual));
         let new_play = s.hands.iter().flatten().copied().any(|o| {
@@ -534,10 +533,16 @@ struct ResultCounts {
 fn known_trash(after: &Game, order: usize) -> bool {
     let card = &after.common.thoughts[order];
     card.trash && card.possible.iter().any(|id| !after.state.is_critical(id))
-        || card.possible.iter().all(|id| {
-            after.state.is_basic_trash(id)
-                || super::play_order::saved_elsewhere(after, &after.common, id, order)
-        })
+        || all_possible_trash(after, order)
+}
+
+/// A conventionally marked trash card may still have a useful literal
+/// possibility. Only an entirely trash set excuses a secondary reset.
+fn all_possible_trash(after: &Game, order: usize) -> bool {
+    after.common.thoughts[order].possible.iter().all(|id| {
+        after.state.is_basic_trash(id)
+            || super::play_order::saved_elsewhere(after, &after.common, id, order)
+    })
 }
 
 fn result_counts(
@@ -568,10 +573,12 @@ fn result_counts(
             continue;
         }
         if s.deck[o].identity.is_some_and(|id| {
-            s.hands
+            // Clue safety may already have projected a finesse out of a hand.
+            // Its former order still supplies the identity in the earlier notes.
+            s.deck
                 .iter()
-                .flatten()
-                .any(|&p| before_plays & (1 << p) != 0 && s.deck[p].identity == Some(id))
+                .enumerate()
+                .any(|(p, card)| before_plays & (1 << p) != 0 && card.identity == Some(id))
                 || view.links.iter().any(|link| {
                     link.identities.iter().all(|i| i == id)
                         && link.orders.iter().all(|&p| before_plays & (1 << p) != 0)

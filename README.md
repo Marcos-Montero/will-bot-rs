@@ -45,8 +45,9 @@ deck is a referee input and is never passed to the decision function. The
 same deck can be reused with different forced first actions for paired reviews.
 Live decisions allow 30 seconds for an endgame search. Forecast continuations
 use the reference's 100 ms wall-clock budget. Tests can pass
-`endgameBudgetMs: 0` on a simulation to take the deterministic H-Group
-fallback on both compiled targets. Run `node scripts/check-rollouts.mjs` to
+`endgameBudgetMs: 0` on a simulation for a deterministic deadline. A forced
+finish with a fully known hand and empty deck is resolved immediately. Other
+positions use the H-Group fallback. Run `node scripts/check-rollouts.mjs` to
 compare complete forced and unforced continuations and the last winning play.
 A real deadline can expire at a different search node on another machine.
 
@@ -60,7 +61,7 @@ A real deadline can expire at a different search node on another machine.
 | Final round | The bounded solver evaluates weighted hidden arrangements from the acting observer, with an optimistic bound and a deadline fallback. Fixtures cover three differently weighted arrangements and last-draw ordering. Strict checks include the final winning play. |
 | Browser | Public CI rebuilds the WASM offline from its source archive, exercises a real Chrome worker and compares both compiled targets. See the [benchmark report](benchmarks/README.md) for measured environments, revisions and trial data. |
 
-The [downloadable development build](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0-preview.4) includes the versioned browser worker and corresponding source. At revision `23274e6`, JS, native and WASM agree on all four fields in all 413 observations of the three-turn matrix. Five paired forecasts agree on all 347 actions, reasons and final scores with search disabled. Complete-game comparisons have additional divergences. Named regressions include the H5 blue four and empty-deck positions. [Differential harness](oracle/README.md) · [Pinned upstream suite](oracle/upstream-suite/README.md)
+The [downloadable development build](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0-preview.5) includes the versioned browser worker and its corresponding source. On revision `d5183e5`, both native and WASM match all 505 reference endgame decisions and explanations in 130 seeded games. On the independent seed-7717 sample, both compiled targets match one another on every field in 2,043 turns, and each matches the reference on 2,011 actions. Other complete games still contain differences in clue selection, reasons and inferred identities. [Differential harness](oracle/README.md) · [Independent review](oracle/reports/d5183e5-independent-review.md) · [Pinned upstream suite](oracle/upstream-suite/README.md)
 
 To audit complete games at all supported tables, run the following command after building the CLI and WASM. The script caches seeded public-oracle observations per table, writes per-field counts and the first disagreement to `audit.json`, and exits nonzero for any remaining difference. Use `--filter base-2p-5c-` to run a single table. Timing figures and sample counts are tied to the revision that produced them.
 

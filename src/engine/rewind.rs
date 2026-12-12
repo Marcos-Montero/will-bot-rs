@@ -109,6 +109,14 @@ pub(super) fn resolve_layers(g: &mut Game, event: &Event) -> Result<(), String> 
 
 pub(super) fn required(g: &Game, e: &Event) -> Option<(usize, Identity)> {
     let (owner, order, id, is_play, failed) = match *e {
+        Event::Clue {
+            target,
+            clue,
+            ref list,
+            ..
+        } => {
+            return g.connections.identify_from_clue(g, target, clue, list);
+        }
         Event::Play {
             player_index,
             order,
@@ -195,7 +203,11 @@ pub(super) fn rebuild_with_ignores(
 
 /// A demonstrated finesse rewrites the observer's private belief from the
 /// draw onward, without recording an actual card face in the public state.
-pub(super) fn demonstrated(g: &Game) -> Result<Option<Game>, String> {
+fn extended_demonstrations(
+    g: &Game,
+    identified: &[(usize, Identity)],
+    existing: &[(usize, Identity)],
+) -> Option<Vec<(usize, Identity)>> {
     let mut candidates = std::collections::BTreeMap::new();
     for &(order, ids) in g.connections.identified() {
         candidates.insert(order, ids);
@@ -212,19 +224,21 @@ pub(super) fn demonstrated(g: &Game) -> Result<Option<Game>, String> {
             && g.players[g.state.seat].thoughts[order]
                 .possible
                 .contains(id)
-            && !g
-                .identifications
-                .iter()
-                .chain(&g.demonstrations)
-                .any(|&(o, _)| o == order))
+            && !identified.iter().chain(existing).any(|&(o, _)| o == order))
         .then_some((order, id))
     });
-    let Some(first) = additions.next() else {
-        return Ok(None);
-    };
-    let mut demonstrations = g.demonstrations.clone();
+    let first = additions.next()?;
+    let mut demonstrations = existing.to_vec();
     demonstrations.push(first);
     demonstrations.extend(additions);
+    Some(demonstrations)
+}
+
+pub(super) fn demonstrated(g: &Game) -> Result<Option<Game>, String> {
+    let Some(demonstrations) = extended_demonstrations(g, &g.identifications, &g.demonstrations)
+    else {
+        return Ok(None);
+    };
     rebuild(
         g,
         None,
@@ -282,7 +296,7 @@ fn rebuild_at_depth(
             trigger.insert(0, (o, face, inferred));
         }
     }
-    let revision = |rebuilt: &Game, before: &Event| {
+    let revision = |rebuilt: &mut Game, before: &Event| {
         if depth + usize::from(g.layers.depth) > 3 {
             return None;
         }
@@ -302,12 +316,31 @@ fn rebuild_at_depth(
             depth + 1,
         ))
     };
+    let current_reveal = match event {
+        Some(Event::Play { order, .. } | Event::Discard { order, .. }) => Some(*order),
+        _ => None,
+    };
+    let final_event = event;
     for event in &s.history {
         let before = rebuilt.state.turn;
-        if let Some(revised) = revision(&rebuilt, event) {
+        if let Some(revised) = revision(&mut rebuilt, event) {
             return revised;
         }
         rebuilt.apply_event(event)?;
+        // A refusal can make a previously ambiguous finesse unique several
+        // turns earlier. Replay that demonstrated identity from its draw too.
+        if depth + usize::from(g.layers.depth) < 4 && matches!(event, Event::Turn { .. }) {
+            if let Some(revised) = extended_demonstrations(&rebuilt, &identified, &demonstrations) {
+                return rebuild_at_depth(
+                    g,
+                    final_event,
+                    new_identity,
+                    rebuilt.connections.ignored().to_vec(),
+                    revised,
+                    depth + 1,
+                );
+            }
+        }
         if rebuilt.layers.conflict.is_some() && rebuilt.layers.depth <= 3 {
             resolve_layers(&mut rebuilt, event)?;
         }
@@ -332,7 +365,14 @@ fn rebuild_at_depth(
                 if inferred {
                     rebuilt.players[s.seat].thoughts[o].demonstrated = Some(face);
                 } else {
-                    rebuilt.state.identify_for_rewind(o, face)?;
+                    if s.hands[s.seat].contains(&o) && current_reveal != Some(o) {
+                        // This face follows from literal clues on a held card.
+                        // Use the deduction within this reconstruction only.
+                        // It is neither a visible draw nor a physical reveal.
+                        rebuilt.state.deck[o].identity = Some(face);
+                    } else {
+                        rebuilt.state.identify_for_rewind(o, face)?;
+                    }
                     rebuilt.common.thoughts[o].rewind_face = Some(face);
                 }
                 for view in &mut rebuilt.players {
@@ -355,12 +395,19 @@ fn rebuild_at_depth(
     }
     rebuilt.hypothetical = g.hypothetical;
     if let Some(event) = event {
-        if let Some(revised) = revision(&rebuilt, event) {
+        if let Some(revised) = revision(&mut rebuilt, event) {
             return revised;
         }
         rebuilt.apply_event(event)?;
     }
     rebuilt.layers.depth = g.layers.depth;
+    // Keep inferred faces in the thought models. The caller's live physical
+    // state, and any observation handed to the next seat, stay redacted.
+    for &(order, _) in &identified {
+        if rebuilt.state.hands[s.seat].contains(&order) && s.deck[order].identity.is_none() {
+            rebuilt.state.deck[order].identity = None;
+        }
+    }
     rebuilt.identifications = identified;
     rebuilt.demonstrations = demonstrations;
     Ok(rebuilt)
@@ -370,6 +417,37 @@ fn rebuild_at_depth(
 mod tests {
     use super::*;
     use crate::model::Variant;
+
+    #[test]
+    fn two_literal_clues_identify_an_earlier_copy_without_exposing_the_hand() {
+        let mut observation: Observation = serde_json::from_str(include_str!(
+            "../../oracle/fixtures/identified-copy-after-clue.json"
+        ))
+        .unwrap();
+        let decisive = observation
+            .events
+            .iter()
+            .rposition(|event| matches!(event, Event::Clue { .. }))
+            .unwrap();
+        let later = observation.events.split_off(decisive);
+        let mut game = Game::replay(&observation).unwrap();
+        let yellow_three = Identity {
+            suit_index: 1,
+            rank: 3,
+        };
+        assert!(game.thoughts[25].possible.contains(yellow_three));
+        assert!(game.thoughts[3].possible.len() > 1);
+        for event in &later {
+            game.apply(event).unwrap();
+        }
+        assert!(game.identifications.contains(&(3, yellow_three)));
+        assert_eq!(game.thoughts[3].possible.only(), Some(yellow_three));
+        assert_eq!(game.thoughts[3].inferred.only(), Some(yellow_three));
+        assert!(!game.thoughts[25].possible.contains(yellow_three));
+        assert!(game.state.hands[game.state.seat]
+            .iter()
+            .all(|&order| game.state.deck[order].identity.is_none()));
+    }
 
     #[test]
     fn inferred_rewind_remains_a_private_belief() {

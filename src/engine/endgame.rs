@@ -17,6 +17,10 @@ struct Arrangement {
     deck: Vec<Identity>,
     remaining: Pool,
 }
+enum Deals {
+    Known(Vec<Identity>),
+    Weighted(Vec<Group>),
+}
 struct Group {
     trash_mask: u8,
     property_index: Option<u16>,
@@ -107,7 +111,7 @@ impl Search {
 
     /// Condition on all exact identities; a conflicting convention inference is
     /// released as a group when the available copies cannot support all of it.
-    fn arrange(&self, game: &Game) -> Option<Vec<Group>> {
+    fn arrange(&self, game: &Game) -> Option<Deals> {
         let s = &game.state;
         let mut deck: Vec<_> = s.deck.iter().map(|card| card.identity).collect();
         let hand = &s.hands[s.seat];
@@ -161,6 +165,9 @@ impl Search {
         if pool.iter().map(|(_, n)| usize::from(*n)).sum::<usize>() != s.cards_left + slots.len() {
             return None;
         }
+        if slots.is_empty() && s.cards_left == 0 {
+            return Some(Deals::Known(deck.into_iter().collect::<Option<_>>()?));
+        }
         self.arrange_slot(
             game,
             &slots,
@@ -171,7 +178,7 @@ impl Search {
             slots.len(),
             &mut groups,
         )?;
-        Some(groups)
+        Some(Deals::Weighted(groups))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -641,8 +648,7 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
     let state = &game.state;
     let goal = state.max_score();
     let needed = usize::from(goal - state.score());
-    if budget_ms == 0
-        || needed == 0
+    if needed == 0
         || !state.in_endgame()
         || needed > state.variant.suits() + 1
         || state.pace() < 0
@@ -657,10 +663,27 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
         optimistic: Default::default(),
         evaluated: Default::default(),
     };
-    let groups = search.arrange(game)?;
+    let deals = match search.arrange(game)? {
+        Deals::Known(deck) => {
+            // With a fully deduced hand and an empty deck, winnable checks
+            // the forced finish before its first deadline check.
+            if let Some(action) = search.trivial(game, &deck) {
+                return Some(action);
+            }
+            vec![(
+                Arrangement {
+                    weight: 1,
+                    deck,
+                    remaining: Vec::new(),
+                },
+                1.0,
+            )]
+        }
+        Deals::Weighted(groups) => representatives(groups),
+    };
 
     let mut votes: Vec<(SearchMove, f64)> = Vec::new();
-    for (mut arrangement, weight) in representatives(groups) {
+    for (mut arrangement, weight) in deals {
         search.time()?;
         if search.exhausted(state, &arrangement.deck) {
             continue;
@@ -867,7 +890,7 @@ mod tests {
             (game.state.score(), game.state.endgame_turns),
             (24, Some(1))
         );
-        assert_eq!(solve(&game, 0, &[]), None);
+        assert_eq!(solve(&game, 0, &[]), Some(Action::play(49)));
         assert_eq!(solve(&game, 5000, &[]), Some(Action::play(49)));
         let deck = simulation::sample(&obs, 24).unwrap();
         assert_eq!(

@@ -23,6 +23,7 @@ pub struct View {
     pub links: Vec<Link>,
     play_links: Vec<PlayLink>,
     pub hypo_stacks: Vec<u8>,
+    pub hypo_orders: [Option<u8>; 30],
     pub unknown_plays: u64,
     pub hypo_plays: u64,
     pub linked_orders: u64,
@@ -275,6 +276,7 @@ impl View {
             links: vec![],
             play_links: vec![],
             hypo_stacks: vec![0; variant.suits()],
+            hypo_orders: [None; 30],
             unknown_plays: 0,
             hypo_plays: 0,
             linked_orders: 0,
@@ -664,6 +666,7 @@ impl View {
 #[derive(Clone)]
 struct Projection {
     stacks: Vec<u8>,
+    orders: [Option<u8>; 30],
     unknown: u64,
     played: u64,
 }
@@ -775,6 +778,7 @@ impl View {
     ) -> (Projection, Vec<Vec<usize>>) {
         let mut projection = Projection {
             stacks: s.stacks.clone(),
+            orders: [None; 30],
             unknown: 0,
             played: 0,
         };
@@ -857,6 +861,7 @@ impl View {
                             continue;
                         }
                         *stack = id.rank;
+                        projection.orders[index(id)] = Some(o as u8);
                         done = done.union(IdentitySet::singleton(id));
                     } else {
                         projection.unknown |= bit(o);
@@ -923,6 +928,7 @@ impl View {
             }
         }
         self.hypo_stacks = projection.stacks;
+        self.hypo_orders = projection.orders;
         self.hypo_plays = projection.played;
         self.unknown_plays = projection.unknown;
     }

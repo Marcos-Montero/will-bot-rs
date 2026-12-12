@@ -67,6 +67,13 @@ impl Thought {
     pub fn touched(&self, clued: bool) -> bool {
         clued || self.known || self.gd || self.called_to_play || self.finesse.is_some()
     }
+    pub fn mark_chop_moved(&mut self) {
+        self.chop_moved = true;
+        self.previous_finesse = self.finesse.take();
+        self.known = false;
+        self.gd = false;
+        self.called_to_play = false;
+    }
     pub fn mark_finesse(&mut self, turn: usize) {
         self.previous_finesse = self.finesse.replace(turn);
     }
@@ -348,15 +355,17 @@ impl Game {
         if let Event::Clue { target, list, .. } = event {
             for &o in &self.state.hands[*target] {
                 let c = &mut self.common.thoughts[o];
-                if list.contains(&o) && c.first_touch.is_none() {
-                    c.first_touch = self.state.deck[o]
-                        .clues
-                        .first()
-                        .map(|clue| (clue.giver, clue.turn));
-                }
-                if list.contains(&o) && c.chop_moved && self.state.deck[o].clues.len() == 1 {
+                if list.contains(&o) && self.state.deck[o].clues.len() == 1 {
+                    // A first literal clue replaces the previous play or
+                    // discard status before H-Group interprets the clue.
+                    let first = &self.state.deck[o].clues[0];
+                    c.first_touch = Some((first.giver, first.turn));
+                    c.finesse = None;
+                    c.previous_finesse = None;
+                    c.called_to_play = false;
+                    c.gd = false;
+                    c.was_chop_moved |= c.chop_moved;
                     c.chop_moved = false;
-                    c.was_chop_moved = true;
                 }
                 c.possible = c.possible.intersect(self.state.deck[o].possible);
                 c.inferred = c.inferred.intersect(c.possible);
@@ -513,7 +522,18 @@ impl Game {
             Some((o, chop, old)),
         ) = (event, focused)
         {
-            self.interpret(*giver, *target, *clue, list, o, chop, old, saved_before);
+            let was_blind = old_common[o].finesse.is_some() && !old_common[o].trash;
+            self.interpret(
+                *giver,
+                *target,
+                *clue,
+                list,
+                o,
+                chop,
+                old,
+                was_blind,
+                saved_before,
+            );
         }
         if let Some((o, _, _)) = focused.filter(|_| !literal_only) {
             self.thoughts[o].focused = true;
@@ -521,12 +541,8 @@ impl Game {
         if matches!(event, Event::Turn { .. }) {
             self.connections.resolve_other_plays(&mut self.thoughts);
         }
-        self.connections.release_retained_self(
-            &self.state,
-            &mut self.thoughts,
-            event,
-            self.discard_state.is_some(),
-        );
+        self.connections
+            .release_retained_self(&self.state, &mut self.thoughts, event);
         self.interpret_anxiety(event);
         for (o, (before, after)) in before_interp.iter().zip(&self.thoughts).enumerate() {
             if before != after {
@@ -570,7 +586,7 @@ impl Game {
         }
         if let Some(discard) = discard {
             self.discard_rewind = None;
-            discard.apply(self);
+            discard.apply(self, &mut patches);
         }
         let disproved = self.connections.disproved_foci(&self.state);
         self.common.update_stacks(&self.state, &disproved);
@@ -733,6 +749,7 @@ impl Game {
         o: usize,
         chop: bool,
         old: bool,
+        was_blind: bool,
         saved_before: Option<IdentitySet>,
     ) {
         self.thoughts[o].first_chop |= chop && !old;
@@ -746,7 +763,6 @@ impl Game {
             direct = direct.subtract(saved);
         }
         let previous = self.thoughts[o].inferred;
-        let was_blind = self.thoughts[o].finesse.is_some();
         direct = match super::focus::connected(self, giver, target, clue, list, o, chop, direct) {
             super::focus::Resolution::Matched(ids) => ids,
             super::focus::Resolution::Conflicting(ids) => {
@@ -759,7 +775,7 @@ impl Game {
         // A visible match in the existing inferences resolves this clue
         // inside that set; Good Touch exclusions from before the focus stand.
         let mut matched = if old
-            || (was_blind && !self.thoughts[o].trash)
+            || was_blind
             || face.is_some_and(|id| previous.contains(id) && direct.contains(id))
         {
             direct.intersect(previous)

@@ -45,6 +45,8 @@ reason codes, private belief snapshots and common chop moves.
 
 [Revision 23274e6 on the same 130 games](reports/23274e6-full-games.json) recorded 7,971 matching actions, 7,938 matching reasons, 7,554 complete private-belief snapshots, 8,037 common chop-move lists, and 7,392 observations matching all four fields against JS. Native and WASM agreed on all 8,203 physical actions, private beliefs and chop moves. In Rainbow H14 at five seats, turn 55, they gave the same clue with different reasons after live endgame search. Across 31 complete games every field on every turn matched between all three engines.
 
+[Revision d5183e5 on all 130 games](reports/d5183e5-full-games.json) matched the JS reference on 8,097 of 8,203 actions, 8,050 explanations, 7,813 complete sets of private beliefs, and 8,060 chop-move lists. Native and WASM agreed on all four fields in all 8,203 observations. The [independent second-seed audit](reports/d5183e5-second-seed.json) covers another 2,043 observations.
+
 A [second set of deals at seed 7717](reports/23274e6-second-seed.json) includes up to 16 turns per game. Run `node oracle/compare.mjs --matrix --seed 7717 --turns 16 --combined --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm`. Revision 23274e6 matched JS on 1,961 of 2,043 actions and 1,847 complete belief snapshots. The two compiled targets matched on every field in all 2,043 observations.
 
 For a turn-by-turn audit of the benchmark's opening, run
@@ -53,7 +55,8 @@ observation on each reference move. The report also runs a complete native
 continuation on the same physical deck. Add `--wasm dist/will_bot_rs_bg.wasm`
 to include the browser binary, and `--strict` to fail on a different action,
 reason or final score. The second argument is the endgame
-budget in milliseconds. Use zero to compare the deterministic fallback.
+budget in milliseconds. At zero the solver still returns a provable final-round
+play immediately and otherwise takes the deterministic fallback.
 
 The complete-game cache at seed 1200 contains 8,203 pre-turn observations
 from 130 games. Each of the 13 H-Group levels is run in both variants, at
@@ -65,9 +68,10 @@ actor and target. Omit the flag for binaries predating the analyze operation.
 For a controlled comparison along the same recorded histories, add
 `--budget 0` to `oracle/compare.mjs` or `scripts/audit-full.mjs`.
 The harness recomputes the JS expectation at each observation, then sends
-the same search budget to the native and WASM decisions. Zero forces the
-H-Group fallback. A positive integer retains real-time search. Neither
-option changes the recorded earlier actions or the later reference draws.
+the same search budget to the native and WASM decisions. At zero the solver
+checks for a provable final-round play before taking the H-Group fallback.
+A positive budget allows further search. Both options preserve the recorded
+history and reference draws.
 
 ### Endgame decisions on complete games
 
@@ -95,3 +99,5 @@ normal H-Group clue ranking supplies its target and value. The
 `endgame-stall` category is the ordinary stall rule after a search fallback.
 The per-reason counts distinguish a disagreement about the selected branch
 from a disagreement about which physical clue to give.
+
+In the [clean d5183e5 audit](reports/d5183e5-endgames.json), all 505 reference endgame decisions matched on the physical action and reason on both native and WASM. These comprised 339 solver plays or discards, 126 solver-selected clues and 40 endgame stalls. The denominator counts the turns where the JavaScript reference selected one of these reasons.

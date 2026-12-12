@@ -67,7 +67,7 @@ for (const [name, run] of engines) {
   assert.deepEqual(decision, {action:{type:0,target:34},reason:"priority-play"}, name+" blue-four");
   const incident = await reference(blueFour);
   assert.deepEqual(run({op:"inspect",observation:blueFour}).beliefs, incident.beliefs, name+" blue-four beliefs");
-  for (const [prefix, checkpoints] of [
+  for (const [prefix, checkpoints, seed = 1200] of [
     // Forward finesse, save during a finesse, and a visible connector
     // followed by a self-finesse.
     ["base-3p-4c-h1-s1300", [0, 1]], ["base-3p-4c-h5-s1300", [0, 1]],
@@ -88,6 +88,28 @@ for (const [name, run] of engines) {
     ["base-3p-5c-h11-s1400", [5, 8, 11, 14]],
     // A clued copy already supplies the physical rank after its known connectors.
     ["base-5p-4c-h5-s1600", [11]],
+    // A second player supplies the same red 1. Its expected slot loses
+    // the red 1 note under each surviving interpretation of the colour clue.
+    ["base-3p-4c-h2-s1300", [7]],
+    // Different observers see different extensions to an optional green
+    // finesse. Refusing its second play can rewind a later chop move.
+    ["base-5p-4c-h14-s1600", [20, 31, 33]],
+    // A tempo clue protects a useful chop when the next chop is trash.
+    // Later a known purple 2 is shared with the actor. The target can
+    // also read a rank 5 through the giver's privately identifiable 4.
+    ["rainbow-3p-5c-h14-s1401", [25, 41, 42, 43]],
+    // A previous gentleman's discard can still be layered, blocking a
+    // fresh bluff. A literal chop save cannot double as a trash finesse.
+    ["rainbow-5p-4c-h14-s1601", [20, 37, 41]],
+    ["base-3p-4c-h11-s1300", [18, 21, 27]],
+    // Independent deals exercise a double finesse after a direct-looking
+    // rank clue, a bluff with multiple live identities and a clue that
+    // would overwrite a pending finesse on another hand.
+    ["base-3p-5c-h2-s7917", [15], 7717],
+    ["base-4p-4c-h11-s8017", [13], 7717],
+    ["rainbow-3p-4c-h13-s7818", [1, 12], 7717],
+    ["rainbow-3p-5c-h2-s7918", [12], 7717],
+    ["rainbow-5p-4c-h1-s8118", [6], 7717],
     // Previously known plays advance the stacks used to find the next connector.
     ["rainbow-4p-4c-h5-s1501", [4, 8]], ["rainbow-5p-4c-h5-s1601", [12]],
     // Public reveals refine a bluff with a second, previously clued connector.
@@ -95,7 +117,7 @@ for (const [name, run] of engines) {
   ]) {
     const pending = new Set(checkpoints);
     for await (const {id, observation, expected} of cases({
-      matrix:true, filter:prefix, turns:Math.max(...checkpoints) + 1,
+      matrix:true, seed, filter:prefix, turns:Math.max(...checkpoints) + 1,
     })) {
       if (!pending.delete(Number(id.split("-t").at(-1)))) continue;
       const label = name + " " + id;
@@ -105,6 +127,24 @@ for (const [name, run] of engines) {
     }
     assert.deepEqual([...pending], [], "missing checkpoints for " + prefix);
   }
+  // The recipient cannot be asked to layer blue 1 and red 1 on their own
+  // hand to connect a rank-two focus. A subsequent legal rank-four clue
+  // can layer through the recipient's visible cards.
+  const layeredTurns = new Set([2, 3, 5, 6, 9, 13, 16, 19]);
+  for await (const row of cases({matrix:true, seed:32602, filter:"base-3p-4c-h5-", turns:20})) {
+    const turn = Number(row.id.split("-t").at(-1));
+    if (!layeredTurns.delete(turn)) continue;
+    if (turn === 2) {
+      const redTwo = 2 ** (2 - 1);
+      const focused = row.expected.beliefs.find(card => card.order === 3);
+      assert.ok((focused.possible & redTwo) !== 0 && (focused.inferred & redTwo) === 0, row.id);
+      assert.deepEqual({action:row.expected.action,reason:row.expected.reason},
+        {action:{type:3,target:1,value:4},reason:"efficient-clue"}, row.id);
+    }
+    assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, row.expected.beliefs, name + " " + row.id);
+    assert.deepEqual(run(row.observation), {action:row.expected.action,reason:row.expected.reason}, name + " " + row.id);
+  }
+  assert.equal(layeredTurns.size, 0, "missing H5 layered turns");
   // At turn 35 the newly inferred purple 1 is playable, but its literal
   // identity is still unknown. It cannot replace the save of the partner's 5.
   // At turn 38 a real red 4 save also allows the green 2 -> 3 -> 4 reading.
