@@ -5,6 +5,8 @@ The reference is the engine in upstream commit
 reason callback and its browser endgame budget. New conventions, table
 options, or changes in playing strength require separate verification.
 
+Release 0.2.0 ships the Ubuntu artifact from `d40902d70663378eeb13368f5e3526dd554ce5b2`. For the released bytes, read the [three-target totals](oracle/reports/0.2.0-ci-wasm-parity.md), [Sieve and observer privacy checks](oracle/reports/d40902d-sieve-and-observer-privacy.md), [ordered human review comparison](oracle/reports/633e258-independent-seed-review.md), and [live endgame deadline diagnosis](oracle/reports/369b72a-live-forecast.md). The corpus covers all exercised original test setups and specific seeded trajectories. Real-time results depend on which searches complete within the supplied budget.
+
 | Scope | Verification |
 |---|---|
 | Physical variants | The catalog regression compares copy counts, every rank and colour clue mask, all valid clues and direct clues for all 2,428 upstream catalog descriptors. |

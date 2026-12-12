@@ -5,6 +5,8 @@ decision engine. The pinned behavior reference is the upstream revision in NOTIC
 plus Finesse's browser changes. The JavaScript in oracle/ runs only in tests
 and comparison benchmarks. The native CLI and browser worker call Rust.
 
+[Release 0.2.0](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.2.0) includes the versioned browser worker and loader, standalone WASM, Linux CLI, corresponding source with vendored dependencies, and SHA-256 checksums. The canonical binary is built on Ubuntu 24.04 in [public CI](https://github.com/Marcos-Montero/will-bot-rs/actions/runs/49014893559).
+
 ## Build and exercise the engine
 
 Install Rust through rustup and Node 24 or later. This repository pins Rust,

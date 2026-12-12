@@ -33,8 +33,10 @@ establishes which action it selected without establishing a unique winning move.
 On separate calls at the 30-second budget, the representative search took
 857 and 344 ms in the original JavaScript for turns 59 and 61. The native
 calls took 20 and 11 ms. WASM took 24 and 11 ms. The raw report includes the
-other budgets and the full-enumeration timings. Live deadlines depend on
-device and host load.
+other budgets and the full-enumeration timings. The Finesse JS exhaustive
+search finished turn 59 in 28,777 ms in the recorded run and expired at
+30,007 ms in a subsequent cold run. The optional exhaustive replay allows
+120 seconds. Live deadlines depend on device and host load.
 
 ### Reproduce
 
@@ -53,7 +55,8 @@ node oracle/live-forecast-audit.mjs --upstream "$upstream" \
 
 The runner extracts the exact upstream archive and supplies the variant
 descriptor directly. The original solver hard-codes a 30-second deadline.
-A Node preloader scales its clock for the zero and 100 ms trials. The 30-second
+A Node preloader scales its clock for the shorter trials and the optional
+120-second enumeration. The 30-second
 comparison uses its ordinary clock and unchanged search code. Each original
 decision launches its own worker. Omitting `--exhaustive` runs the production
 representative search alone. To regenerate the original 100 ms trajectory

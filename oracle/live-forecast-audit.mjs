@@ -76,7 +76,7 @@ if(process.env.WILL_FORECAST_PROBE) {
     const begin=source.indexOf('const variants_promise ='), end=source.indexOf('export async function getVariant',begin);
     assert.ok(begin>=0 && end>begin);
     writeFileSync(variantFile,source.slice(0,begin)+'const variants_promise=Promise.resolve([]), colours_promise=Promise.resolve([]);\n'+source.slice(end));
-    // Upstream hard-codes 30 s. Scale its clock for the two shorter budgets only.
+    // Upstream hard-codes 30 s. Scale its clock for nonstandard budgets only.
     // The original worker inherits the same preloader from the parent Node process.
     const clock=join(upstream,'clock.mjs');
     writeFileSync(clock,`const b=JSON.parse(process.env.WILL_FORECAST_PROBE).budget;
@@ -89,14 +89,16 @@ else if(b!==30000){const t=performance.now();Date.now=()=>Math.floor((performanc
     for(const turn of [59,61]) for(const budget of [0,100,30000]) {
       const results=[];
       for(const [engine,directory] of [['upstream',upstream],['finesse-js',refRoot]]) {
-        const preload=engine==='upstream' && budget!==30000 ? ['--import',clock]:[];
         const isolatedProbe=monteCarlo=>{
+          const searchBudget=monteCarlo ? budget : 120000;
+          const preload=engine==='upstream' && searchBudget!==30000 ? ['--import',clock]:[];
+          const settings={turn,budget:searchBudget,engine,directory,monteCarlo};
           const stdout=execFileSync(process.execPath,[...preload,fileURLToPath(import.meta.url)],{encoding:'utf8',
-            env:{...process.env,WILL_FORECAST_PROBE:JSON.stringify({turn,budget,engine,directory,monteCarlo})}});
+            env:{...process.env,WILL_FORECAST_PROBE:JSON.stringify(settings)}});
           return JSON.parse(stdout.trim());
         };
         const result=isolatedProbe(true);
-        if (values.exhaustive && budget===30000) result.exhaustive=isolatedProbe(false).solver;
+        if (values.exhaustive && budget===30000) result.exhaustive={...isolatedProbe(false).solver,budget:120000};
         results.push(result);
       }
       for(const [engine,run] of Object.entries({native,wasm})) {
@@ -104,11 +106,12 @@ else if(b!==30000){const t=performance.now();Date.now=()=>Math.floor((performanc
         const {action,reason}=run({...request,op:'decide'});
         function solve(monteCarlo) {
           const start=performance.now();
-          const {solved,action,winrate}=run({...request,op:'solve-endgame',monteCarlo});
+          const endgameBudgetMs=monteCarlo ? budget : 120000;
+          const {solved,action,winrate}=run({...request,endgameBudgetMs,op:'solve-endgame',monteCarlo});
           return {...(solved?{action,winrate}:{solved:false}),ms:Math.round(performance.now()-start)};
         }
         results.push({turn,budget,engine,action,reason,solver:solve(true),
-          ...(values.exhaustive && budget===30000 && {exhaustive:solve(false)})});
+          ...(values.exhaustive && budget===30000 && {exhaustive:{...solve(false),budget:120000}})});
       }
       for(const result of results) console.log(JSON.stringify(result));
       // Physical execution speed may change which engines meet the 100 ms limit.
@@ -116,8 +119,11 @@ else if(b!==30000){const t=performance.now();Date.now=()=>Math.floor((performanc
       for(const result of results) {
         assert.deepEqual(result.action,results[0].action);
         if(budget===30000) {
-          assert.deepEqual(result.solver.action,results[0].solver.action);
-          assert.deepEqual(result.solver.winrate,{numerator:1,denominator:1});
+          const modes=values.exhaustive ? ['solver','exhaustive'] : ['solver'];
+          for (const mode of modes) {
+            assert.deepEqual(result[mode].action,results[0].solver.action);
+            assert.deepEqual(result[mode].winrate,{numerator:1,denominator:1});
+          }
         }
       }
     }
