@@ -110,6 +110,11 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
     let list = s.touched(target, clue);
     let focus = game.focus(target, &list, clue)?;
     let actual = s.deck[focus].identity?;
+    // A Trash Push may focus an untouched card. The rank promise still
+    // applies to that focus in the Base and Rainbow variants.
+    if clue.kind == 1 && actual.rank != clue.value {
+        return None;
+    }
     let giver = s.current_player;
     if !stall
         && giver != s.seat
@@ -289,6 +294,9 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
         && !stall_five
         && !(bad > 0 && bad == raw_new_touched);
     let mut stall = after.last_clue_stall.or_else(|| {
+        if after.last_clue_fix {
+            return None;
+        }
         if !after.last_clue_matches {
             return Some(5);
         }

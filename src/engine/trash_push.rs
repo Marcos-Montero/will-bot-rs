@@ -128,7 +128,7 @@ fn path(
                                 && !game.thoughts[o].touched(s.deck[o].clued)
                                 && !game.thoughts[o].chop_moved
                         })?,
-                        Kind::Finesse,
+                        Kind::Finesse(IdentitySet::singleton(id)),
                     )
                 };
                 (s.deck[order].identity.is_none_or(|v| v == id)
@@ -157,6 +157,9 @@ pub(super) fn interpret(game: &mut Game, giver: usize, target: usize, focus: usi
     game.last_clue_matches =
         !identities.is_empty() && actual.is_none_or(|face| identities.contains(face));
     if !game.last_clue_matches {
+        if !game.hypothetical {
+            game.thoughts[focus].reset = true;
+        }
         return;
     }
     let assignment = Assignment {

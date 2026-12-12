@@ -17,9 +17,13 @@ export function inspect(game) {
   });
 }
 
-export async function reference(observation) {
+export async function reference(observation, endgameBudgetMs) {
   const game = replay(observation);
   if (game.state.currentPlayerIndex !== observation.seat) throw Error("Actor differs from observer.");
+  if (endgameBudgetMs !== undefined) {
+    // A negative timeout expires before the first clock read in the JS solver.
+    game.state.options = { ...game.state.options, endgameBudgetMs: endgameBudgetMs === 0 ? -1 : endgameBudgetMs };
+  }
   const beliefs = inspect(game);
   const chopMoved = game.state.hands.flat().filter(o => game.common.thoughts[o].status === "chop moved").sort((a,b) => a-b);
   let reason;

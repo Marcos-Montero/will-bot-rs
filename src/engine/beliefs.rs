@@ -90,6 +90,7 @@ pub struct Game {
     pub level: u8,
     pub early_game: bool,
     pub last_clue_matches: bool,
+    pub last_clue_fix: bool,
     pub last_distribution: bool,
     pub last_clue_save: bool,
     pub last_clue_stall: Option<u8>,
@@ -126,6 +127,7 @@ impl Game {
             connections: Connections::default(),
             early_game: true,
             last_clue_matches: false,
+            last_clue_fix: false,
             last_distribution: false,
             last_clue_save: false,
             last_clue_stall: None,
@@ -425,10 +427,20 @@ impl Game {
             });
         }
         patches = 0;
+        if let Some((focus, _, _)) = focused {
+            let thought = &mut self.common.thoughts[focus];
+            // interpret-clue restores an empty focus after literal Good Touch,
+            // including previously reset cards touched by a late hard burn.
+            if thought.inferred.is_empty() && old_common[focus].possible.len() > 1 {
+                thought.inferred = thought.possible;
+                patches |= 1 << focus;
+            }
+        }
         let literal_only = matches!(event, Event::Clue { .. })
             && (self.layers.mistake(self.state.turn) || self.level >= 3 && fix);
         let stall = if let Event::Clue { list, .. } = event {
             self.last_clue_matches = false;
+            self.last_clue_fix = self.level >= 3 && fix;
             self.last_distribution = false;
             self.last_clue_save = false;
             self.last_clue_stall = None;
@@ -506,8 +518,16 @@ impl Game {
         if let Some((o, _, _)) = focused.filter(|_| !literal_only) {
             self.thoughts[o].focused = true;
         }
-        self.connections
-            .release_retained_self(&self.state, &mut self.thoughts, event);
+        if matches!(event, Event::Turn { .. }) {
+            self.connections.resolve_other_plays(&mut self.thoughts);
+        }
+        self.connections.release_retained_self(
+            &self.state,
+            &mut self.thoughts,
+            event,
+            self.discard_state.is_some(),
+        );
+        self.interpret_anxiety(event);
         for (o, (before, after)) in before_interp.iter().zip(&self.thoughts).enumerate() {
             if before != after {
                 patches |= 1 << o;
@@ -562,7 +582,15 @@ impl Game {
                 patches |= 1 << o;
             }
         }
-        if patches != 0 || restore.is_some() {
+        // Interpreting an action runs team_elim again. Private copy-count
+        // deductions can advance here even with no new public patch.
+        if patches != 0
+            || restore.is_some()
+            || matches!(
+                event,
+                Event::Discard { .. } | Event::Play { .. } | Event::Clue { .. }
+            )
+        {
             self.sync_views(&before_interp, patches, restore);
         }
         if matches!(
@@ -571,8 +599,13 @@ impl Game {
         ) {
             self.pending_demonstrations = self.connections.demonstrated_on_play(&self.state, event);
         }
-        self.connections
-            .update(&self.state, &mut self.thoughts, event, focused);
+        self.connections.update(
+            &self.state,
+            &mut self.thoughts,
+            event,
+            focused,
+            &self.pending_demonstrations,
+        );
         self.players[self.state.seat]
             .thoughts
             .clone_from(&self.thoughts);
@@ -663,6 +696,33 @@ impl Game {
             .clone_from(&self.players[self.state.seat].thoughts);
     }
 
+    fn interpret_anxiety(&mut self, event: &Event) {
+        let seat = self.state.seat;
+        if self.state.clue_tokens != 0
+            || !matches!(event, Event::Turn { current_player_index, .. } if *current_player_index == seat)
+        {
+            return;
+        }
+        let player = &self.players[seat];
+        let locked = self.state.hands[seat].iter().all(|&order| {
+            let t = &player.thoughts[order];
+            (t.touched(self.state.deck[order].clued) || t.chop_moved)
+                && !player.playable(&self.state, order)
+                && !player.trash(&self.state, order)
+        });
+        if !locked {
+            return;
+        }
+        if let Some(order) = super::urgent::best_locked_play(self, seat) {
+            let playable = select(player.thoughts[order].possible, |id| {
+                self.state.is_playable(id)
+            });
+            if !playable.is_empty() {
+                self.thoughts[order].inferred = self.thoughts[order].possible.intersect(playable);
+            }
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn interpret(
         &mut self,
@@ -682,6 +742,9 @@ impl Game {
                 || (clue.kind == 1 && id.rank == 2 && !self.state.is_basic_trash(id)))
         });
         let mut direct = select(possible, |id| self.state.is_playable(id)).union(saves);
+        if let Some(saved) = saved_before {
+            direct = direct.subtract(saved);
+        }
         let previous = self.thoughts[o].inferred;
         let was_blind = self.thoughts[o].finesse.is_some();
         direct = match super::focus::connected(self, giver, target, clue, list, o, chop, direct) {
@@ -692,9 +755,6 @@ impl Game {
                 return;
             }
         };
-        if let Some(saved) = saved_before {
-            direct = direct.subtract(saved);
-        }
         let face = self.state.deck[o].identity;
         // A visible match in the existing inferences resolves this clue
         // inside that set; Good Touch exclusions from before the focus stand.

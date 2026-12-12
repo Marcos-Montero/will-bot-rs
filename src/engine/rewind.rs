@@ -286,9 +286,13 @@ fn rebuild_at_depth(
         if depth + usize::from(g.layers.depth) > 3 {
             return None;
         }
-        let entry = rebuilt.connections.clue_revision(rebuilt, before)?;
-        let mut ignored = rebuilt.connections.ignored().to_vec();
-        ignored.push(entry);
+        let ignored = if let Some(entry) = rebuilt.connections.clue_revision(rebuilt, before) {
+            let mut ignored = rebuilt.connections.ignored().to_vec();
+            ignored.push(entry);
+            ignored
+        } else {
+            super::connections::refused_revisions(rebuilt, before, true)?
+        };
         Some(rebuild_at_depth(
             g,
             event,

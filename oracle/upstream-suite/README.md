@@ -91,3 +91,9 @@ positions agreed with JS on 151 actions, 154 reasons, 144 private belief
 snapshots and 169 chop-move lists, with 133 exact across all four fields.
 Native and WASM agreed on all 169. Native reproduced 282 of the 337
 nonacting belief snapshots and all 337 chop-move lists.
+
+At `23274e6a006219e8db89d19f75b2f7e00048e9a5`, native and WASM again
+agree on every field in all 169 positions. Both agree with JS on 155 actions,
+157 reasons, 149 private belief snapshots, 169 lists of chop moves and 142
+complete comparisons. Across the 337 nonacting views, native agrees with JS
+on 290 belief snapshots and 337 lists of chop moves.

@@ -1,0 +1,300 @@
+{
+  "revision": "23274e6a006219e8db89d19f75b2f7e00048e9a5",
+  "firstSeed": 122506,
+  "variant": "base",
+  "players": 2,
+  "level": 1,
+  "command": "node oracle/forecast-parity.mjs 5 BUDGET --wasm dist/will_bot_rs_bg.wasm",
+  "measurements": {
+    "fallback": [
+      {
+        "seed": 122506,
+        "target": "native",
+        "endgameBudgetMs": 0,
+        "turns": 75,
+        "jsScore": 16,
+        "nativeScore": 16,
+        "matchingActions": 75,
+        "matchingReasons": 75,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122506,
+        "target": "wasm",
+        "endgameBudgetMs": 0,
+        "turns": 75,
+        "jsScore": 16,
+        "wasmScore": 16,
+        "matchingActions": 75,
+        "matchingReasons": 75,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122507,
+        "target": "native",
+        "endgameBudgetMs": 0,
+        "turns": 64,
+        "jsScore": 22,
+        "nativeScore": 22,
+        "matchingActions": 64,
+        "matchingReasons": 64,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122507,
+        "target": "wasm",
+        "endgameBudgetMs": 0,
+        "turns": 64,
+        "jsScore": 22,
+        "wasmScore": 22,
+        "matchingActions": 64,
+        "matchingReasons": 64,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122508,
+        "target": "native",
+        "endgameBudgetMs": 0,
+        "turns": 78,
+        "jsScore": 12,
+        "nativeScore": 12,
+        "matchingActions": 78,
+        "matchingReasons": 78,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122508,
+        "target": "wasm",
+        "endgameBudgetMs": 0,
+        "turns": 78,
+        "jsScore": 12,
+        "wasmScore": 12,
+        "matchingActions": 78,
+        "matchingReasons": 78,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122509,
+        "target": "native",
+        "endgameBudgetMs": 0,
+        "turns": 58,
+        "jsScore": 20,
+        "nativeScore": 20,
+        "matchingActions": 58,
+        "matchingReasons": 58,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122509,
+        "target": "wasm",
+        "endgameBudgetMs": 0,
+        "turns": 58,
+        "jsScore": 20,
+        "wasmScore": 20,
+        "matchingActions": 58,
+        "matchingReasons": 58,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122510,
+        "target": "native",
+        "endgameBudgetMs": 0,
+        "turns": 72,
+        "jsScore": 17,
+        "nativeScore": 17,
+        "matchingActions": 72,
+        "matchingReasons": 72,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122510,
+        "target": "wasm",
+        "endgameBudgetMs": 0,
+        "turns": 72,
+        "jsScore": 17,
+        "wasmScore": 17,
+        "matchingActions": 72,
+        "matchingReasons": 72,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      }
+    ],
+    "wallClock": [
+      {
+        "seed": 122506,
+        "target": "native",
+        "endgameBudgetMs": 100,
+        "turns": 75,
+        "jsScore": 16,
+        "nativeScore": 16,
+        "matchingActions": 75,
+        "matchingReasons": 75,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122506,
+        "target": "wasm",
+        "endgameBudgetMs": 100,
+        "turns": 75,
+        "jsScore": 16,
+        "wasmScore": 16,
+        "matchingActions": 75,
+        "matchingReasons": 75,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122507,
+        "target": "native",
+        "endgameBudgetMs": 100,
+        "turns": 64,
+        "jsScore": 22,
+        "nativeScore": 23,
+        "matchingActions": 63,
+        "matchingReasons": 61,
+        "firstActionDifference": {
+          "turn": 61,
+          "seat": 1,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 31
+            },
+            "reason": "chop"
+          },
+          "native": {
+            "action": {
+              "target": 0,
+              "type": 2,
+              "value": 1
+            },
+            "reason": "endgame-clue"
+          }
+        },
+        "firstReasonDifference": {
+          "turn": 59,
+          "seat": 1,
+          "js": "efficient-clue",
+          "native": "endgame-clue"
+        }
+      },
+      {
+        "seed": 122507,
+        "target": "wasm",
+        "endgameBudgetMs": 100,
+        "turns": 64,
+        "jsScore": 22,
+        "wasmScore": 23,
+        "matchingActions": 63,
+        "matchingReasons": 61,
+        "firstActionDifference": {
+          "turn": 61,
+          "seat": 1,
+          "js": {
+            "action": {
+              "type": 1,
+              "target": 31
+            },
+            "reason": "chop"
+          },
+          "wasm": {
+            "action": {
+              "target": 0,
+              "type": 2,
+              "value": 1
+            },
+            "reason": "endgame-clue"
+          }
+        },
+        "firstReasonDifference": {
+          "turn": 59,
+          "seat": 1,
+          "js": "efficient-clue",
+          "wasm": "endgame-clue"
+        }
+      },
+      {
+        "seed": 122508,
+        "target": "native",
+        "endgameBudgetMs": 100,
+        "turns": 78,
+        "jsScore": 12,
+        "nativeScore": 12,
+        "matchingActions": 78,
+        "matchingReasons": 78,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122508,
+        "target": "wasm",
+        "endgameBudgetMs": 100,
+        "turns": 78,
+        "jsScore": 12,
+        "wasmScore": 12,
+        "matchingActions": 78,
+        "matchingReasons": 78,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122509,
+        "target": "native",
+        "endgameBudgetMs": 100,
+        "turns": 58,
+        "jsScore": 20,
+        "nativeScore": 20,
+        "matchingActions": 58,
+        "matchingReasons": 58,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122509,
+        "target": "wasm",
+        "endgameBudgetMs": 100,
+        "turns": 58,
+        "jsScore": 20,
+        "wasmScore": 20,
+        "matchingActions": 58,
+        "matchingReasons": 58,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122510,
+        "target": "native",
+        "endgameBudgetMs": 100,
+        "turns": 72,
+        "jsScore": 17,
+        "nativeScore": 17,
+        "matchingActions": 72,
+        "matchingReasons": 72,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      },
+      {
+        "seed": 122510,
+        "target": "wasm",
+        "endgameBudgetMs": 100,
+        "turns": 72,
+        "jsScore": 17,
+        "wasmScore": 17,
+        "matchingActions": 72,
+        "matchingReasons": 72,
+        "firstActionDifference": null,
+        "firstReasonDifference": null
+      }
+    ]
+  }
+}

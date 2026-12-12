@@ -1,5 +1,34 @@
 # Browser measurement, 12 December 2026
 
+## Browser results at 23274e6
+
+Chromium 152 on macOS 26.5.2 (Apple M3 Pro, 12 logical CPUs) ran the Linux
+CI WASM in a module worker. The JS worker used Will-Bot 1.12.0. Both engines
+received the same observations and sampled deck sequence. Other migration
+tests were active on the machine. Each decision is the median of three fresh
+workers. Each forecast trial ran for ten seconds.
+
+| Position | Engine | Decision | First full score, two trials | Completed games, two trials |
+|---|---|---:|---:|---:|
+| H1 base, 2 seats, opening | JS | 37.4 ms | 938.9, 971.6 ms | 11, 11 |
+| H1 base, 2 seats, opening | WASM | 20.6 ms | 69.0, 52.8 ms | 103, 104 |
+| H5 base, 4 seats, empty deck | JS | 525.1 ms | 1,736.0, 1,753.6 ms | 6, 6 |
+| H5 base, 4 seats, empty deck | WASM | 61.4 ms | 166.1, 89.8 ms | 141, 142 |
+
+Opening scores for the first five deals were 16, 22, 12, 20, 17 in JS and
+16, 23, 12, 20, 17 in WASM. At the second deal's turn 61 the 100 ms search
+in JS fell back to a chop discard while WASM completed its clue search. With
+the deterministic fallback the five complete trajectories and scores matched
+in both compiled targets. Every measured last-round continuation scored 18.
+[Opening trials](23274e6-opening.json) · [Final-round trials](23274e6-last-round.json) · [Forecast traces](../oracle/reports/23274e6-paired-forecasts.json)
+
+In the Finesse React component, the first nonempty histogram appeared at
+755.4, 1,424.9 and 989.7 ms in JS and 49.1, 45.9 and 55.0 ms in WASM.
+The same three seeds were used for each engine. This includes worker loading,
+a complete simulation, message delivery and the React DOM update. The
+available Android emulator remained occupied during the mobile measurement
+attempt. [React trials](23274e6-react-histogram.json) · [Matching downloadable binaries and source](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0-preview.4)
+
 ## Browser results at 2fbce8f
 
 Measured on 2026-12-12 on an Apple M3 Pro running macOS 26.5.2, with Chromium

@@ -7,11 +7,12 @@ import { isDeepStrictEqual, parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { resolve, dirname } from "node:path";
 import { cases } from "./cases.mjs";
+import { reference } from "./reference.mjs";
 
 const { values } = parseArgs({ options: {
   matrix: { type: "boolean" }, turns: { type: "string", default: "2" }, seed: { type: "string", default: "1200" },
   filter: { type: "string", default: "" }, native: { type: "string" }, wasm: { type: "string" },
-  combined: {type:"boolean"}, input: { type: "string" }, dump: { type: "boolean" }, equivalence: { type: "boolean" },
+  budget: {type:"string"}, combined: {type:"boolean"}, input: { type: "string" }, dump: { type: "boolean" }, equivalence: { type: "boolean" },
 } });
 if (!values.native && !values.wasm && !values.dump) throw Error("Specify --native PATH, --wasm PATH or --dump.");
 if (values.equivalence && !(values.native && values.wasm)) throw Error("--equivalence requires both --native and --wasm.");
@@ -22,6 +23,8 @@ if (!(Number.isSafeInteger(turns) && turns > 0) || !(Number.isInteger(seed) && s
 // Upstream sometimes enables diagnostic logging while handling a rewind.
 // Keep the NDJSON stream machine-readable even for those complete games.
 if (values.dump) console.log = (...args) => console.error(...args);
+const budget = values.budget === undefined ? undefined : Number(values.budget);
+if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 0)) throw Error("Invalid --budget.");
 const rows = [];
 async function* savedCases(path) {
   const lines = createInterface({input:createReadStream(path),crlfDelay:Infinity});
@@ -35,11 +38,16 @@ const corpus = values.input
   ? savedCases(values.input)
   : cases({ matrix: values.matrix, turns, seed, filter: values.filter });
 for await (const row of corpus) {
+  if (budget !== undefined) row.expected = await reference(row.observation, budget);
   if (values.dump) process.stdout.write(JSON.stringify(row) + "\n");
   rows.push(row);
 }
 if (!rows.length) throw Error("No matching observations.");
-const requests = values.combined ? rows.map(({observation})=>({op:"analyze",observation})) : rows.flatMap(({ observation }) => [observation, { op: "inspect", observation }, { op: "inspect-conventions", observation }]);
+const requests = rows.flatMap(({ observation }) => {
+  if (values.combined) return [{ op: "analyze", observation, endgameBudgetMs: budget }];
+  const decision = budget === undefined ? observation : { op: "decide", observation, endgameBudgetMs: budget };
+  return [decision, { op: "inspect", observation }, { op: "inspect-conventions", observation }];
+});
 const outputs = {};
 if (values.native) {
   const process = spawnSync(resolve(values.native), [], {

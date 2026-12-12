@@ -41,6 +41,12 @@ reason codes, private belief snapshots and common chop moves.
 
 [All 130 complete games at revision 2fbce8f](reports/2fbce8f-full-games.json) cover 8,203 acting-seat observations. JS and WASM agreed on 7,658 actions, 7,691 reasons, 6,603 complete private-belief snapshots, and 7,892 chop-move lists. Both compiled targets agreed on 8,202 actions, 8,200 reasons, and every belief and chop-move snapshot. The report identifies the first disagreement in each game, includes the engine hashes and preserves each compiled-target discrepancy separately. All three positions with a compiled-target difference reproduced the same action and reason on JS, native and WASM when rerun with the deadline expired and again with a 1,000 ms budget. The audit used a 30,000 ms wall-clock budget.
 
+[Revision d82c6df on all 130 games](reports/d82c6df-full-games.json) recorded 7,884 matching WASM actions, 7,919 reasons, 7,298 full private-belief snapshots and 8,024 common chop-move lists against JS. Native and WASM agreed on 8,202 physical actions. The table-level results include each game's first discrepancy.
+
+[Revision 23274e6 on the same 130 games](reports/23274e6-full-games.json) recorded 7,971 matching actions, 7,938 matching reasons, 7,554 complete private-belief snapshots, 8,037 common chop-move lists, and 7,392 observations matching all four fields against JS. Native and WASM agreed on all 8,203 physical actions, private beliefs and chop moves. In Rainbow H14 at five seats, turn 55, they gave the same clue with different reasons after live endgame search. Across 31 complete games every field on every turn matched between all three engines.
+
+A [second set of deals at seed 7717](reports/23274e6-second-seed.json) includes up to 16 turns per game. Run `node oracle/compare.mjs --matrix --seed 7717 --turns 16 --combined --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm`. Revision 23274e6 matched JS on 1,961 of 2,043 actions and 1,847 complete belief snapshots. The two compiled targets matched on every field in all 2,043 observations.
+
 For a turn-by-turn audit of the benchmark's opening, run
 `node oracle/forecast-parity.mjs 5 100`. The two engines see the same seat
 observation on each reference move. The report also runs a complete native
@@ -55,3 +61,37 @@ each of the five supported table configurations. The corpus is generated
 from the public oracle with `scripts/audit-full.mjs`. Its `--combined` flag
 compares decision, beliefs and chop moves from one Rust reconstruction per
 actor and target. Omit the flag for binaries predating the analyze operation.
+
+For a controlled comparison along the same recorded histories, add
+`--budget 0` to `oracle/compare.mjs` or `scripts/audit-full.mjs`.
+The harness recomputes the JS expectation at each observation, then sends
+the same search budget to the native and WASM decisions. Zero forces the
+H-Group fallback. A positive integer retains real-time search. Neither
+option changes the recorded earlier actions or the later reference draws.
+
+### Endgame decisions on complete games
+
+Generate the 130 seeded JS trajectories and audit the endgame decisions from
+their pre-turn observations. The first command also records any differences
+from its full-game comparison. Its cache remains usable when that comparison
+finds a disagreement.
+
+```sh
+cargo build --locked --release
+node scripts/audit-full.mjs --cache target/oracle-cache --combined
+node oracle/endgame-audit.mjs --corpus target/oracle-cache --budget 30000 \
+  --output target/endgame-audit.json
+```
+
+Add `--wasm dist/will_bot_rs_bg.wasm` to audit the built WebAssembly module
+and `--strict` to return a failure on any difference. The audit reports the
+source and binary digests, the number of unique games and turns, and each
+differing synthetic turn. The generated JS observations use the live 30-second
+search budget. The audit's `--budget` sets the target budget.
+
+The `endgame-search` category contains physical plays and discards chosen by
+the solver. In `endgame-clue`, the solver chooses to spend a clue and the
+normal H-Group clue ranking supplies its target and value. The
+`endgame-stall` category is the ordinary stall rule after a search fallback.
+The per-reason counts distinguish a disagreement about the selected branch
+from a disagreement about which physical clue to give.

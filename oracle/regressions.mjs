@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { conventionCases, lowTokenSafety, trashPushViews } from "./upstream-cases.mjs";
+import { colourTrashBluffViews, conventionCases, lowTokenSafety, trashPushViews } from "./upstream-cases.mjs";
 import { blueFour, cases, upstreamFocusCases } from "./cases.mjs";
 import { reference, replay } from "./reference.mjs";
 import { clue_safe } from "./reference/src/conventions/h-group/clue-finder/clue-safe.js";
@@ -49,6 +49,16 @@ for (const [name, run] of engines) {
     const card = run({op:"inspect",observation}).beliefs.find(b => b.order === order);
     assert.equal(card.inferred, mask, name + " H14 trash push seat " + observation.seat);
   }
+  for (const {phase, observation} of colourTrashBluffViews()) {
+    const game = replay(observation);
+    const mask = {clue:15360, play:7168, discard:8192}[phase];
+    const label = name + " H14 colour trash bluff " + phase + " seat " + observation.seat;
+    assert.equal(game.me.thoughts[13].inferred.value, mask, "JS " + label);
+    const rust = run({op:"inspect",observation}).beliefs.find(b => b.order === 13);
+    assert.equal(rust.inferred, mask, label);
+    const moved = game.state.hands.flat().filter(o => game.common.thoughts[o].status === "chop moved");
+    assert.deepEqual(run({op:"inspect-conventions",observation}).chopMoved, moved.sort((a,b) => a-b), label);
+  }
   for (const {label, observation, focus} of upstreamFocusCases()) {
     const row = run({op:"inspect",observation}).beliefs.find(row => row.order === focus);
     assert.equal(row.inferred, 1, name+" "+label);
@@ -57,54 +67,73 @@ for (const [name, run] of engines) {
   assert.deepEqual(decision, {action:{type:0,target:34},reason:"priority-play"}, name+" blue-four");
   const incident = await reference(blueFour);
   assert.deepEqual(run({op:"inspect",observation:blueFour}).beliefs, incident.beliefs, name+" blue-four beliefs");
-  // These seeded openings exercise forward finesses (H1), a chop save while
-  // finessed (H5), a visible connector followed by a self-finesse (H2), and
-  // a rainbow intermediate bluff versus an ordinary layered finesse.
-  for (const [filter, turns] of [
-    ["base-3p-4c-h1-", 2], ["base-3p-4c-h5-", 2], ["base-5p-4c-h2-", 2],
-    ["rainbow-4p-4c-h13-", 4], ["rainbow-5p-4c-h11-", 2], ["base-4p-4c-h14-", 4],
+  for (const [prefix, checkpoints] of [
+    // Forward finesse, save during a finesse, and a visible connector
+    // followed by a self-finesse.
+    ["base-3p-4c-h1-s1300", [0, 1]], ["base-3p-4c-h5-s1300", [0, 1]],
+    ["base-5p-4c-h2-s1600", [0, 1]], ["rainbow-5p-4c-h11-s1601", [0, 1]],
+    ["rainbow-4p-4c-h13-s1501", [0, 1, 2, 3]],
+    // A truthful two-card finesse outranks a self-bluff. A level 13
+    // intermediate 3 bluff makes the same action legal at turn 15.
+    ["base-2p-5c-h11-s1200", [7, 9, 11, 15]], ["base-2p-5c-h13-s1200", [15]],
+    // Playing a focused card too early leaves the real finesse pending.
+    // Refusing its connecting play causes the original clue to be re-read.
+    ["base-3p-4c-h13-s1300", [10, 11, 14]], ["base-3p-4c-h14-s1300", [10, 11, 14, 15]],
+    ["rainbow-3p-4c-h14-s1301", [9]],
+    // H8 writes an anxiety play in a locked hand with no tokens. In H14 a
+    // truthful connector and a bluff can share the same first play.
+    ["base-4p-4c-h8-s1500", [31, 33]], ["base-4p-4c-h14-s1500", [0, 1, 2, 3, 24, 25, 27, 31]],
+    // A receiver retries a self-finesse with suit-specific ignores. Two
+    // different rank ones remain playable connectors after the first refusal.
+    ["base-3p-5c-h11-s1400", [5, 8, 11, 14]],
+    // A clued copy already supplies the physical rank after its known connectors.
+    ["base-5p-4c-h5-s1600", [11]],
+    // Previously known plays advance the stacks used to find the next connector.
+    ["rainbow-4p-4c-h5-s1501", [4, 8]], ["rainbow-5p-4c-h5-s1601", [12]],
+    // Public reveals refine a bluff with a second, previously clued connector.
+    ["rainbow-3p-4c-h11-s1301", [36, 39, 42, 43, 45, 50, 52, 53]],
   ]) {
-    for await (const {id, observation, expected} of cases({matrix:true, filter, turns})) {
-      assert.deepEqual(run(observation), {action: expected.action, reason: expected.reason}, name + " " + id);
-      assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, name + " " + id);
-    }
-  }
-  // The target of a rank clue can rule out a self-bluff when they see
-  // a truthful two-card finesse, even though it takes more blind plays.
-  // At turn 15 an intermediate 3 bluff makes the same action legal in H13.
-  for (const [level, turns] of [[11, [7, 9, 11, 15]], [13, [15]]]) {
+    const pending = new Set(checkpoints);
     for await (const {id, observation, expected} of cases({
-      matrix: true, filter: "base-2p-5c-h" + level + "-", turns: 16,
+      matrix:true, filter:prefix, turns:Math.max(...checkpoints) + 1,
     })) {
-      if (!turns.includes(Number(id.split("-t").at(-1)))) continue;
-      assert.deepEqual(run(observation), {action: expected.action, reason: expected.reason}, name + " " + id);
-      assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, name + " " + id);
+      if (!pending.delete(Number(id.split("-t").at(-1)))) continue;
+      const label = name + " " + id;
+      assert.deepEqual(run(observation), {action: expected.action, reason: expected.reason}, label);
+      assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, label);
+      assert.deepEqual(run({op:"inspect-conventions",observation}).chopMoved, expected.chopMoved, label);
     }
-  }
-  // Check a bluff which needs a second, previously clued connector. Its
-  // public reveal refines the focus and the later prompt in each seat's view.
-  const checkpoints = new Set([36, 39, 42, 43, 45, 50, 53]);
-  for await (const {id, observation, expected} of cases({
-    matrix: true, filter: "rainbow-3p-4c-h11-", turns: 54,
-  })) {
-    const turn = Number(id.split("-t").at(-1));
-    if (!checkpoints.has(turn)) continue;
-    assert.deepEqual(run(observation), {action: expected.action, reason: expected.reason}, name + " " + id);
-    assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, name + " " + id);
-    assert.deepEqual(run({op:"inspect-conventions",observation}).chopMoved, expected.chopMoved, name + " " + id);
+    assert.deepEqual([...pending], [], "missing checkpoints for " + prefix);
   }
   // At turn 35 the newly inferred purple 1 is playable, but its literal
   // identity is still unknown. It cannot replace the save of the partner's 5.
   // At turn 38 a real red 4 save also allows the green 2 -> 3 -> 4 reading.
   // The red clue distinguishes it, so it wins over a rank 4 clue.
-  for (const [prefix, turn, action, reason] of [
+  //
+  // Both blue clues in the two-player game touch 27 and 29. In H5 the
+  // recipient can see that the giver's clued card is blue 4, so their own 27
+  // must be blue 5. In H10 another card already supplies blue 5.
+  for (const [prefix, turn, action, reason, blueRank] of [
     ["rainbow-3p-5c-h7-s1401", 35, {type:3,target:1,value:5}, "save"],
     ["rainbow-5p-4c-h7-s1601", 38, {type:2,target:4,value:0}, "generation-save"],
+    ["base-2p-5c-h5-s1200", 37, {type:1,target:29}, "low-token-trash", 5],
+    ["base-2p-5c-h10-s1200", 39, {type:1,target:27}, "sarcastic-discard", 4],
+    // At H1 the other play has released the hypothetical purple finesse.
+    // At H14 the genuine blue finesse still has three competing interpretations.
+    ["rainbow-4p-4c-h1-s1501", 9, {type:3,target:0,value:5}, "early-save"],
+    ["base-4p-4c-h14-s1500", 12, {type:3,target:1,value:5}, "save"],
+    // The obvious duplicate is already needed by two symmetric prompt chains.
+    ["rainbow-4p-4c-h5-s1501", 41, {type:3,target:2,value:5}, "save"],
   ]) {
     let checked = false;
     for await (const row of cases({matrix:true, filter:prefix, turns:turn + 1})) {
       if (row.id !== prefix + "-t" + turn) continue;
       assert.deepEqual({action:row.expected.action, reason:row.expected.reason}, {action,reason}, "JS " + row.id);
+      if (blueRank !== undefined) {
+        const card = row.expected.beliefs.find(thought => thought.order === 27);
+        assert.equal(card.inferred, 2 ** (3 * 5 + blueRank - 1), "JS " + row.id);
+        assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, row.expected.beliefs, name + " " + row.id);
+      }
       assert.deepEqual(run(row.observation), {action,reason}, name + " " + row.id);
       checked = true;
     }

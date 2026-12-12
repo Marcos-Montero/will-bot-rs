@@ -18,6 +18,13 @@ fn anxiety_order(game: &Game, target: usize) -> Option<usize> {
     if game.level < 9 || s.clue_tokens != 0 || game.chop(target).is_some() || loaded(game, target) {
         return None;
     }
+    best_locked_play(game, target)
+}
+
+/// Pick the card with the largest fraction of playable inferred identities,
+/// breaking ties in favour of the leftmost slot as in Player::anxietyPlay.
+pub(super) fn best_locked_play(game: &Game, target: usize) -> Option<usize> {
+    let s = &game.state;
     let view = &game.players[target];
     let chance = |o: usize| {
         let ids = view.thoughts[o].possibilities();

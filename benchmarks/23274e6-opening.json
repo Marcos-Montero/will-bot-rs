@@ -1,0 +1,148 @@
+{
+  "version": {
+    "version": "0.1.0",
+    "revision": "23274e6a006219e8db89d19f75b2f7e00048e9a5",
+    "dirty": false,
+    "source": "source.tar.gz"
+  },
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36",
+  "hardwareConcurrency": 12,
+  "level": 1,
+  "variant": "base",
+  "playerCount": 2,
+  "firstSeed": 122506,
+  "position": "opening",
+  "windowMs": 10000,
+  "trials": [
+    {
+      "engine": "js",
+      "task": "decision",
+      "latencyMs": 40.099999994039536,
+      "decision": {
+        "action": {
+          "type": 3,
+          "value": 2,
+          "target": 1
+        },
+        "reason": "full-tokens"
+      }
+    },
+    {
+      "engine": "wasm",
+      "task": "decision",
+      "latencyMs": 20.600000008940697,
+      "decision": {
+        "action": {
+          "target": 1,
+          "type": 3,
+          "value": 2
+        },
+        "reason": "full-tokens"
+      }
+    },
+    {
+      "engine": "wasm",
+      "task": "decision",
+      "latencyMs": 19.799999997019768,
+      "decision": {
+        "action": {
+          "target": 1,
+          "type": 3,
+          "value": 2
+        },
+        "reason": "full-tokens"
+      }
+    },
+    {
+      "engine": "js",
+      "task": "decision",
+      "latencyMs": 33.79999999701977,
+      "decision": {
+        "action": {
+          "type": 3,
+          "value": 2,
+          "target": 1
+        },
+        "reason": "full-tokens"
+      }
+    },
+    {
+      "engine": "js",
+      "task": "decision",
+      "latencyMs": 37.400000005960464,
+      "decision": {
+        "action": {
+          "type": 3,
+          "value": 2,
+          "target": 1
+        },
+        "reason": "full-tokens"
+      }
+    },
+    {
+      "engine": "wasm",
+      "task": "decision",
+      "latencyMs": 24.200000002980232,
+      "decision": {
+        "action": {
+          "target": 1,
+          "type": 3,
+          "value": 2
+        },
+        "reason": "full-tokens"
+      }
+    },
+    {
+      "engine": "js",
+      "task": "forecast",
+      "firstMs": 938.8999999910593,
+      "samples": 11,
+      "firstScores": [
+        16,
+        22,
+        12,
+        20,
+        17
+      ]
+    },
+    {
+      "engine": "wasm",
+      "task": "forecast",
+      "firstMs": 69,
+      "samples": 103,
+      "firstScores": [
+        16,
+        23,
+        12,
+        20,
+        17
+      ]
+    },
+    {
+      "engine": "wasm",
+      "task": "forecast",
+      "firstMs": 52.79999999701977,
+      "samples": 104,
+      "firstScores": [
+        16,
+        23,
+        12,
+        20,
+        17
+      ]
+    },
+    {
+      "engine": "js",
+      "task": "forecast",
+      "firstMs": 971.5999999940395,
+      "samples": 11,
+      "firstScores": [
+        16,
+        22,
+        12,
+        20,
+        17
+      ]
+    }
+  ]
+}

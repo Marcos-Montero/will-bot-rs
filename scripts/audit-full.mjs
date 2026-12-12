@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 const { values } = parseArgs({options: {
   cache: {type:"string"}, seed: {type:"string",default:"1200"}, turns:{type:"string",default:"150"},
   native:{type:"string",default:"target/release/will-bot"}, wasm:{type:"string"},
-  filter:{type:"string",default:""}, combined:{type:"boolean"},
+  filter:{type:"string",default:""}, combined:{type:"boolean"}, budget:{type:"string"},
 }});
 if (!values.cache) throw Error("Supply a directory for the generated reference corpus with --cache DIR.");
 const cache=resolve(values.cache);
@@ -44,7 +44,7 @@ async function collect(filter,path) {
   } finally {await rm(temp,{force:true});}
 }
 async function compare(path) {
-  const child=spawn(process.execPath,["oracle/compare.mjs","--input",path,"--native",native,...(values.combined?["--combined"]:[]),...(wasm?["--wasm",wasm]:[])],{stdio:["ignore","ignore","pipe"]});
+  const child=spawn(process.execPath,["oracle/compare.mjs","--input",path,"--native",native,...(values.combined?["--combined"]:[]),...(values.budget === undefined ? [] : ["--budget",values.budget]),...(wasm?["--wasm",wasm]:[])],{stdio:["ignore","ignore","pipe"]});
   const exit=complete(child);
   const aggregates={}, first={};
   for await (const line of createInterface({input:child.stderr,crlfDelay:Infinity})) {
@@ -61,7 +61,7 @@ async function compare(path) {
 const report={revision:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),
   dirty:!!execFileSync("git",["status","--porcelain"],{encoding:"utf8"}).trim(),
   nativeSha256:await digest(native),wasmSha256:wasm?await digest(wasm):undefined,reference,harness,
-  seed:Number(values.seed),turns:Number(values.turns),groups:[]};
+  seed:Number(values.seed),turns:Number(values.turns),endgameBudgetMs:values.budget === undefined ? "live" : Number(values.budget),groups:[]};
 for(const [p,h] of [[2,5],[3,4],[3,5],[4,4],[5,4]]) {
   for(const variant of ["base","rainbow"]) {
     const filter=variant+"-"+p+"p-"+h+"c-";

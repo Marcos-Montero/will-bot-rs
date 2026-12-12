@@ -122,3 +122,21 @@ export function trashPushViews() {
     observation:table.observe(seat), order:6, mask,
   }));
 }
+
+// Colour trash bluff from H-Group level-14.js, with the green stack built
+// by three legal plays. The fives exclude green five from the colour focus.
+export function* colourTrashBluffViews() {
+  for (const outcome of ["play", "discard"]) {
+    const table = deal(14, ["g1 y3 r3 b2 p5", "g2 g4 b4 p3 b5", "g3 g1 b3 p3 y5"], "b1 r1 y1");
+    for (const order of [4, 9, 14]) table.move({type:0, target:order});
+    for (const target of [1, 2, 0]) table.move({type:3, target, value:5});
+    table.move({type:2, target:2, value:2});
+    if (outcome === "play") {
+      for (const seat of [0, 1, 2]) yield {phase:"clue", observation:table.observe(seat)};
+      table.move({type:0, target:16});
+    } else {
+      table.move({type:1, target:6});
+    }
+    for (const seat of [0, 1, 2]) yield {phase:outcome, observation:table.observe(seat)};
+  }
+}

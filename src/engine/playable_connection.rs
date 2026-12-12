@@ -39,6 +39,9 @@ pub(super) fn visible_at_stacks(
     }
     for distance in 1..state.player_count() {
         let seat = (giver + distance) % state.player_count();
+        if game.hypothetical && seat == state.seat {
+            continue;
+        }
         let mut linked = 0u64;
         let mut witness = None;
         for &order in &state.hands[seat] {
@@ -85,7 +88,7 @@ pub(super) fn own(
     stacks: &[u8],
 ) -> Option<(usize, u64)> {
     let state = &game.state;
-    if giver == state.seat {
+    if giver == state.seat || game.hypothetical {
         return None;
     }
     let me = &game.players[state.seat];

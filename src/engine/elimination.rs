@@ -48,10 +48,222 @@ fn orders(mut bits: u64) -> impl Iterator<Item = usize> {
     })
 }
 
-#[derive(Default)]
-struct Certain {
-    cards: [u64; 30],
-    unknown_to: [u8; 30],
+/// The reference updates its copy index as each slot becomes certain. A card
+/// whose inferences were reset is registered on the next pass instead. This
+/// timing affects the private possibilities visible immediately after a draw.
+struct Empathy<'a> {
+    state: &'a State,
+    view: &'a mut View,
+    known: [u64; 30],
+    hidden_from_owner: [u64; 30],
+    hands: Vec<u64>,
+    candidates: Vec<usize>,
+    identities: IdentitySet,
+}
+
+impl<'a> Empathy<'a> {
+    fn new(state: &'a State, view: &'a mut View) -> Self {
+        let mut pass = Self {
+            state,
+            view,
+            known: [0; 30],
+            hidden_from_owner: [0; 30],
+            hands: vec![0; state.player_count()],
+            candidates: vec![],
+            identities: IdentitySet(0),
+        };
+        for (seat, hand) in state.hands.iter().enumerate() {
+            for &order in hand {
+                pass.hands[seat] |= bit(order);
+                let possible = pass.view.thoughts[order].possible;
+                pass.identities = pass.identities.union(possible);
+                if let Some(id) = pass
+                    .view
+                    .identity(state, order, false, pass.view.seat.is_none())
+                {
+                    pass.known[index(id)] |= bit(order);
+                    if possible.len() > 1 {
+                        pass.hidden_from_owner[index(id)] |= bit(order);
+                    }
+                }
+                if possible.len() > 1
+                    && (possible.len() < 5 || state.deck[order].clued)
+                    && possible.iter().any(|id| !state.is_basic_trash(id))
+                {
+                    pass.candidates.push(order);
+                }
+            }
+        }
+        pass
+    }
+
+    fn remove(&mut self, order: usize, id: Identity) -> (bool, Option<Identity>) {
+        let card = &mut self.view.thoughts[order];
+        if !card.possible.contains(id) || card.possible.len() <= 1 {
+            return (false, None);
+        }
+        let mask = IdentitySet::singleton(id);
+        card.possible = card.possible.subtract(mask);
+        card.inferred = card.inferred.subtract(mask);
+        if card.inferred.is_empty() && !card.reset {
+            card.reset_inferences();
+        } else if let Some(sole) = card.possible.only() {
+            self.known[index(sole)] |= bit(order);
+            self.hidden_from_owner[index(sole)] &= !bit(order);
+            self.candidates.retain(|&candidate| candidate != order);
+            return (true, Some(sole));
+        }
+        (true, None)
+    }
+
+    fn update(&mut self, id: Identity, exclude: u8) -> (bool, Vec<Identity>) {
+        let i = index(id);
+        let mut changed = false;
+        let mut singletons = Vec::new();
+        for (seat, hand) in self.state.hands.iter().enumerate() {
+            if exclude & (1 << seat) != 0 || self.hidden_from_owner[i] & self.hands[seat] != 0 {
+                continue;
+            }
+            for &order in hand {
+                if self.known[i] & bit(order) != 0 {
+                    continue;
+                }
+                let (removed, sole) = self.remove(order, id);
+                changed |= removed;
+                singletons.extend(sole);
+            }
+        }
+        (changed, singletons)
+    }
+
+    fn basic(&mut self, ids: impl IntoIterator<Item = Identity>) -> bool {
+        let mut changed = false;
+        let mut next = Vec::new();
+        for id in ids {
+            if u32::from(self.state.base_count(id)) + self.known[index(id)].count_ones()
+                != u32::from(id.copies())
+            {
+                continue;
+            }
+            self.view.all_possible = self.view.all_possible.subtract(IdentitySet::singleton(id));
+            // player-elim.js recurses from the last fully accounted identity
+            // in this enumeration. The other new certainties stay in the map.
+            (changed, next) = self.update(id, 0);
+        }
+        if !next.is_empty() {
+            self.basic(next);
+        }
+        changed
+    }
+
+    fn multiplicity(&self, ids: IdentitySet) -> i32 {
+        ids.iter()
+            .map(|id| i32::from(id.copies() - self.state.base_count(id)))
+            .sum()
+    }
+
+    fn eliminate_subset(&mut self, included: u64, ids: IdentitySet) -> bool {
+        let mut excluded = 0u8;
+        let mut groups: Vec<(Identity, u64)> = Vec::new();
+        for &order in self
+            .state
+            .hands
+            .iter()
+            .flatten()
+            .filter(|&&o| included & bit(o) != 0)
+        {
+            excluded |= 1 << self.state.deck[order].owner;
+            if let Some(id) = self.state.deck[order]
+                .identity
+                .or_else(|| self.view.identity(self.state, order, false, false))
+            {
+                if let Some((_, group)) = groups.iter_mut().find(|(other, _)| *other == id) {
+                    *group |= bit(order)
+                } else {
+                    groups.push((id, bit(order)));
+                }
+            }
+        }
+        for (id, group) in groups {
+            if (group | self.known[index(id)]).count_ones()
+                >= u32::from(id.copies() - self.state.base_count(id))
+            {
+                let owners =
+                    orders(group).fold(0, |mask, o| mask | (1 << self.state.deck[o].owner));
+                self.update(id, owners);
+            }
+        }
+        let mut changed = false;
+        for id in ids.iter() {
+            changed = self.update(id, excluded).0;
+        }
+        self.basic(ids.iter()) || changed
+    }
+
+    fn cross(&mut self, included: u64, ids: IdentitySet, certains: u64, at: usize) -> bool {
+        let needed = self.multiplicity(ids) - certains.count_ones() as i32;
+        let size = included.count_ones() as i32;
+        if needed > size + self.candidates.len() as i32 - at as i32 {
+            return false;
+        }
+        if size >= 2 && size == needed && self.eliminate_subset(included, ids) {
+            return true;
+        }
+        let Some(&next) = self.candidates.get(at) else {
+            return false;
+        };
+        let possible = self.view.thoughts[next].possible;
+        let next_included = included | bit(next);
+        let next_certains = possible
+            .subtract(ids)
+            .iter()
+            .fold(certains, |set, id| set | self.known[index(id)])
+            & !next_included;
+        self.cross(next_included, ids.union(possible), next_certains, at + 1)
+            || self.cross(included, ids, certains, at + 1)
+    }
+
+    fn empty_deck(&mut self) {
+        let s = self.state;
+        if self.view.seat.is_some() || s.cards_left > 0 {
+            return;
+        }
+        for id in self.identities.iter() {
+            let mut seen = s.base_count(id);
+            let mut holders = 0u8;
+            let mut unknown = 0u8;
+            for (p, hand) in s.hands.iter().enumerate() {
+                for &o in hand {
+                    let card = s.deck[o].identity;
+                    let known = self.view.identity(s, o, false, false);
+                    if card == Some(id) || known == Some(id) {
+                        holders |= 1 << p;
+                        seen += 1;
+                    }
+                    if card.or(known).is_none() {
+                        unknown |= 1 << p;
+                    }
+                }
+            }
+            if seen != id.copies() {
+                holders |= unknown;
+            }
+            for (p, hand) in s.hands.iter().enumerate() {
+                if holders & (1 << p) == 0 {
+                    for &o in hand {
+                        self.remove(o, id);
+                    }
+                }
+            }
+        }
+    }
+
+    fn run(&mut self) {
+        self.empty_deck();
+        self.basic(self.identities.iter());
+        while self.candidates.len() > 1 && self.cross(0, IdentitySet(0), 0, 0) {}
+        self.empty_deck();
+    }
 }
 
 impl View {
@@ -126,189 +338,8 @@ impl View {
                     .flatten()
             })
     }
-    fn certain(&self, s: &State) -> Certain {
-        let mut known = Certain::default();
-        for &o in s.hands.iter().flatten() {
-            if let Some(id) = self.identity(s, o, false, self.seat.is_none()) {
-                known.cards[index(id)] |= bit(o);
-                if self.thoughts[o].possible.len() > 1 {
-                    known.unknown_to[index(id)] |= 1 << s.deck[o].owner;
-                }
-            }
-        }
-        known
-    }
-    fn remove(&mut self, o: usize, id: Identity) -> bool {
-        let t = &mut self.thoughts[o];
-        if !t.possible.contains(id) || t.possible.len() <= 1 {
-            return false;
-        }
-        let mask = IdentitySet::singleton(id);
-        t.possible = t.possible.subtract(mask);
-        t.inferred = t.inferred.subtract(mask);
-        if t.inferred.is_empty() && !t.reset {
-            t.reset_inferences();
-        }
-        true
-    }
-    fn update(&mut self, s: &State, certain: &Certain, id: Identity, exclude: u8) -> bool {
-        let i = index(id);
-        let mut changed = false;
-        let excluded = certain.unknown_to[i] | exclude;
-        for (seat, hand) in s.hands.iter().enumerate() {
-            if excluded & (1 << seat) != 0 {
-                continue;
-            }
-            for &o in hand {
-                if certain.cards[i] & bit(o) == 0 {
-                    changed |= self.remove(o, id);
-                }
-            }
-        }
-        changed
-    }
-    fn empty_deck(&mut self, s: &State) -> bool {
-        if self.seat.is_some() || s.cards_left > 0 {
-            return false;
-        }
-        let mut changed = false;
-        for id in IdentitySet::all(s.variant).iter() {
-            let mut seen = s.base_count(id);
-            let mut holders = 0u8;
-            let mut unknown = 0u8;
-            for (p, hand) in s.hands.iter().enumerate() {
-                for &o in hand {
-                    let known = s.deck[o]
-                        .identity
-                        .or_else(|| self.thoughts[o].possible.only());
-                    if known == Some(id) {
-                        holders |= 1 << p;
-                        seen += 1;
-                    } else if known.is_none() {
-                        unknown |= 1 << p;
-                    }
-                }
-            }
-            if seen != id.copies() {
-                holders |= unknown;
-            }
-            for (p, hand) in s.hands.iter().enumerate() {
-                if holders & (1 << p) == 0 {
-                    for &o in hand {
-                        changed |= self.remove(o, id);
-                    }
-                }
-            }
-        }
-        changed
-    }
-    /// A subset of slots may contain all unaccounted copies of its collective possibilities.
-    /// Owners within the subset cannot infer each other's copy without a visible witness.
-    #[allow(clippy::too_many_arguments)]
-    fn cross(
-        &mut self,
-        s: &State,
-        certain: &Certain,
-        candidates: &[usize],
-        included: u64,
-        ids: IdentitySet,
-        certains: u64,
-        at: usize,
-    ) -> bool {
-        let copies: i32 = ids
-            .iter()
-            .map(|id| i32::from(id.copies() - s.base_count(id)))
-            .sum();
-        let needed = copies - (certains & !included).count_ones() as i32;
-        let size = included.count_ones() as i32;
-        if needed > size + (candidates.len() - at) as i32 {
-            return false;
-        }
-        if size >= 2 && size == needed {
-            let mut changed = false;
-            let mut excluded = 0u8;
-            let mut groups = [0u64; 30];
-            for o in orders(included) {
-                excluded |= 1 << s.deck[o].owner;
-                if let Some(id) = s.deck[o]
-                    .identity
-                    .or_else(|| self.identity(s, o, false, false))
-                {
-                    groups[index(id)] |= bit(o);
-                }
-            }
-            for id in ids.iter() {
-                let i = index(id);
-                let group = groups[i];
-                if group != 0
-                    && (group | certain.cards[i]).count_ones()
-                        >= u32::from(id.copies() - s.base_count(id))
-                {
-                    let owners = orders(group).fold(0, |mask, o| mask | (1 << s.deck[o].owner));
-                    changed |= self.update(s, certain, id, owners);
-                }
-                changed |= self.update(s, certain, id, excluded);
-            }
-            if changed {
-                return true;
-            }
-        }
-        let Some(&next) = candidates.get(at) else {
-            return false;
-        };
-        let poss = self.thoughts[next].possible;
-        let next_certain = poss
-            .subtract(ids)
-            .iter()
-            .fold(certains, |set, id| set | certain.cards[index(id)]);
-        self.cross(
-            s,
-            certain,
-            candidates,
-            included | bit(next),
-            ids.union(poss),
-            next_certain,
-            at + 1,
-        ) || self.cross(s, certain, candidates, included, ids, certains, at + 1)
-    }
-    pub fn card_elim(&mut self, s: &State) {
-        // A draw can strip the last useful face from two still-ambiguous
-        // slots. They remain a valid naked pair for this elimination pass.
-        let mut candidates: Vec<_> = s
-            .hands
-            .iter()
-            .flatten()
-            .copied()
-            .filter(|&o| {
-                let p = self.thoughts[o].possible;
-                p.len() > 1
-                    && (p.len() < 5 || s.deck[o].clued)
-                    && p.iter().any(|id| !s.is_basic_trash(id))
-            })
-            .collect();
-        loop {
-            candidates.retain(|&order| self.thoughts[order].possible.len() > 1);
-            let certain = self.certain(s);
-            let mut changed = false;
-            for id in IdentitySet::all(s.variant).iter() {
-                let i = index(id);
-                if u32::from(s.base_count(id)) + certain.cards[i].count_ones()
-                    == u32::from(id.copies())
-                {
-                    self.all_possible = self.all_possible.subtract(IdentitySet::singleton(id));
-                    changed |= self.update(s, &certain, id, 0);
-                }
-            }
-            if changed {
-                continue;
-            }
-            if (candidates.len() < 2
-                || !self.cross(s, &certain, &candidates, 0, IdentitySet(0), 0, 0))
-                && !self.empty_deck(s)
-            {
-                break;
-            }
-        }
+    pub fn card_elim(&mut self, state: &State) {
+        Empathy::new(state, self).run();
     }
 
     pub fn good_touch(&mut self, s: &State) {
@@ -911,5 +942,74 @@ impl View {
                 t.inferred = t.inferred.union(IdentitySet::singleton(id));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Event, Observation};
+
+    #[test]
+    fn newly_visible_five_leaves_a_pair_of_spent_ones() {
+        let red_one = Identity {
+            suit_index: 0,
+            rank: 1,
+        };
+        let blue_one = Identity {
+            suit_index: 3,
+            rank: 1,
+        };
+        let yellow_five = Identity {
+            suit_index: 1,
+            rank: 5,
+        };
+        let green_two = Identity {
+            suit_index: 2,
+            rank: 2,
+        };
+        let observation = Observation {
+            variant: Variant::Base,
+            level: 5,
+            player_count: 2,
+            hand_size: 5,
+            seat: 0,
+            events: [
+                (0, None),
+                (0, None),
+                (1, Some(green_two)),
+                (1, Some(yellow_five)),
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(order, (player_index, id))| Event::Draw {
+                order,
+                player_index,
+                suit_index: id.map_or(-1, |face| face.suit_index as i8),
+                rank: id.map_or(-1, |face| face.rank as i8),
+            })
+            .collect(),
+        };
+        let mut state = State::replay(&observation).unwrap();
+        for one in [red_one, blue_one] {
+            state.stacks[usize::from(one.suit_index)] = 1;
+            state.discard_stacks[usize::from(one.suit_index)][0] = 1;
+        }
+        let pair: IdentitySet = [red_one, blue_one, yellow_five].into_iter().collect();
+        let other: IdentitySet = [blue_one, green_two, yellow_five].into_iter().collect();
+        let mut me = View::new(Variant::Base, Some(0));
+        me.thoughts = vec![
+            Thought::new(pair),
+            Thought::new(pair),
+            Thought::new(other),
+            Thought::new(IdentitySet::all(Variant::Base)),
+        ];
+        me.card_elim(&state);
+        assert_eq!(
+            me.thoughts[0].possible,
+            [red_one, blue_one].into_iter().collect()
+        );
+        assert_eq!(me.thoughts[1].possible, me.thoughts[0].possible);
+        assert!(!me.thoughts[2].possible.contains(blue_one));
     }
 }
