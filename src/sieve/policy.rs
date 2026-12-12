@@ -81,10 +81,19 @@ impl Game {
         let s = &self.state;
         let me = &self.players[s.seat];
         let mut visible = 0;
+        let linked = me
+            .links
+            .iter()
+            .any(|link| link.orders.contains(&o) && link.identities.contains(id));
         for &q in s.hands.iter().flatten() {
             if self.identity(me, q, true) == Some(id) {
                 visible += 1;
-                if q != o && self.touched(q) {
+                if !linked
+                    && q != o
+                    && s.deck[q].identity.is_none_or(|face| face == id)
+                    && (me.thoughts[q].touched(s.deck[q].clued) && self.discard_calls & bit(q) == 0
+                        || me.thoughts[q].chop_moved)
+                {
                     return 0.;
                 }
             }
@@ -214,7 +223,11 @@ impl Game {
                 }
             }
             if next.common.trash(ns, o)
-                && ns.deck[o].clued
+                && (if self.rules == Rules::Playful {
+                    s.deck[o].clued
+                } else {
+                    ns.deck[o].clued
+                })
                 && (if self.rules == Rules::Playful {
                     !hand.iter().any(|&q| q != o && self.common.trash(s, q))
                 } else {
@@ -317,6 +330,16 @@ impl Game {
                 g.state.clue_tokens += 1;
             }
         }
+        // simulate_action acknowledges the projecting actor before their replacement.
+        // This advances or breaks pending connections even on an unknown discard.
+        g.apply_mode(
+            &Event::Turn {
+                num: g.state.turn,
+                current_player_index: seat,
+            },
+            true,
+        )
+        .expect("projected actor and turn were set above");
         // The forecasting bot does not know the next draw. Preserve its hand slot
         // without assigning a real face to the fictitious replacement.
         if g.state.cards_left > 0 {
@@ -342,7 +365,6 @@ impl Game {
                 g.reasoning.push(0);
             }
         }
-        g.state.turn += 1;
         g.state.project_endgame_actor(s.next_player(seat));
         g
     }
@@ -366,7 +388,11 @@ impl Game {
                 0.1
             }
         };
-        let sieve_trash = !s.in_endgame()
+        let me = &self.players[s.seat];
+        let hypo_score =
+            me.hypo_stacks.iter().copied().sum::<u8>() + me.unknown_plays.count_ones() as u8;
+        let sieve_trash = hypo_score != s.max_score()
+            && !s.in_endgame()
             && (s.max_score() - s.score()) as usize >= s.variant.suits()
             && s.deck[chop].identity.is_some_and(|id| {
                 s.is_basic_trash(id)
@@ -428,7 +454,11 @@ impl Game {
             .map(|id| self.card_value(o, id))
             .unwrap_or(1.5);
         let diff = (1.25 - value).min(if s.in_endgame() { 0. } else { 10. })
-            - if o != chop && sieve_trash { 10. } else { 0. };
+            - if !locked && o != chop && sieve_trash {
+                10.
+            } else {
+                0.
+            };
         weight(diff)
             + if steps + 1 == s.player_count() {
                 0.

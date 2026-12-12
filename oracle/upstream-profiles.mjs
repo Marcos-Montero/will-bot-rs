@@ -4,7 +4,7 @@ import { closeSync, openSync, writeSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { Table, seededDeck } from "./table.mjs";
 import { reference } from "./reference.mjs";
-import { variants } from "./reference/finesse-variants.js";
+import { variants, resolveVariant } from "./reference/finesse-variants.js";
 
 const { values } = parseArgs({ options: {
   turns: {type:"string", default:"16"}, seed:{type:"string",default:"81001"},
@@ -27,7 +27,7 @@ try {
   for (const convention of values.convention.split(",")) {
     if (!["HGroup","PlayfulSieve","RefSieve"].includes(convention)) throw Error("Unknown convention: " + convention);
     for (const variant of selected) {
-      if (!Object.hasOwn(variants,variant)) throw Error("Unknown variant: " + variant);
+      resolveVariant(variant);
       for (const n of players) {
         if (convention === "PlayfulSieve" && n !== 2) continue;
         for (const level of convention === "HGroup" ? levels : [1]) {

@@ -13,7 +13,7 @@ jobs:
           node-version: 24
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
-      - run: node --test tests/parity-oracle.test.mjs
+      - run: node --test tests/parity-oracle.test.mjs tests/sieve-status.test.mjs
       - run: cargo test --locked
       - name: Compare physical rules for the pinned Hanabi Live catalog
         run: |
@@ -25,6 +25,8 @@ jobs:
       - name: Install matching WASM bindings generator
         run: cargo install --locked wasm-bindgen-cli --version 0.2.130
       - run: scripts/build-wasm.sh
+      - name: Compare exact endgame actions and rational winning probabilities
+        run: node oracle/exact-endgames.mjs --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Reproduce WASM offline from the corresponding source
         run: |
           source_dir="$(mktemp -d)"
@@ -94,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        corpus: [upstream-actors, upstream-observers, hgroup-variants, sieve]
+        corpus: [upstream-actors, upstream-observers, upstream-direct, hgroup-variants, sieve]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -121,7 +123,11 @@ jobs:
             upstream-*)
               git init -q upstream
               git -C upstream fetch -q --depth=1 https://github.com/will-hanabi-bot/hanabi-bot.git 7fe96649b09476ed6f5b8f5bd53004ced3b3b396
-              node "$root/oracle/upstream-suite/collect.mjs" --upstream upstream --full --out turns.ndjson --views views.ndjson --report eligibility.json
+              node "$root/oracle/upstream-suite/collect.mjs" --upstream upstream --full --presets --out turns.ndjson --views views.ndjson --direct direct.ndjson --report eligibility.json
+              if [[ "$CORPUS" == upstream-direct ]]; then
+                node "$root/oracle/upstream-suite/direct.mjs" --input direct.ndjson --oracle "${targets[@]}" 2>diff.ndjson
+                exit
+              fi
               if [[ "$CORPUS" == upstream-observers ]]; then
                 node "$root/oracle/upstream-suite/views.mjs" --input views.ndjson "${targets[@]}" 2>diff.ndjson
                 exit

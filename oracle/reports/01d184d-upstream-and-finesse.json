@@ -1,0 +1,102 @@
+{
+  "revision": "01d184d3ddeffc295211ba52d46766fe73f9dc8d",
+  "wasmSha256": "3a8fb531f92551e9c4eaadc4db3c66c52acfe725193631471ee5a4c44bf08aeb",
+  "endgameBudgetMs": 0,
+  "originalFinesseGames": 130,
+  "originalFinesse": {
+    "JS/native": {
+      "observations": 8203,
+      "matched": {
+        "action": 8203,
+        "reason": 8203,
+        "beliefs": 8203,
+        "chopMoved": 8203,
+        "all": 8203
+      }
+    },
+    "JS/wasm": {
+      "observations": 8203,
+      "matched": {
+        "action": 8203,
+        "reason": 8203,
+        "beliefs": 8203,
+        "chopMoved": 8203,
+        "all": 8203
+      }
+    },
+    "native/wasm": {
+      "observations": 8203,
+      "matched": {
+        "action": 8203,
+        "reason": 8203,
+        "beliefs": 8203,
+        "chopMoved": 8203,
+        "all": 8203
+      }
+    }
+  },
+  "wholeEngineUpstream": [
+    {
+      "pair": "JS/native",
+      "observations": 263,
+      "matched": {
+        "action": 263,
+        "reason": 195,
+        "beliefs": 263,
+        "chopMoved": 263,
+        "all": 263
+      }
+    },
+    {
+      "pair": "JS/wasm",
+      "observations": 263,
+      "matched": {
+        "action": 263,
+        "reason": 195,
+        "beliefs": 263,
+        "chopMoved": 263,
+        "all": 263
+      }
+    },
+    {
+      "pair": "native/wasm",
+      "observations": 263,
+      "matched": {
+        "action": 263,
+        "reason": 263,
+        "beliefs": 263,
+        "chopMoved": 263,
+        "all": 263
+      }
+    }
+  ],
+  "otherObservers": [
+    {
+      "pair": "JS/native nonacting view",
+      "observations": 439,
+      "matched": {
+        "beliefs": 439,
+        "chopMoved": 439,
+        "all": 439
+      }
+    },
+    {
+      "pair": "JS/WASM nonacting view",
+      "observations": 439,
+      "matched": {
+        "beliefs": 439,
+        "chopMoved": 439,
+        "all": 439
+      }
+    },
+    {
+      "pair": "native/WASM nonacting view",
+      "observations": 439,
+      "matched": {
+        "beliefs": 439,
+        "chopMoved": 439,
+        "all": 439
+      }
+    }
+  ]
+}

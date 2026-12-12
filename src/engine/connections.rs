@@ -859,7 +859,7 @@ impl Connections {
             // keeping its playable card to discard or give an unimportant clue.
             let external_finesse = previous != state.seat
                 && c.symmetric
-                && matches!(first.kind, Kind::Finesse(_))
+                && matches!(first.kind, Kind::Finesse(_) | Kind::Hidden)
                 && state.deck[first.order].identity == Some(first.id)
                 && (self.important_turn != Some(turn) && matches!(last, Some(Event::Clue { .. }))
                     || matches!(last, Some(Event::Discard { failed: false, .. })));

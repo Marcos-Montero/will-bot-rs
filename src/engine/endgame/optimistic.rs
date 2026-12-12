@@ -43,7 +43,8 @@ impl World {
     }
 
     fn missing(&self, face: Identity) -> u8 {
-        self.variant.copies(face) - self.discards[usize::from(face.suit_index)][usize::from(face.rank - 1)]
+        self.variant.copies(face)
+            - self.discards[usize::from(face.suit_index)][usize::from(face.rank - 1)]
     }
 
     fn possible(&self, search: &Search) -> Option<bool> {

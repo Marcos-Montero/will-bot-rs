@@ -151,3 +151,25 @@ decision API returns only the action. The strict comparison checks the
 action, every private mask and shared chop-moved orders. H-Group also checks
 the reason from the Finesse JS adaptation. Native/WASM comparison includes
 the reason for all conventions.
+
+## Compare with original in-memory tests
+
+`--presets` includes puzzles whose public board starts with played cards,
+discards, strikes or spent clue tokens. `--direct` captures the actual
+private possibility and inference masks from the original JavaScript game
+object, its shared chop-moved orders, and the moves it returned when its own
+tests called `take_action`. The output excludes original objects that were fed
+a visible face when their own player drew. Each capture keeps the original
+observer, public history and starting seat. Counts here include independently
+instantiated upstream tests with the same opening.
+
+```sh
+node oracle/upstream-suite/collect.mjs --full --presets --upstream /tmp/will-upstream \
+  --direct /tmp/direct.ndjson --out /tmp/turns.ndjson --views /tmp/views.ndjson --report /tmp/eligibility.json
+node oracle/upstream-suite/direct.mjs --input /tmp/direct.ndjson --oracle \
+  --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+```
+
+The compiled engine accepts `opening: {stacks, discards, clueTokens, strikes}`
+on an observation to reproduce these public boards. Discards are counts in
+suit order with five entries per suit. Sampled decks omit spent table cards.

@@ -9,8 +9,9 @@ import { legal } from './legal.mjs';
 
 export const revision = '7fe96649b09476ed6f5b8f5bd53004ced3b3b396';
 const { values } = parseArgs({ options: {
-  full: { type: 'boolean' }, upstream: { type: 'string' }, out: { type: 'string' }, report: { type: 'string' }, views: { type: 'string' },
+  direct: { type: 'string' }, presets: { type: 'boolean' }, full: { type: 'boolean' }, upstream: { type: 'string' }, out: { type: 'string' }, report: { type: 'string' }, views: { type: 'string' },
 } });
+if (values.presets && !values.full) throw Error('--presets requires --full');
 if (!values.upstream || !values.out) throw Error('Specify --upstream <git checkout> --out <observations.ndjson>');
 const temp = mkdtempSync(join(tmpdir(), 'will-upstream-suite-'));
 
@@ -41,12 +42,21 @@ try {
     patch(helper, 'Object.assign(game, game.handle_action(' + arg + '));', 'capture.act(game, ' + arg + ');');
   }
   patch(helper, 'game.catchup = false;', 'game.catchup = false;\n\tcapture.finish(game);');
+  if (values.direct) {
+    if (!values.full) throw Error('--direct requires --full');
+    for (const name of ['h-group', 'playful-sieve', 'ref-sieve']) {
+      const file = 'src/conventions/' + name + '.js';
+      patch(file, 'return take_action(this);', 'return capture.take(this, () => take_action(this));');
+      writeFileSync(join(temp,file), 'import * as capture from ' + JSON.stringify(new URL('./capture.mjs', import.meta.url).href) +
+        ';\n' + readFileSync(join(temp,file), 'utf8'));
+    }
+  }
   const suites = values.full ? ['h-group', 'playful-sieve', 'ref-sieve', 'conventionless'] : ['h-group'];
   const files = suites.flatMap(suite => readdirSync(join(temp, 'test', suite), { recursive: true })
     .filter(f => f.endsWith('.js')).sort().map(f => 'test/' + suite + '/' + f));
   const raw = join(temp, 'calls.ndjson'), log = openSync(join(temp, 'suite.tap'), 'w');
   const res = spawnSync(process.execPath, ['--test', '--test-reporter=tap', '--test-concurrency=2', ...files], {
-    cwd: temp, env: { ...process.env, NO_COLOR: '1', HANABI_LEVEL: '1', WILL_SUITE_CAPTURE: raw, WILL_SUITE_FULL: values.full ? '1' : '0' },
+    cwd: temp, env: { ...process.env, NO_COLOR: '1', HANABI_LEVEL: '1', WILL_SUITE_CAPTURE: raw, WILL_SUITE_FULL: values.full ? '1' : '0', WILL_SUITE_PRESETS: values.presets ? '1' : '0', WILL_SUITE_DIRECT: values.direct ? '1' : '0' },
     stdio: ['ignore', log, log],
   });
   closeSync(log);
@@ -56,6 +66,7 @@ try {
     throw res.error ?? Error('Upstream suite exited ' + res.status);
   }
   const rejected = {}, setupReasons = {}, output = new Map(), views = new Map(), levels = {}, variantsCount = {};
+  const direct = new Map();
   let setups = 0, eligibleSetups = 0, duplicates = 0;
   const bump = (category, key) => category[key] = (category[key] ?? 0) + 1;
   for (const line of readFileSync(raw, 'utf8').trim().split('\n')) {
@@ -65,6 +76,14 @@ try {
     const observation = row.observation;
     const problem = legal(observation, row.actor);
     if (problem) { bump(rejected, problem); continue; }
+    if (row.direct) {
+      const key = row.origin + '/' + row.turn + '/' + JSON.stringify(observation);
+      const id = 'upstream/direct/' + row.origin + '/t' + row.turn + '/s' + observation.seat;
+      const saved = direct.get(key) ?? { id, observation, expected:{} };
+      Object.assign(saved.expected, row.expected);
+      direct.set(key, saved);
+      continue;
+    }
     const dest = row.decision ? output : views;
     const hash = createHash('sha256').update(JSON.stringify(observation)).digest('hex');
     const kind = row.adaptations.length ? 'adapted' : 'exact';
@@ -82,12 +101,14 @@ try {
   const rows = sorted(output);
   const writeRows = (path, records) => writeFileSync(path, records.map(r => JSON.stringify(r)).join('\n') + '\n');
   writeRows(values.out, rows);
+  if (values.direct) writeRows(values.direct, sorted(direct));
   if (values.views) writeRows(values.views, sorted(views));
   for (const { observation } of rows) { bump(levels, observation.level); bump(variantsCount, observation.variant); }
   const fileset = new Set(rows.map(r => r.origin.split(':')[0]));
   const report = { revision, upstreamTestFiles: files.length, upstreamResults: tap.split('\n').filter(l => /^# (tests|pass|fail|skipped|todo) /.test(l)),
     setups, eligibleSetups, setupReasons, excludedSnapshots: rejected, duplicateSnapshots: duplicates, observations: rows.length, levels, variants: variantsCount,
-    exact: rows.filter(r => !r.adaptations.length).length, adapted: rows.filter(r => r.adaptations.length).length, filesContributing: fileset.size, otherSeatViews: views.size };
+    exact: rows.filter(r => !r.adaptations.length).length, adapted: rows.filter(r => r.adaptations.length).length, filesContributing: fileset.size, otherSeatViews: views.size, directViews: direct.size,
+    directActions: [...direct.values()].filter(r => r.expected.action).length };
   if (values.report) writeFileSync(values.report, JSON.stringify(report, null, 2) + '\n');
   console.error(JSON.stringify(report, null, 2));
 } finally { rmSync(temp, { recursive: true, force: true }); }

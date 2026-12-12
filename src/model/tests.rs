@@ -27,6 +27,7 @@ pub fn deal(
     }
     (
         Observation {
+            opening: None,
             starting_seat: 0,
             variant,
             player_count: players,
@@ -220,6 +221,7 @@ fn malformed_worker_events_return_an_error_across_supported_levels() {
 #[test]
 fn another_players_unknown_draw_is_only_accepted_in_lookahead() {
     let obs = Observation {
+        opening: None,
         starting_seat: 0,
         variant: Variant::Base,
         level: 1,

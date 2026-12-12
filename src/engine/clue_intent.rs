@@ -66,9 +66,14 @@ impl Stall {
             && !old
             && !chop
             && !common.thoughts[focus].chop_moved;
+        let previously_untouched = !old
+            && common.thoughts[focus].finesse.is_none()
+            && !common.thoughts[focus].called_to_play;
         if !five
             && (severity < 2
-                || !old && !chop && (severity < 4 || list.contains(&s.hands[*target][0])))
+                || previously_untouched
+                    && !chop
+                    && (severity < 4 || list.contains(&s.hands[*target][0])))
         {
             return None;
         }
@@ -229,6 +234,7 @@ mod tests {
             }
         }
         let mut game = Game::replay(&Observation {
+            opening: None,
             starting_seat: 0,
             variant: Variant::Rainbow,
             level: 2,

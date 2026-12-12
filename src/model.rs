@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 mod state;
 pub use state::State;
 
+mod catalog;
 mod descriptor;
 mod variant;
 pub use descriptor::Descriptor;
@@ -284,11 +285,52 @@ pub struct Card {
     pub clues: Vec<ClueRecord>,
 }
 
+/// Public board for a puzzle dealt with some cards already spent. Orders in
+/// the observation begin at the first hand card, as in upstream test-utils.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opening {
+    pub stacks: Vec<u8>,
+    pub discards: Vec<[u8; 5]>,
+    pub clue_tokens: u8,
+    pub strikes: u8,
+}
+
+impl Opening {
+    pub fn count(&self, id: Identity) -> u8 {
+        let suit = usize::from(id.suit_index);
+        self.discards[suit][usize::from(id.rank - 1)] + u8::from(self.stacks[suit] >= id.rank)
+    }
+
+    fn validate(&self, variant: Variant, initial_deal: usize) -> Result<(), String> {
+        if self.stacks.len() != variant.suits() || self.discards.len() != variant.suits()
+            || self.clue_tokens > 8 || self.strikes > 2 || self.stacks.iter().any(|&rank| rank > 5)
+        {
+            return Err("invalid public opening board".into());
+        }
+        let mut spent = 0;
+        for id in IdentitySet::all(variant).iter() {
+            let discards = self.discards[usize::from(id.suit_index)][usize::from(id.rank - 1)];
+            if discards > variant.copies(id) || self.count(id) > variant.copies(id) {
+                return Err("opening exceeds physical copy count".into());
+            }
+            spent += usize::from(self.count(id));
+        }
+        if spent + initial_deal > variant.deck_size() {
+            return Err("insufficient remaining cards for opening hands".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Observation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opening: Option<Opening>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub starting_seat: usize,
+    #[serde(deserialize_with = "catalog::deserialize")]
     pub variant: Variant,
     pub level: u8,
     pub player_count: usize,

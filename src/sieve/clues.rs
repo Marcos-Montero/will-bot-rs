@@ -115,7 +115,10 @@ impl Game {
                     return;
                 }
             }
-            let previously_loaded = old.loaded(&old.common, target) || old.called_discard(target);
+            let previously_loaded = old.called_discard(target)
+                || hand.iter().any(|&o| {
+                    old.symmetric_playable(&old.common, o) || old.common.trash(&old.state, o)
+                });
             if fresh.is_empty() {
                 if (!fix && previously_loaded) || !loaded {
                     self.last_move =

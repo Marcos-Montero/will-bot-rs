@@ -18,7 +18,7 @@ impl Sampler {
         let state = State::replay(obs)?;
         let mut pool = Vec::new();
         for id in IdentitySet::all(obs.variant).iter() {
-            pool.extend(std::iter::repeat_n(id, usize::from(obs.variant.copies(id))));
+            pool.extend(std::iter::repeat_n(id, usize::from(obs.variant.copies(id) - state.opening_count(id))));
         }
         let known: Vec<_> = state.deck.iter().map(|card| card.identity).collect();
         let mut hidden = Vec::new();
@@ -130,7 +130,7 @@ pub fn sample(obs: &Observation, seed: u64) -> Result<Vec<Identity>, String> {
 }
 
 fn check_deal(state: &State, deck: &[Identity]) -> Result<(), String> {
-    if deck.len() != state.variant.deck_size() {
+    if deck.len() != state.variant.deck_size() - crate::model::IdentitySet::all(state.variant).iter().map(|id| usize::from(state.opening_count(id))).sum::<usize>() {
         return Err("wrong sampled deck size".into());
     }
     let mut counts = [[0u8; 5]; 6];
@@ -140,7 +140,7 @@ fn check_deal(state: &State, deck: &[Identity]) -> Result<(), String> {
         }
         let seen = &mut counts[id.suit_index as usize][id.rank as usize - 1];
         *seen += 1;
-        if *seen > state.variant.copies(id) {
+        if *seen > state.variant.copies(id) - state.opening_count(id) {
             return Err("too many copies in sampled deck".into());
         }
         if let Some(card) = state.deck.get(order) {
@@ -318,6 +318,7 @@ mod tests {
             (crate::model::Variant::Rainbow, 5, 4, 0),
         ] {
             let mut opening = Observation {
+                opening: None,
                 starting_seat,
                 variant,
                 level: 1,

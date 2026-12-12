@@ -5,6 +5,8 @@ import { appendFileSync } from 'node:fs';
 
 import { variants } from '../reference/finesse-variants.js';
 const exact = process.env.WILL_SUITE_FULL === '1';
+const captureDirect = process.env.WILL_SUITE_DIRECT === '1';
+const presets = process.env.WILL_SUITE_PRESETS === '1';
 const variantKeys = new Map(Object.entries(variants).map(([key, rules]) => [rules.id, key]));
 const games = new WeakMap();
 const write = record => appendFileSync(process.env.WILL_SUITE_CAPTURE, JSON.stringify(record) + '\n');
@@ -35,9 +37,9 @@ export function start(game, hands, options) {
   let excluded;
   if (unsupported.length) excluded = 'unsupported setup option';
   else if (options.init) excluded = 'custom initializer';
-  else if (options.play_stacks?.some(Boolean)) excluded = 'preset stacks';
-  else if (options.discarded?.length) excluded = 'preset discards';
-  else if (options.strikes || (options.clue_tokens ?? 8) !== 8) excluded = 'preset strikes or clues';
+  else if (!presets && options.play_stacks?.some(Boolean)) excluded = 'preset stacks';
+  else if (!presets && options.discarded?.length) excluded = 'preset discards';
+  else if (!presets && (options.strikes || (options.clue_tokens ?? 8) !== 8)) excluded = 'preset strikes or clues';
   else if (exact ? !variantKeys.has(variant) : ![0,16].includes(variant)) excluded = 'different variant';
   else if (exact && !['HGroup', 'PlayfulSieve', 'RefSieve'].includes(game.convention_name)) excluded = 'non-decision test class';
   else if (exact ? !(n >= 2 && n <= 6 && hands.every(h => h.length === size) &&
@@ -48,7 +50,12 @@ export function start(game, hands, options) {
   const events = game.state.deck.map(({ order, suitIndex, rank }, i) => ({
     type: 'draw', order, playerIndex: Math.floor(i / size), suitIndex, rank,
   }));
-  games.set(game, { origin, variant: exact ? variantKeys.get(variant) : variant === 0 ? 'base' : 'rainbow', level: game.level ?? 1,
+  const opening = presets && (options.play_stacks?.some(Boolean) || options.discarded?.length ||
+      options.strikes || (options.clue_tokens ?? 8) !== 8) ? {
+    stacks: [...game.state.play_stacks], discards: game.state.discard_stacks.map(row => [...row]),
+    clueTokens: game.state.clue_tokens, strikes: game.state.strikes,
+  } : undefined;
+  games.set(game, { origin, opening, variant: exact ? variantKeys.get(variant) : variant === 0 ? 'base' : 'rainbow', level: game.level ?? 1,
     convention: game.convention_name,
     playerCount: n, handSize: size, initialSeat: options.starting ?? 0, events, turn: 0 });
   finish(game);
@@ -71,6 +78,7 @@ export function act(game, event) {
 export function finish(game) {
   const row = games.get(game);
   if (!row) return;
+  row.direct = undefined;
   row.fingerprint = fingerprint(game);
   const turn = row.turn++;
   if (game.state.strikes >= 3 || game.state.endgameTurns === 0) {
@@ -78,7 +86,29 @@ export function finish(game) {
     return;
   }
   const actor = game.state.currentPlayerIndex;
-  for (let seat = 0; seat < row.playerCount; seat++) emit(row, turn, actor, seat);
+  for (let seat = 0; seat < row.playerCount; seat++) {
+    const observation = emit(row, turn, actor, seat);
+    if (!captureDirect || !observation || seat !== game.state.ourPlayerIndex) continue;
+    // Some upstream puzzles supply the observer's own faces. Their in-memory
+    // deductions may already have used information absent from our protocol.
+    if (row.events.some(e => e.type === 'draw' && e.playerIndex === seat && e.suitIndex >= 0)) continue;
+    const orders = game.state.hands.flat().sort((a,b) => a-b);
+    const beliefs = orders.map(order => ({ order, possible: game.me.thoughts[order].possible.value,
+      inferred: game.me.thoughts[order].inferred.value }));
+    const chopMoved = orders.filter(o => game.common.thoughts[o].status === 'chop moved');
+    write({ direct:true, origin:row.origin, turn, actor, observation, expected:{beliefs, chopMoved} });
+    row.direct = { observation, turn, actor, fingerprint:row.fingerprint };
+  }
+}
+
+// Wrap actual take_action calls by the upstream tests, at their own deadline.
+export async function take(game, next) {
+  const row = games.get(game), direct = row?.direct;
+  const eligible = direct && direct.actor === game.state.ourPlayerIndex && direct.fingerprint === fingerprint(game);
+  const action = await next();
+  if (eligible) write({ direct:true, origin:row.origin, turn:direct.turn, actor:direct.actor,
+    observation:direct.observation, expected:{action} });
+  return action;
 }
 
 function emit(row, turn, actor, seat) {
@@ -112,5 +142,9 @@ function emit(row, turn, actor, seat) {
     const deal = visible.slice(0, dealSize).sort((a,b) => a.order - b.order);
     visible.splice(0, dealSize, ...deal);
   }
-  write({ origin, turn, decision, actor: player(actor), adaptations, observation: { variant, ...(exact ? { convention: row.convention, startingSeat: initialSeat } : {}), playerCount, level, handSize, seat: player(seat), events: visible } });
+  const observation = { variant, ...(row.opening ? { opening:row.opening } : {}),
+    ...(exact ? { convention:row.convention, startingSeat:initialSeat } : {}),
+    playerCount, level, handSize, seat:player(seat), events:visible };
+  write({ origin, turn, decision, actor:player(actor), adaptations, observation });
+  return observation;
 }

@@ -16,12 +16,19 @@ struct Step {
     kind: Kind,
     old: IdentitySet,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Ignore {
+    turn: usize,
+    order: usize,
+    suit: u8,
+}
 #[derive(Clone)]
 pub(super) struct Waiting {
     focus: usize,
     inference: Identity,
     path: Vec<Step>,
     symmetric: bool,
+    turn: usize,
 }
 
 impl Waiting {
@@ -36,6 +43,7 @@ impl Waiting {
                 old: IdentitySet(0),
             }],
             symmetric: false,
+            turn: 0,
         }
     }
 }
@@ -56,9 +64,10 @@ impl Game {
             id,
             old: self.common.thoughts[order].inferred,
         };
-        let known = hand.iter().copied().find(|&o| {
-            !exclude.contains(&o) && self.common.thoughts[o].possibilities().only() == Some(id)
-        });
+        let known = hand
+            .iter()
+            .copied()
+            .find(|&o| !exclude.contains(&o) && self.identity(&self.common, o, true) == Some(id));
         if let Some(o) = known.filter(|_| !own) {
             return Some(make(o, Kind::Known));
         }
@@ -133,14 +142,24 @@ impl Game {
             && self.state.seat != giver;
         while rank < id.rank {
             let needed = Identity { rank, ..id };
-            if let Some(step) = self.connector(
-                player,
-                needed,
-                &used,
-                fresh,
-                unknown && player == target || own && player == giver,
-                false,
-            ) {
+            if let Some(step) = self
+                .connector(
+                    player,
+                    needed,
+                    &used,
+                    fresh,
+                    unknown && player == target || own && player == giver,
+                    false,
+                )
+                .filter(|step| {
+                    !self.ignores.iter().any(|ign| {
+                        ign.turn == self.state.turn
+                            && ign.suit == id.suit_index
+                            && ign.order == step.order
+                            && rank == self.state.stacks[id.suit_index as usize] + 1
+                    })
+                })
+            {
                 used.push(step.order);
                 path.push(step);
                 rank += 1;
@@ -228,6 +247,7 @@ impl Game {
                     inference,
                     path,
                     symmetric,
+                    turn: self.state.turn,
                 });
             }
         }
@@ -293,6 +313,21 @@ impl Game {
                 continue;
             }
             let retained = self.state.hands[actor].contains(&step.order);
+            if self.rules == Rules::Referential
+                && retained
+                && matches!(step.kind, Kind::Known | Kind::Playable)
+                && matches!(event, Some(Event::Discard { failed: false, .. }))
+                && (self.state.is_playable(step.id) || self.state.is_basic_trash(step.id))
+            {
+                let ignore = Ignore {
+                    turn: wc.turn,
+                    order: step.order,
+                    suit: wc.inference.suit_index,
+                };
+                if !self.ignores.contains(&ignore) {
+                    self.pending_ignore.get_or_insert(ignore);
+                }
+            }
             if self.rules == Rules::Playful
                 && (retained || !matches!(event, Some(Event::Play { .. })))
                 || self.rules == Rules::Referential

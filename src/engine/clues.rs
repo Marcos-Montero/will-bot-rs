@@ -832,6 +832,15 @@ pub(super) fn revealed_save_play(game: &Game, save: &Candidate) -> Option<(f64, 
         .ok()?;
     // save_urgency appends a fresh get_result before the simulated Turn.
     // Its remainder is zero even when the original candidate was penalized.
+    // A five or trash chop move returns after team_elim. The common
+    // hypothetical plays are refreshed on the next Turn, after this score.
+    if !save.tempo_chop && (save.trash_cm || clue == (Clue { kind: 1, value: 5 }))
+        && game.state.hands[target].iter().copied().any(|order| {
+            !game.common.thoughts[order].chop_moved && after.common.thoughts[order].chop_moved
+        })
+    {
+        after.common.hypo_plays = game.common.hypo_plays;
+    }
     let actual = game.state.deck[save.focus].identity?;
     let result = result_counts(game, &after, target, &list, actual)?;
     let targets = play_over_targets(game, &after, result.gained_orders, result.immediate);

@@ -278,6 +278,7 @@ mod tests {
             })
             .collect();
         Game::replay(&Observation {
+            opening: None,
             starting_seat: 0,
             variant,
             level,

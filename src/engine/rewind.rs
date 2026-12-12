@@ -293,6 +293,7 @@ fn rebuild_at_depth(
 ) -> Result<Game, String> {
     let s = &g.state;
     let blank = Observation {
+        opening: s.opening.clone(),
         starting_seat: s.starting_seat,
         variant: s.variant,
         level: s.level,
@@ -548,6 +549,7 @@ mod tests {
     #[test]
     fn rebuild_replays_a_nonzero_starting_seat_in_the_original_draw_order() {
         let mut obs = Observation {
+            opening: None,
             starting_seat: 1,
             seat: 0,
             variant: Variant::Base,
@@ -584,6 +586,7 @@ mod tests {
     #[test]
     fn own_reveal_reinterprets_only_after_the_public_action() {
         let mut observation = Observation {
+            opening: None,
             starting_seat: 0,
             variant: Variant::Base,
             level: 5,

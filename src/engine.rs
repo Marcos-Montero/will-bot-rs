@@ -403,6 +403,25 @@ pub fn decide_json(input: &str) -> Result<String, String> {
             .ok_or("missing integer seed")?;
         return Ok(json!({"deck":simulation::sample(&obs,seed)?}).to_string());
     }
+    if op == "solve-endgame" {
+        let monte_carlo = value
+            .get("monteCarlo")
+            .map(|v| v.as_bool().ok_or("monteCarlo must be boolean"))
+            .transpose()?
+            .unwrap_or(true);
+        let pre_clues: Vec<endgame::PreClue> =
+            serde_json::from_value(value.get("preClues").cloned().unwrap_or_else(|| json!([])))
+                .map_err(|e| e.to_string())?;
+        let budget = endgame_budget.unwrap_or(30_000);
+        let result = match convention {
+            "HGroup" => endgame::solve_hgroup_json(&obs, budget, monte_carlo, &pre_clues)?,
+            "RefSieve" => {
+                crate::sieve::solve_endgame(convention, &obs, budget, monte_carlo, &pre_clues)?
+            }
+            _ => return Err("PlayfulSieve has no upstream endgame solver".into()),
+        };
+        return Ok(result.to_string());
+    }
     if convention != "HGroup" {
         return Ok(crate::sieve::analyze(convention, &obs, &op, endgame_budget.unwrap_or(30_000))?.to_string());
     }

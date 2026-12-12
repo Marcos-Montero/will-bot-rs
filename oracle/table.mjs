@@ -2,7 +2,7 @@
 // Test referee: physical identities are held here; only observations cross the engine boundary.
 import assert from "node:assert/strict";
 
-import { resolveVariant } from "./reference/finesse-variants.js";
+import { resolveVariant, legalRankClue } from "./reference/finesse-variants.js";
 import { cardCount, cardTouched, colourableSuits } from "./reference/src/variants.js";
 
 export function seededDeck(variant, seed) {
@@ -82,7 +82,7 @@ export class Table {
       const rules = resolveVariant(this.variant);
       assert.ok(Number.isInteger(value) && (type === 2
         ? value >= 0 && value < colourableSuits(rules).length
-        : (rules.clueRanks ?? [1, 2, 3, 4, 5]).includes(value)));
+        : legalRankClue(rules, value)));
       const list = this.hands[target].filter(order => {
         const { suitIndex, rank } = this.deck[order];
         return cardTouched({ suitIndex, rank }, rules, { type: type - 2, value });

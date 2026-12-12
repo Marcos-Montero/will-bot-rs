@@ -26,7 +26,13 @@ impl Game {
             .collect()
     }
 
-    fn sarcastic_target(&self, actor: usize, id: Identity, oldest: bool) -> Option<Vec<usize>> {
+    fn sarcastic_target(
+        &self,
+        common: &View,
+        actor: usize,
+        id: Identity,
+        oldest: bool,
+    ) -> Option<Vec<usize>> {
         let s = &self.state;
         let me = &self.players[s.seat];
         for offset in 0..s.player_count() {
@@ -34,7 +40,7 @@ impl Game {
             if seat == actor {
                 continue;
             }
-            let candidates = self.sarcastics(&self.common, seat, id);
+            let candidates = self.sarcastics(common, seat, id);
             let actual_match = |&o: &usize| self.identity(me, o, seat == s.seat) == Some(id);
             if if oldest {
                 candidates.iter().min().is_some_and(actual_match)
@@ -61,11 +67,11 @@ impl Game {
             .iter()
             .flatten()
             .copied()
-            .any(|o| old_model.identity(me, o, true) == Some(id));
+            .any(|o| old_model.identity(me, o, false) == Some(id));
         let general = if self.rules == Rules::Referential && s.is_playable(id) {
             None
         } else if !unknown {
-            old_model.sarcastic_target(actor, id, false)
+            old_model.sarcastic_target(&old_model.common, actor, id, false)
         } else if actor != s.seat {
             Some(old_model.sarcastics(me, s.seat, id))
         } else {
@@ -78,6 +84,7 @@ impl Game {
         let ids = IdentitySet::singleton(id);
         if let Some(cards) = general {
             for &o in &cards {
+                self.pending_notes |= bit(o);
                 let c = &mut self.common.thoughts[o];
                 c.inferred = if cards.len() == 1 {
                     ids
@@ -98,13 +105,24 @@ impl Game {
             }
         }
         if self.rules == Rules::Referential {
-            let cards = self
-                .sarcastic_target(actor, id, true)
-                .unwrap_or_else(|| self.sarcastics(&self.players[s.seat], s.seat, id));
-            if let Some(o) = cards.iter().min() {
-                let c = &mut self.common.thoughts[*o];
+            // The upstream helper searches the hand as it stood before this discard.
+            // A self-discard may therefore select the card that just left the hand.
+            let explicit = old.sarcastic_target(&self.common, actor, id, true);
+            let fallback = explicit.is_none();
+            let target = explicit
+                .and_then(|cards| cards.first().copied())
+                .or_else(|| {
+                    old.sarcastics(&old.players[s.seat], s.seat, id)
+                        .into_iter()
+                        .min()
+                });
+            if let Some(o) = target {
+                self.pending_notes |= bit(o);
+                let c = &mut self.common.thoughts[o];
                 c.inferred = ids;
-                c.trash = false;
+                if fallback {
+                    c.trash = false;
+                }
             }
         }
     }
@@ -180,7 +198,12 @@ impl Game {
         let played = matches!(event, Event::Play { .. });
         self.last_move = if played { "play" } else { "discard" };
         if !played && os.deck[order].clued && !self.state.is_basic_trash(id) {
-            self.common.restore(id);
+            // RefSieve starts the successful sarcastic interpretation from the
+            // pre-discard common player, so its provisional restore is superseded.
+            if self.rules == Rules::Playful || matches!(event, Event::Discard { failed: true, .. })
+            {
+                self.common.restore(id);
+            }
             if matches!(event, Event::Discard { failed: false, .. }) {
                 self.transfer(old, actor, id);
                 self.last_move = "sarcastic discard";

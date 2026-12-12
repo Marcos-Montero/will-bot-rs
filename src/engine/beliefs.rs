@@ -740,8 +740,12 @@ impl Game {
             }
         }
         std::mem::swap(&mut self.thoughts, &mut self.common.thoughts);
-        self.common.good_touch(&self.state);
-        self.common.refresh_links(&self.state);
+        // An ordinary discard has already eliminated and resolved links above.
+        // Its convention reads those notes before any further elimination.
+        if !matches!(event, Event::Discard { .. }) {
+            self.common.good_touch(&self.state);
+            self.common.refresh_links(&self.state);
+        }
         let restore = match event {
             Event::Discard {
                 order,
@@ -1014,7 +1018,7 @@ impl Game {
             direct
         };
         if let Some(id) = matched.only() {
-            if super::focus::colour_skips(self, giver, target, clue, list, o, id)
+            if super::focus::colour_skips(self, giver, target, clue, list, o, id, positional)
                 && !saves.contains(id)
             {
                 matched = IdentitySet(0);

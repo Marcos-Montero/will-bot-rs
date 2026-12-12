@@ -15,6 +15,30 @@ enum Rules {
     Playful,
 }
 
+impl Rules {
+    fn parse(name: &str) -> Result<Self, String> {
+        match name {
+            "RefSieve" => Ok(Self::Referential),
+            "PlayfulSieve" => Ok(Self::Playful),
+            _ => Err(format!("unknown Sieve convention {name}")),
+        }
+    }
+}
+
+pub(crate) fn solve_endgame(
+    convention: &str,
+    observation: &Observation,
+    budget_ms: u64,
+    monte_carlo: bool,
+    pre_clues: &[crate::engine::endgame::PreClue],
+) -> Result<Value, String> {
+    if Rules::parse(convention)? != Rules::Referential {
+        return Err("endgame search is supported for Referential Sieve".into());
+    }
+    let game = Game::replay_with_notes(Rules::Referential, observation, pre_clues)?;
+    crate::engine::endgame::solve_json(&game, budget_ms, monte_carlo)
+}
+
 #[derive(Clone)]
 struct Game {
     rules: Rules,
@@ -22,13 +46,17 @@ struct Game {
     common: View,
     players: Vec<View>,
     discard_calls: u64,
+    pending_notes: u64,
     superpositions: u64,
     permission: u64,
     shifts: Vec<usize>,
     old_finesse: Vec<Option<(IdentitySet, bool, Option<IdentitySet>)>>,
+    public_faces_at_rewind: Vec<Option<Identity>>,
     last_was_lock: Vec<bool>,
     reasoning: Vec<usize>,
     waiting: Vec<connections::Waiting>,
+    ignores: Vec<connections::Ignore>,
+    pending_ignore: Option<connections::Ignore>,
     last_move: &'static str,
 }
 
@@ -38,6 +66,23 @@ fn bit(order: usize) -> u64 {
 
 impl Game {
     fn replay(rules: Rules, obs: &Observation) -> Result<Self, String> {
+        Self::replay_with_notes(rules, obs, &[])
+    }
+
+    fn replay_with_notes(
+        rules: Rules,
+        obs: &Observation,
+        pre_clues: &[crate::engine::endgame::PreClue],
+    ) -> Result<Self, String> {
+        if !pre_clues.is_empty()
+            && obs.events.len()
+                < obs
+                    .player_count
+                    .checked_mul(obs.hand_size)
+                    .ok_or("invalid deal")?
+        {
+            return Err("preClues requires the initial deal".into());
+        }
         let mut game = Self {
             state: State::new(obs)?,
             common: View::new(obs.variant, None),
@@ -46,16 +91,20 @@ impl Game {
                 .collect(),
             rules,
             discard_calls: 0,
+            pending_notes: 0,
             superpositions: 0,
             permission: 0,
             shifts: vec![],
             old_finesse: vec![],
+            public_faces_at_rewind: vec![None; obs.variant.deck_size()],
             last_was_lock: vec![false; obs.player_count],
             reasoning: vec![],
             waiting: vec![],
+            ignores: vec![],
+            pending_ignore: None,
             last_move: "deal",
         };
-        let blank = game.clone();
+        let mut blank = game.clone();
         let mut identified = vec![None; obs.variant.deck_size()];
         loop {
             let mut restart = false;
@@ -81,6 +130,12 @@ impl Game {
                     _ => None,
                 };
                 if let Some((order, id, force)) = reveal {
+                    if !(1..=5).contains(&id.rank)
+                        || usize::from(id.suit_index) >= obs.variant.suits()
+                    {
+                        return Err(format!("event {i}: invalid revealed identity"));
+                    }
+
                     if let Some(card) = game.common.thoughts.get(order) {
                         if identified.get(order) == Some(&None)
                             && (if matches!(e, Event::Play { .. }) {
@@ -97,6 +152,7 @@ impl Game {
                                 .apply(e)
                                 .map_err(|s| format!("event {i}: {s}"))?;
                             identified[order] = Some(id);
+                            blank.remember_reveals(&game);
                             game = blank.clone();
                             restart = true;
                             break;
@@ -104,8 +160,37 @@ impl Game {
                     }
                 }
                 game.apply(e).map_err(|s| format!("event {i}: {s}"))?;
-                if let Event::Draw { order, .. } = *e {
-                    if let Some(id) = identified[order] {
+                if let Some(ignore) = game.pending_ignore.take() {
+                    if !blank.ignores.contains(&ignore) {
+                        blank.ignores.push(ignore);
+                        blank.remember_reveals(&game);
+                        game = blank.clone();
+                        restart = true;
+                        break;
+                    }
+                }
+                let boundary = matches!(e, Event::Turn { .. })
+                    || matches!(e, Event::Draw { .. })
+                        && game.state.deck.len() == obs.player_count * obs.hand_size;
+                if boundary {
+                    if !pre_clues.is_empty() && matches!(e, Event::Draw { .. }) {
+                        crate::engine::endgame::prepare_notes(
+                            &mut game.state,
+                            &mut game.common,
+                            &mut game.players,
+                            pre_clues,
+                        )?;
+                    }
+                    let keys = game.state.hands[obs.seat]
+                        .iter()
+                        .copied()
+                        .filter(|&o| {
+                            identified[o].is_some()
+                                && game.state.deck[o].drawn_turn + 1 == game.state.turn
+                        })
+                        .collect::<Vec<_>>();
+                    for order in keys {
+                        let id = identified[order].unwrap();
                         game.state.identify_for_rewind(order, id)?;
                         game.common.thoughts[order].rewind_face = Some(id);
                         game.players[obs.seat].thoughts[order].rewind_face = Some(id);
@@ -115,6 +200,26 @@ impl Game {
             }
             if !restart {
                 return Ok(game);
+            }
+        }
+    }
+
+    fn remember_reveals(&mut self, game: &Game) {
+        for event in &game.state.history {
+            if let Event::Play {
+                order,
+                suit_index,
+                rank,
+                ..
+            }
+            | Event::Discard {
+                order,
+                suit_index,
+                rank,
+                ..
+            } = *event
+            {
+                self.public_faces_at_rewind[order] = Some(Identity { suit_index, rank });
             }
         }
     }
@@ -261,7 +366,7 @@ impl Game {
                 }
             }
         }
-        let changed = changed | restored;
+        let changed = changed | restored | std::mem::take(&mut self.pending_notes);
         self.common.good_touch(&self.state);
         self.common.refresh_links(&self.state);
         let disproved = self.disproved();
@@ -273,7 +378,13 @@ impl Game {
                 }
                 let private = &mut view.thoughts[o];
                 let possible = private.possible.intersect(card.possible);
+                let reset = private.reset;
+                let info_lock = private.info_lock;
                 *private = card.clone();
+                // Literal and status patches do not transmit the local
+                // inference-reset bookkeeping from common's elimination pass.
+                private.reset = reset;
+                private.info_lock = info_lock;
                 private.possible = possible;
                 private.inferred = card.inferred.intersect(possible);
             }
@@ -305,7 +416,12 @@ impl Game {
             self.state.apply(event)?;
         }
         match *event {
-            Event::Draw { .. } => {
+            Event::Draw { order, .. } => {
+                if let Some(id) = self.public_faces_at_rewind[order] {
+                    if self.state.deck[order].identity.is_none() {
+                        self.state.assign_for_search(order, id)?;
+                    }
+                }
                 self.common.draw();
                 for p in &mut self.players {
                     p.draw();
@@ -411,6 +527,10 @@ impl Game {
                         })
                     })
                 });
+                if self.rules == Rules::Referential {
+                    self.common.good_touch(&self.state);
+                    self.common.refresh_links(&self.state);
+                }
                 previous = self.common.thoughts.clone();
                 let before_notes = &previous;
                 self.clue(old, giver, target, clue, list, fix);
@@ -426,6 +546,8 @@ impl Game {
                         view.thoughts.clone_from(&self.common.thoughts);
                         view.hidden_faces |= (1u64 << self.state.deck.len()) - 1;
                     }
+                    self.sync_mask(0, false);
+                    return Ok(());
                 }
             }
             Event::Play {
@@ -442,14 +564,25 @@ impl Game {
                 ..
             } => {
                 let id = Identity { suit_index, rank };
-                self.card_action(before.as_ref().unwrap(), event, player_index, order, id);
-                self.last_was_lock[player_index] = false;
-                self.discard_calls &= !bit(order);
-                self.permission &= !bit(order);
+                let old = before.as_ref().unwrap();
                 let card = &mut self.common.thoughts[order];
                 card.possible = IdentitySet::singleton(id);
                 card.inferred = card.inferred.intersect(card.possible);
                 self.common.card_elim(&self.state);
+                self.sync_mask(bit(order), false);
+                previous = self.common.thoughts.clone();
+                if self.rules == Rules::Referential
+                    && matches!(event, Event::Discard { failed: false, .. })
+                    && old.state.deck[order].clued
+                    && !self.state.is_basic_trash(id)
+                {
+                    self.common = old.common.clone();
+                    previous = self.common.thoughts.clone();
+                }
+                self.card_action(old, event, player_index, order, id);
+                self.last_was_lock[player_index] = false;
+                self.discard_calls &= !bit(order);
+                self.permission &= !bit(order);
             }
             Event::Turn { .. } => self.update_connections(),
         }
@@ -464,11 +597,7 @@ pub fn analyze(
     op: &str,
     budget_ms: u64,
 ) -> Result<Value, String> {
-    let rules = match convention {
-        "RefSieve" => Rules::Referential,
-        "PlayfulSieve" => Rules::Playful,
-        _ => return Err(format!("unknown Sieve convention {convention}")),
-    };
+    let rules = Rules::parse(convention)?;
     let game = Game::replay(rules, observation)?;
     let held = || {
         game.state
@@ -482,24 +611,44 @@ pub fn analyze(
             .map(|c| c.order)
             .collect::<Vec<_>>()
     };
-    let beliefs = || {
+    let beliefs_for = |view: &View| {
         held()
             .map(|c| {
-                let t = &game.players[observation.seat].thoughts[c.order];
+                let t = &view.thoughts[c.order];
                 json!({"order":c.order,"possible":t.possible.0,"inferred":t.inferred.0})
             })
             .collect::<Vec<_>>()
     };
-    let status = || {
+    let beliefs = || beliefs_for(&game.players[observation.seat]);
+    let status_for = |view: &View| {
         json!({
-            "chopMoved":held().filter(|c|game.common.thoughts[c.order].chop_moved).map(|c|c.order).collect::<Vec<_>>(),
+            "chopMoved":held().filter(|c|view.thoughts[c.order].chop_moved).map(|c|c.order).collect::<Vec<_>>(),
             "calledToDiscard":orders(game.discard_calls), "permissionToDiscard":orders(game.permission),
-            "calledToPlay":held().filter(|c|game.common.thoughts[c.order].called_to_play).map(|c|c.order).collect::<Vec<_>>(),
-            "finessed":held().filter(|c|game.common.thoughts[c.order].finesse.is_some()).map(|c|c.order).collect::<Vec<_>>(),
-            "lastMove":game.last_move
+            "calledToPlay":held().filter(|c|view.thoughts[c.order].called_to_play).map(|c|c.order).collect::<Vec<_>>(),
+            "finessed":held().filter(|c|view.thoughts[c.order].finesse.is_some()).map(|c|c.order).collect::<Vec<_>>()
         })
     };
+    let status = || {
+        let mut response = status_for(&game.common);
+        response["lastMove"] = json!(game.last_move);
+        response
+    };
     match op {
+        "inspect-sieve" => {
+            let cards = |view: &View| {
+                let mut notes = status_for(view);
+                notes["beliefs"] = json!(beliefs_for(view));
+                notes
+            };
+            let action = if game.state.legal_actions().is_empty() {
+                None
+            } else {
+                Some(game.choose(budget_ms)?.0)
+            };
+            Ok(
+                json!({"action":action,"common":cards(&game.common),"player":cards(&game.players[observation.seat])}),
+            )
+        }
         "inspect" => Ok(json!({"beliefs":beliefs()})),
         "inspect-conventions" => Ok(status()),
         "decide" | "analyze" | "candidates" => {

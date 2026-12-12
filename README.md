@@ -58,7 +58,7 @@ upstream revision `7fe96649b09476ed6f5b8f5bd53004ced3b3b396`. Decisions,
 beliefs, forecasts and endgame searches run in Rust. Each observation can name
 `HGroup`, `RefSieve` or `PlayfulSieve` in its `convention` field. Playful
 Sieve requires two players. The optional `startingSeat` defaults to zero.
-`variant` accepts a named profile or the upstream variant descriptor, including
+`variant` accepts a Finesse key, an exact catalog name or numeric ID, or the upstream variant descriptor, including
 its ordered `suits` and special-rank properties. The model accepts the upstream
 two- through six-player hand sizes and the one-extra/one-less-card options.
 

@@ -283,6 +283,7 @@ mod tests {
             }
         }
         let mut before = Game::replay(&Observation {
+            opening: None,
             starting_seat: 0,
             variant: Variant::Base,
             level: 1,
@@ -325,6 +326,7 @@ mod tests {
             }
         }
         let mut game = Game::replay(&Observation {
+            opening: None,
             starting_seat: 0,
             variant: Variant::Base,
             level: 2,

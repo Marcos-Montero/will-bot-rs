@@ -509,6 +509,7 @@ mod tests {
             },
         ]);
         Observation {
+            opening: None,
             starting_seat: 0,
             variant: Variant::Base,
             level,

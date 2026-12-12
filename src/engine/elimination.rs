@@ -1000,6 +1000,7 @@ mod tests {
             rank: 2,
         };
         let observation = Observation {
+            opening: None,
             starting_seat: 0,
             variant: Variant::Base,
             level: 5,

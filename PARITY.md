@@ -20,6 +20,19 @@ original seats and identities. Its eligibility report counts presets, custom
 initializers and unidentified visible draws separately. Successful execution
 of an upstream JavaScript test does not establish parity for the Rust port.
 
+The clean commit `01d184d` matched all 8,203 pre-turns of the original
+Finesse corpus, all 263 exact upstream decisions and all 439 additional
+observers on JS, native and WASM. The upstream decisions included 195 H-Group
+reason strings. Sieve also matched all native/WASM reasons.
+
+The additional `--presets --direct` audit reconstructs public starting stacks,
+discards, strikes and clues from upstream puzzles. It admits 514 of 599 test
+setups, yielding 627 distinct decisions and 1,037 further views. It also
+samples the actual in-memory JavaScript objects and the actions returned by the
+original test calls. Its separate JS replay matched the 1,747 original views
+and all 88 such decisions. The new Rust checks have outstanding differences.
+See the direct-audit commands in the upstream suite README.
+
 ## Reproduce
 
 Run the build and worker commands in README. To exercise the expanded physical

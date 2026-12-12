@@ -81,6 +81,7 @@ fn opening(variant: Variant, suit: u8, seat: usize) -> Observation {
         })
         .collect();
     Observation {
+        opening: None,
         starting_seat: 0,
         variant,
         player_count: 2,
@@ -243,6 +244,7 @@ fn losing_a_unique_dark_card_closes_its_stack_and_rejects_repeated_copies() {
 fn hand_size_matches_upstream_with_both_table_options() {
     for (players, standard) in [(2, 5), (3, 5), (4, 4), (5, 4), (6, 3)] {
         let mut observation = Observation {
+            opening: None,
             starting_seat: 0,
             variant: Variant::Base6,
             player_count: players,
@@ -360,6 +362,14 @@ fn complete_upstream_catalog() {
         let row: Value = serde_json::from_str(line).unwrap();
         let name = &row["v"]["name"];
         let variant: Variant = serde_json::from_value(row["v"].clone()).unwrap();
+        for key in [name, &row["v"]["id"]] {
+            let from_key: Observation = serde_json::from_value(serde_json::json!({
+                "variant":key, "level":1, "playerCount":2, "handSize":5, "seat":0, "events":[]
+            })).unwrap();
+            assert_eq!(from_key.variant.deck_size(), variant.deck_size(), "{name}");
+            assert_eq!(from_key.variant.clues().map(|clue| clue.possibilities(from_key.variant))
+                .collect::<Vec<_>>(), variant.clues().map(|clue| clue.possibilities(variant)).collect::<Vec<_>>(), "{name}");
+        }
         let round_trip = serde_json::to_value(variant).unwrap();
         assert_eq!(round_trip["suits"], row["v"]["suits"], "{name}");
         assert_eq!(
@@ -432,4 +442,31 @@ fn starting_seat_survives_private_projection_without_rotating_the_deal() {
     }
     observation.starting_seat = 2;
     assert!(State::replay(&observation).is_err());
+}
+
+#[test]
+fn public_opening_excludes_spent_cards_from_samples_and_private_views() {
+    use serde_json::{json, Value};
+    let board = json!({"stacks":[2,0,0,0,0], "discards":[[2,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]],
+        "clueTokens":3, "strikes":1});
+    let events: Vec<_> = (0..10).map(|o| json!({"type":"draw","playerIndex":o/5,"order":o,
+        "suitIndex":if o<5 {-1} else {1+(o-5)%4}, "rank":if o<5 {-1} else {2}})).collect();
+    let observation = json!({"variant":"base","playerCount":2,"handSize":5,"seat":0,
+        "level":1,"events":events,"opening":board});
+    let obs: Observation = serde_json::from_value(observation.clone()).unwrap();
+    let state = State::replay(&obs).unwrap();
+    assert_eq!((state.cards_left,state.stacks[0],state.strikes,state.clue_tokens),(36,2,1,3));
+    let sampled: Value = serde_json::from_str(&will_bot_rs::decide_json(
+        &json!({"op":"sample","observation":observation,"seed":7723}).to_string()).unwrap()).unwrap();
+    let deck: Vec<Identity> = serde_json::from_value(sampled["deck"].clone()).unwrap();
+    assert_eq!(deck.len(),46);
+    assert!(!deck.contains(&Identity{suit_index:0,rank:1}));
+    for seat in 0..2 {
+        let own = State::replay(&obs.for_seat(seat,&deck).unwrap()).unwrap();
+        assert_eq!(own.cards_left,36);
+        assert!(own.hands[seat].iter().all(|&o| own.deck[o].identity.is_none()));
+    }
+    let mut invalid = observation;
+    invalid["opening"]["discards"][0][0] = json!(3);
+    assert!(will_bot_rs::decide_json(&invalid.to_string()).is_err());
 }

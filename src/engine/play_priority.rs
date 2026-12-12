@@ -190,6 +190,7 @@ mod tests {
             }
         }
         Game::replay(&Observation {
+            opening: None,
             starting_seat: 0,
             variant: Variant::Base,
             level: 5,

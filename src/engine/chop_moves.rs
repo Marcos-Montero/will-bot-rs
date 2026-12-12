@@ -186,7 +186,7 @@ pub fn interpret(
                 state.variant.copies(id)
                     - state.discard_stacks[id.suit_index as usize][id.rank as usize - 1]
                     == 1
-                    && ((*target == state.seat && !game.thoughts[focus].possible.contains(id))
+                    && (!game.players[*target].thoughts[focus].possible.contains(id)
                         || (*target != state.seat
                             && *giver != state.seat
                             && state.hands[state.seat]

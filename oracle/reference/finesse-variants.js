@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Names and suit orders follow Hanab Live. The six-suit Rainbow key is historical.
+import catalog from "../../catalog/variants.json" with { type: "json" }
+const byKey = new Map()
+for (const [name, id, index] of catalog.names) {
+  const descriptor = { name, id, ...catalog.profiles[index] }
+  byKey.set(name, descriptor)
+  byKey.set(id, descriptor)
+}
 const ordinary = ["Red", "Yellow", "Green", "Blue", "Purple"]
 const letters = { Black: "k", White: "w", Rainbow: "m", Pink: "i", Prism: "i", Brown: "n", Teal: "t", Omni: "o",
   "Muddy Rainbow": "m", "Cocoa Rainbow": "c", "Dark Rainbow": "d" }
@@ -35,5 +42,14 @@ for (const [prefix, label, flag, five, six] of [
 export function resolveVariant(profile) {
   if (typeof profile === "object" && Array.isArray(profile?.suits)) return profile
   if (Object.hasOwn(variants, profile)) return variants[profile]
+  const descriptor = byKey.get(profile)
+  if (descriptor) return { ...descriptor, shortForms: descriptor.suits.map(name => letters[name] ?? name[0].toLowerCase()) }
   throw Error("Unknown reference variant: " + JSON.stringify(profile))
+}
+
+// State.allValidClues omits a special rank under these flags. direct_clues uses
+// the optional clueRanks list instead, which can differ in custom profiles.
+export function legalRankClue(rules, value) {
+  return Number.isInteger(value) && value >= 1 && value <= 5 && !(value === rules.specialRank &&
+    (rules.specialRankNoClueRanks || rules.specialRankAllClueRanks || rules.specialRankDeceptive))
 }

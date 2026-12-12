@@ -1,4 +1,4 @@
-use super::{Action, Card, Clue, ClueRecord, Event, Identity, IdentitySet, Observation, Variant};
+use super::{Action, Card, Clue, ClueRecord, Event, Identity, IdentitySet, Observation, Opening, Variant};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct State {
@@ -12,6 +12,7 @@ pub struct State {
     /// Initial simulator assignments affect the physical arrangement, while
     /// the observer's existing player models retain their original notes.
     assigned_for_search: u64,
+    pub opening: Option<Opening>,
     pub starting_seat: usize,
     pub current_player: usize,
     pub clue_tokens: i16,
@@ -65,6 +66,9 @@ impl State {
         if !(1..=14).contains(&level) {
             return Err("unsupported H-Group level".into());
         }
+        if let Some(board) = &observation.opening {
+            board.validate(variant, hand_size * player_count)?;
+        }
         let suits = variant.suits();
         Ok(Self {
             variant,
@@ -74,6 +78,7 @@ impl State {
             hands: vec![Vec::new(); player_count],
             deck: Vec::new(),
             assigned_for_search: 0,
+            opening: observation.opening.clone(),
             starting_seat,
             current_player: starting_seat,
             clue_tokens: 8,
@@ -89,6 +94,34 @@ impl State {
             known_copies: vec![[0; 5]; suits],
             phase: Phase::Deal,
         })
+    }
+
+    pub fn opening_count(&self, id: Identity) -> u8 {
+        self.opening.as_ref().map_or(0, |board| board.count(id))
+    }
+
+    fn finish_opening(&mut self) -> Result<(), String> {
+        let Some(board) = &self.opening else { return Ok(()) };
+        self.stacks.clone_from(&board.stacks);
+        self.discard_stacks.clone_from(&board.discards);
+        self.strikes = board.strikes;
+        self.clue_tokens = i16::from(board.clue_tokens);
+        for id in IdentitySet::all(self.variant).iter() {
+            let suit = usize::from(id.suit_index);
+            let rank = usize::from(id.rank - 1);
+            let spent = board.count(id);
+            let copies = self.variant.copies(id);
+            self.known_copies[suit][rank] += spent;
+            if self.known_copies[suit][rank] > copies {
+                return Err("visible hand contradicts opening board".into());
+            }
+            self.cards_left -= usize::from(spent);
+            if board.discards[suit][rank] == copies {
+                self.max_ranks[suit] = self.max_ranks[suit].min(id.rank - 1);
+            }
+        }
+        if self.cards_left == 0 { self.endgame_turns = Some(self.player_count()) }
+        Ok(())
     }
 
     pub fn replay(observation: &Observation) -> Result<Self, String> {
@@ -373,6 +406,7 @@ impl State {
                 if self.phase == Phase::Replace {
                     self.phase = Phase::Advance;
                 } else if self.deck.len() == self.hand_size * self.player_count() {
+                    self.finish_opening()?;
                     self.phase = Phase::Act;
                     self.turn = 1;
                 }
