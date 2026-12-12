@@ -825,6 +825,17 @@
     ],
     "jsDecision180s": [
       {
+        "id": "base-5p-4c-h6-s33506-t43",
+        "budget": 180000,
+        "action": {
+          "type": 0,
+          "target": 13
+        },
+        "reason": "endgame-search",
+        "ms": 168048,
+        "matchesCompiledAt30s": true
+      },
+      {
         "id": "base-5p-4c-h6-s33506-t44",
         "budget": 180000,
         "action": {
@@ -835,8 +846,109 @@
         "reason": "endgame-clue",
         "ms": 38054,
         "matchesCompiledAt30s": true
+      },
+      {
+        "id": "rainbow-2p-5c-h10-s33107-t78",
+        "budget": 180000,
+        "action": {
+          "type": 0,
+          "target": 54
+        },
+        "reason": "priority-play",
+        "ms": 180259,
+        "matchesCompiledAt30s": false
+      },
+      {
+        "id": "rainbow-2p-5c-h10-s33107-t79",
+        "budget": 180000,
+        "action": {
+          "type": 3,
+          "value": 1,
+          "target": 0
+        },
+        "reason": "endgame-clue",
+        "ms": 75278,
+        "matchesCompiledAt30s": true
+      },
+      {
+        "id": "rainbow-2p-5c-h10-s33107-t80",
+        "budget": 180000,
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 1
+        },
+        "reason": "endgame-clue",
+        "ms": 29026,
+        "matchesCompiledAt30s": true
+      },
+      {
+        "id": "rainbow-4p-4c-h11-s32903-t64",
+        "budget": 180000,
+        "action": {
+          "type": 0,
+          "target": 23
+        },
+        "reason": "priority-play",
+        "ms": 180943,
+        "matchesCompiledAt30s": false
       }
     ],
-    "reproduce": "node oracle/diagnose.mjs --input /tmp/table.ndjson --id GAME-tTURN --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm --budgets 30000,180000 --trace-solver"
+    "reproduce": "node oracle/diagnose.mjs --input /tmp/table.ndjson --id GAME-tTURN --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm --budgets 30000,180000,600000 --trace-solver",
+    "jsDecision600s": [
+      {
+        "id": "rainbow-2p-5c-h10-s33107-t78",
+        "budget": 600000,
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 1
+        },
+        "reason": "endgame-clue",
+        "ms": 262630,
+        "matchesCompiledAt30s": true
+      },
+      {
+        "id": "rainbow-4p-4c-h11-s32903-t64",
+        "budget": 600000,
+        "action": {
+          "type": 0,
+          "target": 23
+        },
+        "reason": "endgame-search",
+        "ms": 205329,
+        "matchesCompiledAt30s": true
+      }
+    ],
+    "result": "All six independent direct calls to the JS solver timed out at 30 seconds. On separate full JS decision runs with larger budgets, all six positions matched the compiled action and reason. Four completed with a 180-second ceiling; the other two required a 600-second ceiling in this run."
+  },
+  "browserWorker": {
+    "endgameBudgetMs": 0,
+    "method": "All six synthetic histories replayed in the packaged module worker. The headless Chrome page loaded the worker and its WASM over HTTP loopback and compared each field from analyze against a fresh zero-budget JS expectation.",
+    "turns": 409,
+    "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "matched": {
+      "action": 409,
+      "reason": 409,
+      "beliefs": 409,
+      "chopMoved": 409,
+      "all": 409
+    },
+    "differences": [],
+    "reproduce": [
+      "WEBROOT=$(mktemp -d)",
+      "cp -R dist/. \"$WEBROOT/\"",
+      "node oracle/compare.mjs --input /tmp/table.ndjson --budget 0 --dump > \"$WEBROOT/expected.ndjson\"",
+      "python3 -m http.server --bind 127.0.0.1 --directory \"$WEBROOT\" 8000",
+      "Open http://127.0.0.1:8000/ in Chrome and run the following in DevTools for each table."
+    ],
+    "browserConsole": [
+      "const worker = new Worker('/worker.mjs', {type:'module'});",
+      "const run = input => new Promise((resolve,reject) => { worker.onmessage = event => resolve(event.data); worker.onerror = reject; worker.postMessage(input); });",
+      "const canonical = x => Array.isArray(x) ? x.map(canonical) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k,canonical(x[k])])) : x;",
+      "const rows = (await (await fetch('/expected.ndjson')).text()).trim().split('\\n').map(JSON.parse);",
+      "for (const {id, observation, expected} of rows) { const result = await run({op:'analyze', observation, endgameBudgetMs:0}); for (const key of ['action','reason','beliefs','chopMoved']) if (JSON.stringify(canonical(result[key])) !== JSON.stringify(canonical(expected[key]))) throw Error(id + ' ' + key); }",
+      "worker.terminate();"
+    ]
   }
 }

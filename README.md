@@ -66,6 +66,13 @@ and 4 or 5 players with 4 cards. H-Group levels are 1–11, 13 and 14.
 
 The [browser releases](https://github.com/Marcos-Montero/will-bot-rs/releases) include the worker, loader and corresponding offline-buildable source archive. CI checks the original upstream suite at its pinned revision, then replays its 169 reconstructible decisions and the 337 additional observers through both compiled targets. See the [fixture eligibility rules](oracle/upstream-suite/README.md).
 
+Release `5e4dc19` uses the same Rust engine and worker as `b9d5de1`. Its
+build script resolves a checkout's physical path when rebuilding from vendored
+dependencies. A clean clone and an offline build of the source archive produced
+identical WASM on macOS, and CI independently checked the same property on
+Linux. The release's clean-clone run repeated all 8,203 comparisons. Chrome 159 also ran the official Linux artifact in its module worker and matched every field on those 8,203 turns.
+[Linux release artifact, 8,203 pre-turns](oracle/reports/5e4dc19-linux-release-parity.json) · [Local clean build audit](oracle/reports/5e4dc19-expired-deadline.json) · [Linux CI](https://github.com/Marcos-Montero/will-bot-rs/actions/runs/48977535010)
+
 With the endgame deadline expired, the JS reference, native Rust and WASM at
 `b9d5de1` agree on all **8,203 pre-turn observations** in the 130 recorded
 games, across every supported level, table size and variant. Each comparison
@@ -78,7 +85,19 @@ finish with the same 347 actions, reasons and final scores. [Full-game audit](or
 Six further, independently selected full games contribute **409/409** turns
 with all fields matching at the controlled deadline. Two alternative compatible
 deals produced identical decisions at every turn, and both compiled targets
-rejected all 409 observations containing a hidden face. [Independent review and seat privacy](oracle/reports/b9d5de1-independent-games.json)
+rejected all 409 observations containing a hidden face. At the live 30-second
+deadline JS returned two different moves and four additional different reasons.
+For every one of these six turns the direct JS solver timed out. Raising its
+deadline recovered the same move and reason as both Rust targets. The longest
+completed JS search took 263 seconds. [Independent review and seat privacy](oracle/reports/b9d5de1-independent-games.json)
+
+At a live 30-second budget, the two compiled targets agreed on every field on
+all 8,203 turns. JS matched 8,195 actions, 8,125 reasons and every belief and
+chop-move set. On the eight different actions and 70 additional changes of
+reason, Rust completed a search and JS used the H-Group fallback. Direct
+solver calls confirmed a timeout on all eight different moves and seven of
+the 70 reason-only changes. The other 63 were classified by their recorded
+reason. [Live comparison](oracle/reports/b9d5de1-full-games.json) · [Deadline classification](oracle/reports/b9d5de1-live-interpretation.json)
 
 When the reference completed its live endgame search, native and WASM
 reproduced its physical choice and explanation on all **505** positions in

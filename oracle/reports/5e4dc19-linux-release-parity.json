@@ -1,0 +1,3850 @@
+{
+  "revision": "5e4dc19958ff8e651afd961e192feb8c9f7f5a5b",
+  "seed": 1200,
+  "endgameBudgetMs": 0,
+  "observations": 8203,
+  "games": 130,
+  "groupsWithEveryFieldMatching": 130,
+  "matched": {
+    "JS/native": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8203,
+      "chopMoved": 8203,
+      "all": 8203
+    },
+    "JS/wasm": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8203,
+      "chopMoved": 8203,
+      "all": 8203
+    },
+    "native/wasm": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8203,
+      "chopMoved": 8203,
+      "all": 8203
+    }
+  },
+  "nativeSha256": "4e0fe3782839a3c87db6339ee94287cc25702371b9057c9d3cddde1b7179e542",
+  "wasmSha256": "d710366dd62215b604760455121bc247cf6b370f7bf7898db62ba2497fbfaadc",
+  "sourceArchiveSha256": "b0b2b86ad7519e8cd74afde41b78bd0a1335db463dec7c60cfdc19df20bad09b",
+  "referenceTree": "8e3f32ad6e2c3650a11b898bc65b73c3d7d22e25",
+  "corpusSha256": "7ff14ebb4d1c488a11bef3faaf08789cc84349226ad03a631cd925facb1ec585",
+  "corpusHashMethod": "For each group in lexicographic game ID order, hash the UTF-8 bytes of its ID, one NUL byte, its hexadecimal observationsSha256, and one newline.",
+  "release": {
+    "name": "will-bot-rs-browser-5e4dc19958ff8e651afd961e192feb8c9f7f5a5b",
+    "artifactId": 16618761239,
+    "bytes": 2505288,
+    "archiveSha256": "6b057dcf3fd88f1701f92596309f8d202da574267f9e841b24504f217287379c",
+    "job": "https://github.com/Marcos-Montero/will-bot-rs/actions/runs/48977535010",
+    "artifact": "https://github.com/Marcos-Montero/will-bot-rs/actions/runs/48977535010/artifacts/16618761239",
+    "builtOn": "GitHub Actions ubuntu-24.04",
+    "version": {
+      "version": "0.1.0",
+      "revision": "5e4dc19958ff8e651afd961e192feb8c9f7f5a5b",
+      "dirty": false,
+      "source": "source.tar.gz"
+    }
+  },
+  "checkedOn": {
+    "os": "macOS-26.5.2-arm64-arm-64bit",
+    "cpu": "Apple M3 Pro",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "node": "v26.5.1"
+  },
+  "method": "Each original synthetic game was replayed from its pinned pre-turn observations. Native and the downloaded release WASM, instantiated through its packaged loader, each handled analyze with a zero-millisecond budget. For every position, both results were compared independently to the pinned JavaScript expectations and directly against one another. Each beliefs comparison includes the full ordered vector of possible and inferred identities.",
+  "reproduce": [
+    "git checkout 5e4dc19958ff8e651afd961e192feb8c9f7f5a5b",
+    "cargo build --release --locked --bin will-bot",
+    "gh run download 48977535010 --repo Marcos-Montero/will-bot-rs --name will-bot-rs-browser-5e4dc19958ff8e651afd961e192feb8c9f7f5a5b --dir /tmp/will-bot-linux-release",
+    "node oracle/compare.mjs --recorded --seed 1200 --turns 150 --filter GAME --budget 0 --combined --native target/release/will-bot --wasm /tmp/will-bot-linux-release/will_bot_rs_bg.wasm"
+  ],
+  "groups": [
+    {
+      "game": "base-2p-5c-h1-s1200",
+      "observations": 70,
+      "observationsSha256": "acc1537325cdb108099574d05734e74af21692604a6883ca8fd54f5073d9d2b1",
+      "matched": {
+        "JS/native": {
+          "action": 70,
+          "reason": 70,
+          "beliefs": 70,
+          "chopMoved": 70,
+          "all": 70
+        },
+        "JS/wasm": {
+          "action": 70,
+          "reason": 70,
+          "beliefs": 70,
+          "chopMoved": 70,
+          "all": 70
+        },
+        "native/wasm": {
+          "action": 70,
+          "reason": 70,
+          "beliefs": 70,
+          "chopMoved": 70,
+          "all": 70
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h10-s1200",
+      "observations": 67,
+      "observationsSha256": "9e91140cf40df5028969b49aaee8c7aeb23d751aa7e50d418600a2e80f6df1aa",
+      "matched": {
+        "JS/native": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "JS/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "native/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h11-s1200",
+      "observations": 67,
+      "observationsSha256": "3b8da7cae2d2be1dd30538113f8be98b475667cf4433fe3198042b2435dbcd04",
+      "matched": {
+        "JS/native": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "JS/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "native/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h13-s1200",
+      "observations": 64,
+      "observationsSha256": "27a9d506ce59ebee1513730f778d1ce561c5d68fa2d03c6dc2b28d46bde1cd01",
+      "matched": {
+        "JS/native": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "JS/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "native/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h14-s1200",
+      "observations": 64,
+      "observationsSha256": "bb56f5831c7a63a60cf2aab8bb618e9d370ce5792e59893eaca548662151da0f",
+      "matched": {
+        "JS/native": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "JS/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "native/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h2-s1200",
+      "observations": 43,
+      "observationsSha256": "939fd5ec0eb6476521729a57eefe5ac9130b63e0e2bcf7d7144987a680f9deef",
+      "matched": {
+        "JS/native": {
+          "action": 43,
+          "reason": 43,
+          "beliefs": 43,
+          "chopMoved": 43,
+          "all": 43
+        },
+        "JS/wasm": {
+          "action": 43,
+          "reason": 43,
+          "beliefs": 43,
+          "chopMoved": 43,
+          "all": 43
+        },
+        "native/wasm": {
+          "action": 43,
+          "reason": 43,
+          "beliefs": 43,
+          "chopMoved": 43,
+          "all": 43
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h3-s1200",
+      "observations": 66,
+      "observationsSha256": "1d5920b346a58b1cc6a3bd9d266fdd57f90270f3b76149bf245d19a6a32b13b3",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h4-s1200",
+      "observations": 67,
+      "observationsSha256": "6a03307a0f48d579e6b275b17d694e11d4b5f65f710f715728de2b479b3e4fb9",
+      "matched": {
+        "JS/native": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "JS/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "native/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h5-s1200",
+      "observations": 67,
+      "observationsSha256": "3f8b26147d901627ae359cf246e7cd8a24492f1691d01b72d122330fdac106c8",
+      "matched": {
+        "JS/native": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "JS/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "native/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h6-s1200",
+      "observations": 67,
+      "observationsSha256": "b5284f03d42fcaa4bafb2f2fe41e69e7f8bd4c6ec57d9a3e47504d1dfc78b800",
+      "matched": {
+        "JS/native": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "JS/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "native/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h7-s1200",
+      "observations": 64,
+      "observationsSha256": "d29b45613138b4bee497f042d2df783ac7a8af1cdb82737b155fc3c96c2f4f37",
+      "matched": {
+        "JS/native": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "JS/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "native/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h8-s1200",
+      "observations": 64,
+      "observationsSha256": "e287fca69e505a101ef00ca6f3101b91dd08508f7c1696d45012abe589ab9556",
+      "matched": {
+        "JS/native": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "JS/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "native/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-2p-5c-h9-s1200",
+      "observations": 64,
+      "observationsSha256": "1517751f3e0c6130edb21c564cad02527a1403b977e626e84acf28c91347ac6d",
+      "matched": {
+        "JS/native": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "JS/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "native/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h1-s1300",
+      "observations": 59,
+      "observationsSha256": "db35281137efba62ac0498db6b8a7c8776bbc03f777bc59da09b0060a1a74d94",
+      "matched": {
+        "JS/native": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "JS/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "native/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h10-s1300",
+      "observations": 61,
+      "observationsSha256": "c0b98e8111ad1f0d5662cafdc25e550ef56dbe9776a6a3a74fd4d57cde3dc600",
+      "matched": {
+        "JS/native": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "JS/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "native/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h11-s1300",
+      "observations": 53,
+      "observationsSha256": "21ea4a6a15650eba43e5bca39227ccfda56094e58f0a7838fb7c794ae8d23d78",
+      "matched": {
+        "JS/native": {
+          "action": 53,
+          "reason": 53,
+          "beliefs": 53,
+          "chopMoved": 53,
+          "all": 53
+        },
+        "JS/wasm": {
+          "action": 53,
+          "reason": 53,
+          "beliefs": 53,
+          "chopMoved": 53,
+          "all": 53
+        },
+        "native/wasm": {
+          "action": 53,
+          "reason": 53,
+          "beliefs": 53,
+          "chopMoved": 53,
+          "all": 53
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h13-s1300",
+      "observations": 24,
+      "observationsSha256": "61e7646ae49591fe5b1c0d8b0cfe2e306927209972cc9a570cf9366a0a37ee3b",
+      "matched": {
+        "JS/native": {
+          "action": 24,
+          "reason": 24,
+          "beliefs": 24,
+          "chopMoved": 24,
+          "all": 24
+        },
+        "JS/wasm": {
+          "action": 24,
+          "reason": 24,
+          "beliefs": 24,
+          "chopMoved": 24,
+          "all": 24
+        },
+        "native/wasm": {
+          "action": 24,
+          "reason": 24,
+          "beliefs": 24,
+          "chopMoved": 24,
+          "all": 24
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h14-s1300",
+      "observations": 19,
+      "observationsSha256": "b95a4df82c21d0661a6a77fe7aac810a12a6c88e47de47bf91b77f23ec50c7e9",
+      "matched": {
+        "JS/native": {
+          "action": 19,
+          "reason": 19,
+          "beliefs": 19,
+          "chopMoved": 19,
+          "all": 19
+        },
+        "JS/wasm": {
+          "action": 19,
+          "reason": 19,
+          "beliefs": 19,
+          "chopMoved": 19,
+          "all": 19
+        },
+        "native/wasm": {
+          "action": 19,
+          "reason": 19,
+          "beliefs": 19,
+          "chopMoved": 19,
+          "all": 19
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h2-s1300",
+      "observations": 60,
+      "observationsSha256": "edfbf0ba61916c1ee726328f4f4ffa9676f5eba02b8674db513f74f9427eb941",
+      "matched": {
+        "JS/native": {
+          "action": 60,
+          "reason": 60,
+          "beliefs": 60,
+          "chopMoved": 60,
+          "all": 60
+        },
+        "JS/wasm": {
+          "action": 60,
+          "reason": 60,
+          "beliefs": 60,
+          "chopMoved": 60,
+          "all": 60
+        },
+        "native/wasm": {
+          "action": 60,
+          "reason": 60,
+          "beliefs": 60,
+          "chopMoved": 60,
+          "all": 60
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h3-s1300",
+      "observations": 60,
+      "observationsSha256": "5c2b24bfc8fbde9ab5c493b789516c962aa433bb6918391a0355a3639b484dac",
+      "matched": {
+        "JS/native": {
+          "action": 60,
+          "reason": 60,
+          "beliefs": 60,
+          "chopMoved": 60,
+          "all": 60
+        },
+        "JS/wasm": {
+          "action": 60,
+          "reason": 60,
+          "beliefs": 60,
+          "chopMoved": 60,
+          "all": 60
+        },
+        "native/wasm": {
+          "action": 60,
+          "reason": 60,
+          "beliefs": 60,
+          "chopMoved": 60,
+          "all": 60
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h4-s1300",
+      "observations": 59,
+      "observationsSha256": "a9abcdddc5c9ed26f62f535c13e40acdfb29608131ac1ef443968b50bbceb041",
+      "matched": {
+        "JS/native": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "JS/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "native/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h5-s1300",
+      "observations": 58,
+      "observationsSha256": "c7f80019cfcc4ca741b289d8bc82d3e3cd4cb6bfcee2d19f43851f9f76c5d603",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h6-s1300",
+      "observations": 61,
+      "observationsSha256": "59ae7c2da7494bdd9989f0c09349c27028c0567a14a2a85e82523710ca46b919",
+      "matched": {
+        "JS/native": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "JS/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "native/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h7-s1300",
+      "observations": 61,
+      "observationsSha256": "b7b26465bfb21242c21ae86c7007019c56596d47c0edf35311f79df44b4175cd",
+      "matched": {
+        "JS/native": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "JS/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "native/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h8-s1300",
+      "observations": 61,
+      "observationsSha256": "2067b2d558f7e83ccd44bed659d4683bbd9535929870ac561a7b7f4f91b95129",
+      "matched": {
+        "JS/native": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "JS/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "native/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-4c-h9-s1300",
+      "observations": 61,
+      "observationsSha256": "12ac7c8b7b657a4106f80dd69b627c4265162a74178ee8c178be3be951c8b421",
+      "matched": {
+        "JS/native": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "JS/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        },
+        "native/wasm": {
+          "action": 61,
+          "reason": 61,
+          "beliefs": 61,
+          "chopMoved": 61,
+          "all": 61
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h1-s1400",
+      "observations": 58,
+      "observationsSha256": "9a72f5639a6d70cfe1e2c60c3880357b71452bde1fd00f39249e3feae4d15f93",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h10-s1400",
+      "observations": 56,
+      "observationsSha256": "155d89f057029eb47a63f3885a07c131375a9818b9f2fdad17aadc1954e497a6",
+      "matched": {
+        "JS/native": {
+          "action": 56,
+          "reason": 56,
+          "beliefs": 56,
+          "chopMoved": 56,
+          "all": 56
+        },
+        "JS/wasm": {
+          "action": 56,
+          "reason": 56,
+          "beliefs": 56,
+          "chopMoved": 56,
+          "all": 56
+        },
+        "native/wasm": {
+          "action": 56,
+          "reason": 56,
+          "beliefs": 56,
+          "chopMoved": 56,
+          "all": 56
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h11-s1400",
+      "observations": 51,
+      "observationsSha256": "78a64643eb3b738fa6ce4903ceb7c8f0d3f7fa9776e81e1649c5d41aef0df79a",
+      "matched": {
+        "JS/native": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        },
+        "JS/wasm": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        },
+        "native/wasm": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h13-s1400",
+      "observations": 51,
+      "observationsSha256": "43e92c9fe0f8f90fb25479ef0e67304b0964c2bcfea1d56a23fcd87bd7ac13f3",
+      "matched": {
+        "JS/native": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        },
+        "JS/wasm": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        },
+        "native/wasm": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h14-s1400",
+      "observations": 51,
+      "observationsSha256": "26751f88b2b0b804b9549869057b032e4e1fb4b29f017989a30821ff2be61a28",
+      "matched": {
+        "JS/native": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        },
+        "JS/wasm": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        },
+        "native/wasm": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h2-s1400",
+      "observations": 59,
+      "observationsSha256": "21fca4a2007a8fef06a3eee596d6743bf5bdf2584cecfd7aa5e95b6a8ea0b1ec",
+      "matched": {
+        "JS/native": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "JS/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "native/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h3-s1400",
+      "observations": 59,
+      "observationsSha256": "ef15ab37a863b3db584570e3747ab1ac65497d81f33e2dab2a509034122af288",
+      "matched": {
+        "JS/native": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "JS/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "native/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h4-s1400",
+      "observations": 57,
+      "observationsSha256": "2e0789d68f86a13a25033a271540041967592fea1ae5b962e0cb1b26e17f3505",
+      "matched": {
+        "JS/native": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "JS/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "native/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h5-s1400",
+      "observations": 57,
+      "observationsSha256": "ae20ede0ca67ad06843a2ba5aed112b57cceb12dde25584c12ad81ec27a9459a",
+      "matched": {
+        "JS/native": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "JS/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "native/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h6-s1400",
+      "observations": 57,
+      "observationsSha256": "fdcc77a7e1249683545dc8074098cc359bd891ba4a539818df44fe658e182dab",
+      "matched": {
+        "JS/native": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "JS/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "native/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h7-s1400",
+      "observations": 57,
+      "observationsSha256": "1f22af4b509a252458c445509c5003854b17761d030ba9156caf843429cc1f50",
+      "matched": {
+        "JS/native": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "JS/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "native/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h8-s1400",
+      "observations": 57,
+      "observationsSha256": "ba315b648aba3b6462f1ae04a630a28a1e05fa471ce71938a499cb973fafc2e8",
+      "matched": {
+        "JS/native": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "JS/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "native/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-3p-5c-h9-s1400",
+      "observations": 57,
+      "observationsSha256": "f014f1310027f6ad1c3983e523f4bf7077dab2652ff717b8b75b19e08174fe4d",
+      "matched": {
+        "JS/native": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "JS/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "native/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h1-s1500",
+      "observations": 59,
+      "observationsSha256": "4a4cb4ea8acc47033affdad46f0ce96ef3de1be9d4966a0024890f5c86e71d0b",
+      "matched": {
+        "JS/native": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "JS/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        },
+        "native/wasm": {
+          "action": 59,
+          "reason": 59,
+          "beliefs": 59,
+          "chopMoved": 59,
+          "all": 59
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h10-s1500",
+      "observations": 58,
+      "observationsSha256": "a41144d70ba5dd4b8b661f27663bf06ac4fbf815b3f073154ba8b2983b7213a7",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h11-s1500",
+      "observations": 58,
+      "observationsSha256": "adc09d0ddc0c7c82882c619151cec8c1877e4ad8ba67d1f26ccbebe76bc9df26",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h13-s1500",
+      "observations": 58,
+      "observationsSha256": "f95f206f50aae8d385f75d43e49055e8b08fbcd1b0f48bdc357e85fa030cd933",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h14-s1500",
+      "observations": 57,
+      "observationsSha256": "224db97f2d662eb7c0e6898417d86682520cbbfba2d74c75321cc7b839b9106b",
+      "matched": {
+        "JS/native": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "JS/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "native/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h2-s1500",
+      "observations": 57,
+      "observationsSha256": "7fb085591217b487b1fd137e3766aa44d659d360eaa9e74db523612e4882da27",
+      "matched": {
+        "JS/native": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "JS/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "native/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h3-s1500",
+      "observations": 57,
+      "observationsSha256": "c6aa0f52ba2d45103a97493af752dcf9b14df0568b708cef014989214ba63587",
+      "matched": {
+        "JS/native": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "JS/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        },
+        "native/wasm": {
+          "action": 57,
+          "reason": 57,
+          "beliefs": 57,
+          "chopMoved": 57,
+          "all": 57
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h4-s1500",
+      "observations": 58,
+      "observationsSha256": "2f9d299ef7b94ac2879a7b390ad62a043549479cae76e27a421b03416309d32b",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h5-s1500",
+      "observations": 58,
+      "observationsSha256": "ecbbfd17667b1b8fd74ba6ad02b3399fa08e67ec92dbd58eb5a9e754daa5d2b6",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h6-s1500",
+      "observations": 58,
+      "observationsSha256": "e70212fa5d5b1090231513d1a432addafebe825aa5978940f3f0aa09b8054327",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h7-s1500",
+      "observations": 58,
+      "observationsSha256": "b5eea65411564579c6b2de15375ed62b508b9bd229d1a747055762ac5ef59d8d",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h8-s1500",
+      "observations": 58,
+      "observationsSha256": "8dd74cf892fd0c5d2559bb0a019ef5ed3783beee9f531b8e8d8679783304b6a8",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-4p-4c-h9-s1500",
+      "observations": 58,
+      "observationsSha256": "5c6a1ea30c646827814a4c20087207996769323ac3c3321101463b24410ed971",
+      "matched": {
+        "JS/native": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "JS/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        },
+        "native/wasm": {
+          "action": 58,
+          "reason": 58,
+          "beliefs": 58,
+          "chopMoved": 58,
+          "all": 58
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h1-s1600",
+      "observations": 53,
+      "observationsSha256": "dfa5c0d283f0fc8455fb618b9dbd4b663647e604d40548224eea7a0cf1f879c6",
+      "matched": {
+        "JS/native": {
+          "action": 53,
+          "reason": 53,
+          "beliefs": 53,
+          "chopMoved": 53,
+          "all": 53
+        },
+        "JS/wasm": {
+          "action": 53,
+          "reason": 53,
+          "beliefs": 53,
+          "chopMoved": 53,
+          "all": 53
+        },
+        "native/wasm": {
+          "action": 53,
+          "reason": 53,
+          "beliefs": 53,
+          "chopMoved": 53,
+          "all": 53
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h10-s1600",
+      "observations": 44,
+      "observationsSha256": "c0686639b08b1af15def5ae57d7abfbb1d195f408a02d19179bf0f9cc1e7efbf",
+      "matched": {
+        "JS/native": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "JS/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "native/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h11-s1600",
+      "observations": 50,
+      "observationsSha256": "02ec40aa45fbec1466d9da0fdbc42a4bdf3af6d2de3b28b3101d715ae9d66468",
+      "matched": {
+        "JS/native": {
+          "action": 50,
+          "reason": 50,
+          "beliefs": 50,
+          "chopMoved": 50,
+          "all": 50
+        },
+        "JS/wasm": {
+          "action": 50,
+          "reason": 50,
+          "beliefs": 50,
+          "chopMoved": 50,
+          "all": 50
+        },
+        "native/wasm": {
+          "action": 50,
+          "reason": 50,
+          "beliefs": 50,
+          "chopMoved": 50,
+          "all": 50
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h13-s1600",
+      "observations": 50,
+      "observationsSha256": "88907526380d8bab577d0d4459b797a6729cc8169646aa76366a747f1a5cc78e",
+      "matched": {
+        "JS/native": {
+          "action": 50,
+          "reason": 50,
+          "beliefs": 50,
+          "chopMoved": 50,
+          "all": 50
+        },
+        "JS/wasm": {
+          "action": 50,
+          "reason": 50,
+          "beliefs": 50,
+          "chopMoved": 50,
+          "all": 50
+        },
+        "native/wasm": {
+          "action": 50,
+          "reason": 50,
+          "beliefs": 50,
+          "chopMoved": 50,
+          "all": 50
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h14-s1600",
+      "observations": 50,
+      "observationsSha256": "fa55c5d27be204b93ff4316723c8ee63d60362fbde0c3f6e1c19cca6fe7eb417",
+      "matched": {
+        "JS/native": {
+          "action": 50,
+          "reason": 50,
+          "beliefs": 50,
+          "chopMoved": 50,
+          "all": 50
+        },
+        "JS/wasm": {
+          "action": 50,
+          "reason": 50,
+          "beliefs": 50,
+          "chopMoved": 50,
+          "all": 50
+        },
+        "native/wasm": {
+          "action": 50,
+          "reason": 50,
+          "beliefs": 50,
+          "chopMoved": 50,
+          "all": 50
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h2-s1600",
+      "observations": 51,
+      "observationsSha256": "8ff47aec07b94536eeb3e774aaaf0f365ccb5b359a8324cc2001f09ac5b3c938",
+      "matched": {
+        "JS/native": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        },
+        "JS/wasm": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        },
+        "native/wasm": {
+          "action": 51,
+          "reason": 51,
+          "beliefs": 51,
+          "chopMoved": 51,
+          "all": 51
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h3-s1600",
+      "observations": 52,
+      "observationsSha256": "69e7f945bf060ce1f459dd0087cdb1c4f7c9c6f7752df1cbee0ddbaf8930f8db",
+      "matched": {
+        "JS/native": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "JS/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "native/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h4-s1600",
+      "observations": 52,
+      "observationsSha256": "410619a49d2f737f57c8b1aec43360a9bbc45f2c3dc2540a715d855a5a404069",
+      "matched": {
+        "JS/native": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "JS/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "native/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h5-s1600",
+      "observations": 52,
+      "observationsSha256": "fe319750351cd43859fdfceed96c3c51d79ac4d26ca6a3e54978928247c6b00e",
+      "matched": {
+        "JS/native": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "JS/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "native/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h6-s1600",
+      "observations": 52,
+      "observationsSha256": "89152e2ca62682bf5d21d520c67a13f6a777174db4f9f05c4908c75b67784fd5",
+      "matched": {
+        "JS/native": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "JS/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "native/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h7-s1600",
+      "observations": 52,
+      "observationsSha256": "0f2e853ec0e76e74a8207708836c76ba564c86ad6fdbf4d8f1e7b6b1e846eb08",
+      "matched": {
+        "JS/native": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "JS/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        },
+        "native/wasm": {
+          "action": 52,
+          "reason": 52,
+          "beliefs": 52,
+          "chopMoved": 52,
+          "all": 52
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h8-s1600",
+      "observations": 44,
+      "observationsSha256": "1af6e28cb36b51475979a015b111739f9b1db516fb9ca58d88c9ae327068cd29",
+      "matched": {
+        "JS/native": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "JS/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "native/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "base-5p-4c-h9-s1600",
+      "observations": 44,
+      "observationsSha256": "0e2f68c9f96e183f48afb8c1e665bc5d06c0c3c76f6502954277f180de46e614",
+      "matched": {
+        "JS/native": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "JS/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "native/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h1-s1201",
+      "observations": 78,
+      "observationsSha256": "a83927eac0d8eb9bc2ec6591b2450c4a7750802292478e274bc80e860845f0a7",
+      "matched": {
+        "JS/native": {
+          "action": 78,
+          "reason": 78,
+          "beliefs": 78,
+          "chopMoved": 78,
+          "all": 78
+        },
+        "JS/wasm": {
+          "action": 78,
+          "reason": 78,
+          "beliefs": 78,
+          "chopMoved": 78,
+          "all": 78
+        },
+        "native/wasm": {
+          "action": 78,
+          "reason": 78,
+          "beliefs": 78,
+          "chopMoved": 78,
+          "all": 78
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h10-s1201",
+      "observations": 74,
+      "observationsSha256": "6735aa516c7c3f35aaf4198dc3352151b3b56db14b79fd840393a458e4732152",
+      "matched": {
+        "JS/native": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "JS/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "native/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h11-s1201",
+      "observations": 74,
+      "observationsSha256": "6a469d5a7674251ca292a084cc02c5eae83286ec6e74ecf8b4bc01312bfaf2f0",
+      "matched": {
+        "JS/native": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "JS/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "native/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h13-s1201",
+      "observations": 74,
+      "observationsSha256": "c3e95c8403f055d233b332ddfb404633f4b1912d9fa370f324f0271a3179c1fc",
+      "matched": {
+        "JS/native": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "JS/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "native/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h14-s1201",
+      "observations": 74,
+      "observationsSha256": "d376d51e27573bcce707cb89cbb2d0fd5ef60c71d206049c477f78fadd9fa32d",
+      "matched": {
+        "JS/native": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "JS/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "native/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h2-s1201",
+      "observations": 78,
+      "observationsSha256": "f7ffc771ffc2890e9b6f3da91ee57467e0282d2627624973610efd1866529cfa",
+      "matched": {
+        "JS/native": {
+          "action": 78,
+          "reason": 78,
+          "beliefs": 78,
+          "chopMoved": 78,
+          "all": 78
+        },
+        "JS/wasm": {
+          "action": 78,
+          "reason": 78,
+          "beliefs": 78,
+          "chopMoved": 78,
+          "all": 78
+        },
+        "native/wasm": {
+          "action": 78,
+          "reason": 78,
+          "beliefs": 78,
+          "chopMoved": 78,
+          "all": 78
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h3-s1201",
+      "observations": 80,
+      "observationsSha256": "f71d4047e4b4de77a8a1dfafd947427fa5e90c9c5966a0a5582227b7e710239b",
+      "matched": {
+        "JS/native": {
+          "action": 80,
+          "reason": 80,
+          "beliefs": 80,
+          "chopMoved": 80,
+          "all": 80
+        },
+        "JS/wasm": {
+          "action": 80,
+          "reason": 80,
+          "beliefs": 80,
+          "chopMoved": 80,
+          "all": 80
+        },
+        "native/wasm": {
+          "action": 80,
+          "reason": 80,
+          "beliefs": 80,
+          "chopMoved": 80,
+          "all": 80
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h4-s1201",
+      "observations": 64,
+      "observationsSha256": "3c02eed7352c10d801b8f69b603801d79c62b6dfb728c88fe15b49ada92135be",
+      "matched": {
+        "JS/native": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "JS/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "native/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h5-s1201",
+      "observations": 64,
+      "observationsSha256": "8c6afbe4d6f94deabd9557ccf02ab851d31f25c0f12069cb6dbf039f23f58be2",
+      "matched": {
+        "JS/native": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "JS/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "native/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h6-s1201",
+      "observations": 64,
+      "observationsSha256": "4a27044371983d4de1b3623538bdede3ead47376bc5def4d503a0990f2c4d34b",
+      "matched": {
+        "JS/native": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "JS/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        },
+        "native/wasm": {
+          "action": 64,
+          "reason": 64,
+          "beliefs": 64,
+          "chopMoved": 64,
+          "all": 64
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h7-s1201",
+      "observations": 86,
+      "observationsSha256": "3bdd1b1daa9311fb1438c0112a18ff1302bbf526f702324f8def9b2a4c17d303",
+      "matched": {
+        "JS/native": {
+          "action": 86,
+          "reason": 86,
+          "beliefs": 86,
+          "chopMoved": 86,
+          "all": 86
+        },
+        "JS/wasm": {
+          "action": 86,
+          "reason": 86,
+          "beliefs": 86,
+          "chopMoved": 86,
+          "all": 86
+        },
+        "native/wasm": {
+          "action": 86,
+          "reason": 86,
+          "beliefs": 86,
+          "chopMoved": 86,
+          "all": 86
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h8-s1201",
+      "observations": 86,
+      "observationsSha256": "a3e028276c303c7bdf1ff0644cd80bfa5b39b5a2a60740671a0378d86de4eac7",
+      "matched": {
+        "JS/native": {
+          "action": 86,
+          "reason": 86,
+          "beliefs": 86,
+          "chopMoved": 86,
+          "all": 86
+        },
+        "JS/wasm": {
+          "action": 86,
+          "reason": 86,
+          "beliefs": 86,
+          "chopMoved": 86,
+          "all": 86
+        },
+        "native/wasm": {
+          "action": 86,
+          "reason": 86,
+          "beliefs": 86,
+          "chopMoved": 86,
+          "all": 86
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-2p-5c-h9-s1201",
+      "observations": 74,
+      "observationsSha256": "a1017765c57959386d1d99c06739c8b7dcf6e530fe64ce3eb5df6eff97d8b6df",
+      "matched": {
+        "JS/native": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "JS/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "native/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h1-s1301",
+      "observations": 75,
+      "observationsSha256": "5dd5e2b3c1fa9bb0e86b20bd6e1ade749d87618577f1e805078c5dbfea56162c",
+      "matched": {
+        "JS/native": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "JS/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "native/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h10-s1301",
+      "observations": 71,
+      "observationsSha256": "681f3cf0b71b9b60e87e8639ae1c32c71bed83f753bfcc5e0b3c8597a521fff6",
+      "matched": {
+        "JS/native": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "JS/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "native/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h11-s1301",
+      "observations": 67,
+      "observationsSha256": "69018db9207f361023c5dcca1b6fe7d33c21b764829ffa6d3b8e9eed4c640844",
+      "matched": {
+        "JS/native": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "JS/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "native/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h13-s1301",
+      "observations": 67,
+      "observationsSha256": "6614587d996ab0020a5b1abf3ed8e6de98e6fd0370de1c87dfae810544faadab",
+      "matched": {
+        "JS/native": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "JS/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "native/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h14-s1301",
+      "observations": 67,
+      "observationsSha256": "37632945cbdb4d4292dc7e87699de123b85a69a8e3e27b48c9e8eca918a365ca",
+      "matched": {
+        "JS/native": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "JS/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        },
+        "native/wasm": {
+          "action": 67,
+          "reason": 67,
+          "beliefs": 67,
+          "chopMoved": 67,
+          "all": 67
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h2-s1301",
+      "observations": 75,
+      "observationsSha256": "58f488d2ee85ae562eddda784f16b0410bdffb30be74f50a8f4999a585c1ec66",
+      "matched": {
+        "JS/native": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "JS/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "native/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h3-s1301",
+      "observations": 75,
+      "observationsSha256": "c5dd5eef16b1e26bcabff8aca3d75be2b64a3a77f6773a658fa13dec4802768f",
+      "matched": {
+        "JS/native": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "JS/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "native/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h4-s1301",
+      "observations": 71,
+      "observationsSha256": "25f95a22435377224bf5975a6fac4b8d5a6c2ac6254e78b5d3cd3fbb275ab934",
+      "matched": {
+        "JS/native": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "JS/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "native/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h5-s1301",
+      "observations": 71,
+      "observationsSha256": "c2b8b751ebf66a2680d20434d37bf878bfb42302bbe6d3912f1981cf032e0d76",
+      "matched": {
+        "JS/native": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "JS/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "native/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h6-s1301",
+      "observations": 71,
+      "observationsSha256": "09aaebe8f1c871e580120d8dfef5c04a06a4febf58de3785637537764e3db633",
+      "matched": {
+        "JS/native": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "JS/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "native/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h7-s1301",
+      "observations": 71,
+      "observationsSha256": "c856020a933cb8121e24f28a46a0b41fbc826fef3479fc1ceee4e943e47cdcd5",
+      "matched": {
+        "JS/native": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "JS/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "native/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h8-s1301",
+      "observations": 71,
+      "observationsSha256": "98d588a99f1c7a0803dee64ceb11bd8071d35b90a38eb040ff3229ebc77946eb",
+      "matched": {
+        "JS/native": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "JS/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "native/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-4c-h9-s1301",
+      "observations": 71,
+      "observationsSha256": "43b43ff6a62341121fc65b478020f68995755adbc2e00b2957ce866cd6f92cf5",
+      "matched": {
+        "JS/native": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "JS/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "native/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h1-s1401",
+      "observations": 72,
+      "observationsSha256": "b04fbdb159db6d83c394159120614829523feafe5d4850a5acbe6f1872b026f5",
+      "matched": {
+        "JS/native": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "JS/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "native/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h10-s1401",
+      "observations": 68,
+      "observationsSha256": "c6bd186671772b92d103deaf0df398a11f8f64dfdf5d3d09f8a0d4737246e54c",
+      "matched": {
+        "JS/native": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        },
+        "JS/wasm": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        },
+        "native/wasm": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h11-s1401",
+      "observations": 69,
+      "observationsSha256": "4dbc04cbf68844d90d8175f6d40302c498fed701908445a6f8e84aeb1fa69535",
+      "matched": {
+        "JS/native": {
+          "action": 69,
+          "reason": 69,
+          "beliefs": 69,
+          "chopMoved": 69,
+          "all": 69
+        },
+        "JS/wasm": {
+          "action": 69,
+          "reason": 69,
+          "beliefs": 69,
+          "chopMoved": 69,
+          "all": 69
+        },
+        "native/wasm": {
+          "action": 69,
+          "reason": 69,
+          "beliefs": 69,
+          "chopMoved": 69,
+          "all": 69
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h13-s1401",
+      "observations": 69,
+      "observationsSha256": "70fb7f416a44e9636d0891a0651bd0b2576153c89e96e477a639c9584265bfef",
+      "matched": {
+        "JS/native": {
+          "action": 69,
+          "reason": 69,
+          "beliefs": 69,
+          "chopMoved": 69,
+          "all": 69
+        },
+        "JS/wasm": {
+          "action": 69,
+          "reason": 69,
+          "beliefs": 69,
+          "chopMoved": 69,
+          "all": 69
+        },
+        "native/wasm": {
+          "action": 69,
+          "reason": 69,
+          "beliefs": 69,
+          "chopMoved": 69,
+          "all": 69
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h14-s1401",
+      "observations": 68,
+      "observationsSha256": "1f658dd16839f169a00ccf6acce0e977e1408073ee65d3266969d1303e84090a",
+      "matched": {
+        "JS/native": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        },
+        "JS/wasm": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        },
+        "native/wasm": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h2-s1401",
+      "observations": 71,
+      "observationsSha256": "0ebcd4c57a958396cf02903c88869589e1e8c510146760d3406a49aef80ccb57",
+      "matched": {
+        "JS/native": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "JS/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "native/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h3-s1401",
+      "observations": 71,
+      "observationsSha256": "5138109104efeb1814fff4201b6fb05c6360f0f0ac9f97d76a699152d4cef25f",
+      "matched": {
+        "JS/native": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "JS/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        },
+        "native/wasm": {
+          "action": 71,
+          "reason": 71,
+          "beliefs": 71,
+          "chopMoved": 71,
+          "all": 71
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h4-s1401",
+      "observations": 72,
+      "observationsSha256": "47866f4352af8b9acbfc2b17b5635c854a27482e618acc31e13567ca5e2e1b20",
+      "matched": {
+        "JS/native": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "JS/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "native/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h5-s1401",
+      "observations": 72,
+      "observationsSha256": "d1ade67067eaba8a4d2c7cbb1574a681391e34ca9e83f201062af24ac9178da6",
+      "matched": {
+        "JS/native": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "JS/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "native/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h6-s1401",
+      "observations": 44,
+      "observationsSha256": "6279dae3473fc563a35df3a663126cd2f080c09f2f19771e2220238325a8dc6a",
+      "matched": {
+        "JS/native": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "JS/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "native/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h7-s1401",
+      "observations": 44,
+      "observationsSha256": "9384074510ff2c8d8c0eddcd617031e0124bc68fb4af0a1d4cc89c98665229cb",
+      "matched": {
+        "JS/native": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "JS/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "native/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h8-s1401",
+      "observations": 44,
+      "observationsSha256": "814f7cd42c9a8521f0359f462d401d025e6f0452796b01a6b31df2049ab60433",
+      "matched": {
+        "JS/native": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "JS/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        },
+        "native/wasm": {
+          "action": 44,
+          "reason": 44,
+          "beliefs": 44,
+          "chopMoved": 44,
+          "all": 44
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-3p-5c-h9-s1401",
+      "observations": 68,
+      "observationsSha256": "ec72c1a212c9156861708472d35e0a27969ba0473ccc0fa6e5fdef342d00f4f4",
+      "matched": {
+        "JS/native": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        },
+        "JS/wasm": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        },
+        "native/wasm": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h1-s1501",
+      "observations": 72,
+      "observationsSha256": "a7109421cf492bf32cf817e5683cd1534cb92dada621ed3085d09a636ab83de2",
+      "matched": {
+        "JS/native": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "JS/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "native/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h10-s1501",
+      "observations": 76,
+      "observationsSha256": "9aa7fa651bc83958f1046c126db7a4784d3a85b92b5e2012e675314e2426c06c",
+      "matched": {
+        "JS/native": {
+          "action": 76,
+          "reason": 76,
+          "beliefs": 76,
+          "chopMoved": 76,
+          "all": 76
+        },
+        "JS/wasm": {
+          "action": 76,
+          "reason": 76,
+          "beliefs": 76,
+          "chopMoved": 76,
+          "all": 76
+        },
+        "native/wasm": {
+          "action": 76,
+          "reason": 76,
+          "beliefs": 76,
+          "chopMoved": 76,
+          "all": 76
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h11-s1501",
+      "observations": 72,
+      "observationsSha256": "7cb80927aec0766c40421b700631e55b5b7636115246cc32c1d286f030f847ae",
+      "matched": {
+        "JS/native": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "JS/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "native/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h13-s1501",
+      "observations": 75,
+      "observationsSha256": "17fba4317a9a39b7c0ce4d2e982877b1947d50aeef9c08de7f96f0353dee60b0",
+      "matched": {
+        "JS/native": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "JS/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "native/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h14-s1501",
+      "observations": 74,
+      "observationsSha256": "835a5e89a2e5779522c74e09b30c578fe1c377ad11c4532a13170e233db6bf37",
+      "matched": {
+        "JS/native": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "JS/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        },
+        "native/wasm": {
+          "action": 74,
+          "reason": 74,
+          "beliefs": 74,
+          "chopMoved": 74,
+          "all": 74
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h2-s1501",
+      "observations": 72,
+      "observationsSha256": "607dbc3a8dd32dbe112b382f168482027571c9c869cc65aadcb2f7c2d69ff756",
+      "matched": {
+        "JS/native": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "JS/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "native/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h3-s1501",
+      "observations": 72,
+      "observationsSha256": "0e6c17209f7ce8f1536b83e380ca93992ce18b177adb954ea8b1466b8f4cc7ea",
+      "matched": {
+        "JS/native": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "JS/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        },
+        "native/wasm": {
+          "action": 72,
+          "reason": 72,
+          "beliefs": 72,
+          "chopMoved": 72,
+          "all": 72
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h4-s1501",
+      "observations": 75,
+      "observationsSha256": "414880e2161423a91ffce834a8c4b240bef4e01be83b4a447af7b82f290f38dd",
+      "matched": {
+        "JS/native": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "JS/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "native/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h5-s1501",
+      "observations": 75,
+      "observationsSha256": "26f594e2c292a3219d675d110de6fc080e07edaf9f53fa391abd879937d4ad3f",
+      "matched": {
+        "JS/native": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "JS/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "native/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h6-s1501",
+      "observations": 75,
+      "observationsSha256": "19bbb54513a086ace75c5229562ade00651d356ed39fe43b3c6b20b41007968c",
+      "matched": {
+        "JS/native": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "JS/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "native/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h7-s1501",
+      "observations": 75,
+      "observationsSha256": "eda9e4362009ca110f8439750fd18898fdfae2921d31a6f251ee3562aadbc04b",
+      "matched": {
+        "JS/native": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "JS/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "native/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h8-s1501",
+      "observations": 75,
+      "observationsSha256": "8914d565562effdc20a985e96119ba000f0628cac21e23e04ee17558fe560402",
+      "matched": {
+        "JS/native": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "JS/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        },
+        "native/wasm": {
+          "action": 75,
+          "reason": 75,
+          "beliefs": 75,
+          "chopMoved": 75,
+          "all": 75
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-4p-4c-h9-s1501",
+      "observations": 76,
+      "observationsSha256": "a447e5526ff9075b39fb694f578e85422a80427b34d2021abc40dd65427613df",
+      "matched": {
+        "JS/native": {
+          "action": 76,
+          "reason": 76,
+          "beliefs": 76,
+          "chopMoved": 76,
+          "all": 76
+        },
+        "JS/wasm": {
+          "action": 76,
+          "reason": 76,
+          "beliefs": 76,
+          "chopMoved": 76,
+          "all": 76
+        },
+        "native/wasm": {
+          "action": 76,
+          "reason": 76,
+          "beliefs": 76,
+          "chopMoved": 76,
+          "all": 76
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h1-s1601",
+      "observations": 65,
+      "observationsSha256": "b20f6465dca913ec30508c4ae6693032fcc87385bc60c2ac4f89d9cbfd40594c",
+      "matched": {
+        "JS/native": {
+          "action": 65,
+          "reason": 65,
+          "beliefs": 65,
+          "chopMoved": 65,
+          "all": 65
+        },
+        "JS/wasm": {
+          "action": 65,
+          "reason": 65,
+          "beliefs": 65,
+          "chopMoved": 65,
+          "all": 65
+        },
+        "native/wasm": {
+          "action": 65,
+          "reason": 65,
+          "beliefs": 65,
+          "chopMoved": 65,
+          "all": 65
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h10-s1601",
+      "observations": 66,
+      "observationsSha256": "65008012888d52b94be91da22f8b2de46914320df90e1181675bbc10c4e0aebe",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h11-s1601",
+      "observations": 66,
+      "observationsSha256": "5b245431527a01d5946047c9aee3e50c5d3c5b903ace4d0f2cd1e041a9467be9",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h13-s1601",
+      "observations": 66,
+      "observationsSha256": "e9b8aa2c07b449f12f58674af3ef59728ae4e57a5cc1ac38b2149544ba5af625",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h14-s1601",
+      "observations": 68,
+      "observationsSha256": "869f4b4564e7e80349459bf68f4adb10a0950da92fdfa24e344e21dbf2784b31",
+      "matched": {
+        "JS/native": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        },
+        "JS/wasm": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        },
+        "native/wasm": {
+          "action": 68,
+          "reason": 68,
+          "beliefs": 68,
+          "chopMoved": 68,
+          "all": 68
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h2-s1601",
+      "observations": 66,
+      "observationsSha256": "2a792a4872d8ec7ff67c9b9546afa170ee485d52880da3f5673de6d86082e5a1",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h3-s1601",
+      "observations": 66,
+      "observationsSha256": "634b7f34949b504317ab97ee10702cfa0e4d65cb20d2793d503f74f2abbcaf3e",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h4-s1601",
+      "observations": 65,
+      "observationsSha256": "dc4bdddfac3b28461d6c9e828e7176631be68eba1dfc4c3f37ca45a15ad6ae12",
+      "matched": {
+        "JS/native": {
+          "action": 65,
+          "reason": 65,
+          "beliefs": 65,
+          "chopMoved": 65,
+          "all": 65
+        },
+        "JS/wasm": {
+          "action": 65,
+          "reason": 65,
+          "beliefs": 65,
+          "chopMoved": 65,
+          "all": 65
+        },
+        "native/wasm": {
+          "action": 65,
+          "reason": 65,
+          "beliefs": 65,
+          "chopMoved": 65,
+          "all": 65
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h5-s1601",
+      "observations": 66,
+      "observationsSha256": "8d6a8eac073eccfa6fb2053c7cb41ad68eeb5f81147bc01ae0807a5b4d1a1d09",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h6-s1601",
+      "observations": 66,
+      "observationsSha256": "b848edb8308c2001936e4ab34b08ff71e97162fa86305b792a546660abb1f926",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h7-s1601",
+      "observations": 66,
+      "observationsSha256": "365710c65cd4e7a162b1158b59cf5b32ab463138bbfddd6b29af9c9037b814a5",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h8-s1601",
+      "observations": 66,
+      "observationsSha256": "d724714f91400ae7e6cd5ddfb0874d581aa81f2d94cd00f53f9d8bf02ba341f1",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    },
+    {
+      "game": "rainbow-5p-4c-h9-s1601",
+      "observations": 66,
+      "observationsSha256": "f131191bf5614b9f66e2c7cbe9da348c58bdaf888bcfbd1dd46764294ef3fa96",
+      "matched": {
+        "JS/native": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "JS/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        },
+        "native/wasm": {
+          "action": 66,
+          "reason": 66,
+          "beliefs": 66,
+          "chopMoved": 66,
+          "all": 66
+        }
+      },
+      "differences": []
+    }
+  ],
+  "packagedBrowserWorker": {
+    "method": "In a clean headless Chrome profile, served the downloaded worker, loader and WASM from a loopback HTTP server. The page posted one analyze request per pre-turn observation, with endgameBudgetMs 0, and separately compared action, reason, beliefs and chopMoved with the recorded JS result. Browser reproduction uses the worker-console recipe in b9d5de1-independent-games.json on these same 130 games.",
+    "turns": 8203,
+    "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "matched": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8203,
+      "chopMoved": 8203,
+      "all": 8203
+    },
+    "differences": []
+  }
+}

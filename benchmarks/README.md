@@ -1,5 +1,22 @@
 # Browser measurement, 12 December 2026
 
+## Browser results at 5e4dc19
+
+Chromium 152 on macOS 26.5.2, Apple M3 Pro, 12 logical CPUs, loaded the Linux release in a browser worker. Each engine saw the same position and physical decks, with a 30-second decision budget and 100 ms per simulated turn. Engine order alternated. Decision trials used fresh workers. Other verification jobs ran on this host.
+
+| Position | Engine | Median decision | First completed score, two trials | Completed in ten seconds |
+|---|---|---:|---:|---:|
+| Base H1 opening, 2 seats | JS | 33.5 ms | 929.8, 921.7 ms | 11, 11 |
+| Base H1 opening, 2 seats | WASM | 22.3 ms | 85.6, 59.7 ms | 114, 116 |
+| Base H5 empty deck, 4 seats | JS | 487.1 ms | 1,625.2, 1,628.0 ms | 6, 6 |
+| Base H5 empty deck, 4 seats | WASM | 50.5 ms | 114.8, 93.0 ms | 125, 126 |
+
+With the live 100 ms forecast budget, the first five opening scores were 16, 22, 12, 20, 17 in JS and 16, 23, 12, 20, 17 in WASM. All sampled final-round forecasts scored 18. The first populated React histogram appeared after 1,135.3, 539.6, 603.8 ms for JS and 243.9, 25.0, 32.1 ms for WASM. Each paired trial used the production sampler with the same seed and physical deal in both engines. Seat privacy in six independent games and the paired-action tests are described in the engine's [differential reports](../oracle/README.md).
+
+[Opening measurements](5e4dc19-opening.json) · [Final-round measurements](5e4dc19-last-round.json) · [First React histogram](5e4dc19-react-histogram.json) · [Downloadable build and corresponding source](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0)
+
+The Android 16 emulator was in use during acquisition. The iOS simulator was reserved for another project. Mobile-browser measurements remain open.
+
 ## Browser results at fc94818
 
 Chromium 152 ran the Linux CI WASM and the JS 1.12.0 worker on macOS 26.5.2, Apple M3 Pro, 12 logical CPUs. Trials alternated worker order, used the same seeded deals and ran while differential tests were active. The decision column gives the median of three fresh workers. The other columns retain both ten-second trials.

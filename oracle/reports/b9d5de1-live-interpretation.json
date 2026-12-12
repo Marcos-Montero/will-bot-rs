@@ -1,0 +1,776 @@
+{
+  "revision": "b9d5de1e3aee8b1546c94c77b08edf53ce79f34b",
+  "sameSourceBuildCheckedAgainst": "5e4dc19",
+  "sourceSha256": "1bde59df4455a1e4e8dcc02ecae8e5574476614b83818f691c09d846ed4a6fe0",
+  "referenceTree": "8e3f32ad6e2c3650a11b898bc65b73c3d7d22e25",
+  "corpusSha256": "81770426d1f4b9d26455a547dfdf7d56271cf469307598aacf24262720196ce0",
+  "nativeSha256": "4e0fe3782839a3c87db6339ee94287cc25702371b9057c9d3cddde1b7179e542",
+  "wasmSha256": "88b7a5f930478c93e6aa3880da9076a423986285474945592eae374f82786971",
+  "environment": {
+    "os": "darwin",
+    "release": "25.5.0",
+    "arch": "arm64",
+    "cpu": "Apple M3 Pro",
+    "node": "v26.5.1"
+  },
+  "games": 130,
+  "observations": 8203,
+  "searchBudgetMs": 30000,
+  "measurements": {
+    "fullRun": "All pre-turn observations from the 130 recorded synthetic games. Comparisons include all four fields. The endgame-audit report alone covers the 505 positions with a recorded JS endgame reason.",
+    "branchLabels": "Search means the solver returned an action (endgame-search or endgame-clue). Fallback identifies the ordinary H-Group branch which supplied the recorded action. The reason alone does not establish whether the solver timed out or found no win.",
+    "actionDifferenceReasons": "For action-and-reason differences the comparison log stores the first differing field. The independent clean rerun in b9d5de1-endgames.json supplies the returned reason after matching the physical action and budget.",
+    "deadlineProbes": "Direct upstream solve_game on pre-turn histories, using find_all_clues and find_all_discards. Only turns with a decision or reason difference were probed. Eight historical action differences and an already probed reason difference reuse the previous measured JS calls. The supplemental reason-only sample covers recorded differences in the first completed tables, using up to three concurrent low-priority processes on the local macOS host at the same 30,000 ms budget. Durations reflect the load at replay time. Unprobed turns are classified by returned reasons only. The absence of a demonstrated change outside the search branch does not rule out an independently unsolved position."
+  },
+  "pairs": {
+    "JS/native": {
+      "observations": 8203,
+      "allFieldsEqual": 8125,
+      "differentActions": 8,
+      "sameActionDifferentReason": 70,
+      "differentReasonTotal": 78,
+      "differencesInBeliefs": 0,
+      "differencesInChopMoves": 0,
+      "branchCounts": [
+        {
+          "left": "Fallback",
+          "right": "Search",
+          "difference": "actionAndReason",
+          "observations": 8
+        },
+        {
+          "left": "Fallback",
+          "right": "Search",
+          "difference": "reasonOnly",
+          "observations": 70
+        }
+      ],
+      "branchTransitions": [
+        {
+          "from": "chop",
+          "to": "endgame-clue",
+          "observations": 4
+        },
+        {
+          "from": "chop",
+          "to": "endgame-search",
+          "observations": 8
+        },
+        {
+          "from": "efficient-clue",
+          "to": "endgame-clue",
+          "observations": 29
+        },
+        {
+          "from": "finesse-play",
+          "to": "endgame-search",
+          "observations": 1
+        },
+        {
+          "from": "five",
+          "to": "endgame-clue",
+          "observations": 2
+        },
+        {
+          "from": "five",
+          "to": "endgame-search",
+          "observations": 15
+        },
+        {
+          "from": "inferred-play",
+          "to": "endgame-search",
+          "observations": 8
+        },
+        {
+          "from": "priority-play",
+          "to": "endgame-clue",
+          "observations": 2
+        },
+        {
+          "from": "priority-play",
+          "to": "endgame-search",
+          "observations": 8
+        },
+        {
+          "from": "trash",
+          "to": "endgame-search",
+          "observations": 1
+        }
+      ]
+    },
+    "JS/wasm": {
+      "observations": 8203,
+      "allFieldsEqual": 8125,
+      "differentActions": 8,
+      "sameActionDifferentReason": 70,
+      "differentReasonTotal": 78,
+      "differencesInBeliefs": 0,
+      "differencesInChopMoves": 0,
+      "branchCounts": [
+        {
+          "left": "Fallback",
+          "right": "Search",
+          "difference": "actionAndReason",
+          "observations": 8
+        },
+        {
+          "left": "Fallback",
+          "right": "Search",
+          "difference": "reasonOnly",
+          "observations": 70
+        }
+      ],
+      "branchTransitions": [
+        {
+          "from": "chop",
+          "to": "endgame-clue",
+          "observations": 4
+        },
+        {
+          "from": "chop",
+          "to": "endgame-search",
+          "observations": 8
+        },
+        {
+          "from": "efficient-clue",
+          "to": "endgame-clue",
+          "observations": 29
+        },
+        {
+          "from": "finesse-play",
+          "to": "endgame-search",
+          "observations": 1
+        },
+        {
+          "from": "five",
+          "to": "endgame-clue",
+          "observations": 2
+        },
+        {
+          "from": "five",
+          "to": "endgame-search",
+          "observations": 15
+        },
+        {
+          "from": "inferred-play",
+          "to": "endgame-search",
+          "observations": 8
+        },
+        {
+          "from": "priority-play",
+          "to": "endgame-clue",
+          "observations": 2
+        },
+        {
+          "from": "priority-play",
+          "to": "endgame-search",
+          "observations": 8
+        },
+        {
+          "from": "trash",
+          "to": "endgame-search",
+          "observations": 1
+        }
+      ]
+    },
+    "native/wasm": {
+      "observations": 8203,
+      "allFieldsEqual": 8203,
+      "differentActions": 0,
+      "sameActionDifferentReason": 0,
+      "differentReasonTotal": 0,
+      "differencesInBeliefs": 0,
+      "differencesInChopMoves": 0,
+      "branchCounts": [],
+      "branchTransitions": []
+    }
+  },
+  "distinctAffectedObservations": 78,
+  "separateDirectJsSolverOutcomes": {
+    "notIndividuallyProbed": 63,
+    "timed out": 15
+  },
+  "compiledTargetReasonDifferences": {},
+  "expiredDeadlineControl": {
+    "file": "b9d5de1-expired-deadline.json",
+    "allFieldsEqualAcrossAllThreeEngines": 8203
+  },
+  "directJsSolverEvidence": [
+    {
+      "id": "base-2p-5c-h3-s1200-t57",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30006.17
+    },
+    {
+      "id": "base-4p-4c-h1-s1500-t48",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30023.5
+    },
+    {
+      "id": "base-4p-4c-h2-s1500-t47",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30019.7
+    },
+    {
+      "id": "base-4p-4c-h3-s1500-t47",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30029.1
+    },
+    {
+      "id": "base-4p-4c-h4-s1500-t46",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30084.4
+    },
+    {
+      "id": "base-4p-4c-h4-s1500-t47",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30024.3
+    },
+    {
+      "id": "base-4p-4c-h5-s1500-t46",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30080.0
+    },
+    {
+      "id": "base-4p-4c-h5-s1500-t47",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h1-s1600-t40",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h1-s1600-t43",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h10-s1600-t40",
+      "recordedJsReason": "inferred-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h10-s1600-t41",
+      "recordedJsReason": "inferred-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h2-s1600-t42",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h3-s1600-t41",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h3-s1600-t42",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h4-s1600-t41",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30057.81
+    },
+    {
+      "id": "base-5p-4c-h4-s1600-t42",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h5-s1600-t41",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h5-s1600-t42",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h6-s1600-t41",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h6-s1600-t42",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h6-s1600-t43",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h7-s1600-t41",
+      "recordedJsReason": "inferred-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h7-s1600-t42",
+      "recordedJsReason": "trash",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h8-s1600-t40",
+      "recordedJsReason": "inferred-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h8-s1600-t41",
+      "recordedJsReason": "inferred-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h9-s1600-t40",
+      "recordedJsReason": "inferred-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "base-5p-4c-h9-s1600-t41",
+      "recordedJsReason": "inferred-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-2p-5c-h7-s1201-t76",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30005.09
+    },
+    {
+      "id": "rainbow-2p-5c-h7-s1201-t79",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-2p-5c-h8-s1201-t76",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30003.11
+    },
+    {
+      "id": "rainbow-2p-5c-h8-s1201-t79",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-3p-5c-h1-s1401-t63",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-3p-5c-h2-s1401-t63",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-3p-5c-h2-s1401-t64",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-3p-5c-h3-s1401-t63",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-3p-5c-h3-s1401-t64",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-3p-5c-h4-s1401-t63",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30092.52
+    },
+    {
+      "id": "rainbow-3p-5c-h5-s1401-t63",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30015.94
+    },
+    {
+      "id": "rainbow-4p-4c-h13-s1501-t62",
+      "recordedJsReason": "finesse-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h13-s1501-t63",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h14-s1501-t63",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h14-s1501-t64",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h2-s1501-t62",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h3-s1501-t62",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h4-s1501-t64",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h4-s1501-t65",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h5-s1501-t64",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h5-s1501-t65",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h6-s1501-t64",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h6-s1501-t65",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h7-s1501-t64",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h7-s1501-t65",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h8-s1501-t64",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-4p-4c-h8-s1501-t65",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h1-s1601-t56",
+      "recordedJsReason": "chop",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30016.57
+    },
+    {
+      "id": "rainbow-5p-4c-h10-s1601-t56",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h10-s1601-t57",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h11-s1601-t56",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h11-s1601-t57",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h13-s1601-t56",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h13-s1601-t57",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h14-s1601-t56",
+      "recordedJsReason": "inferred-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h14-s1601-t57",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h2-s1601-t54",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30043.75
+    },
+    {
+      "id": "rainbow-5p-4c-h3-s1601-t54",
+      "recordedJsReason": "priority-play",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "endgameBudgetMs": 30000,
+      "outcome": "timed out",
+      "elapsedMs": 30018.1
+    },
+    {
+      "id": "rainbow-5p-4c-h4-s1601-t55",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h4-s1601-t56",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h5-s1601-t56",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h5-s1601-t57",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h6-s1601-t56",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h6-s1601-t57",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h7-s1601-t56",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h7-s1601-t57",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h8-s1601-t56",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h8-s1601-t57",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h9-s1601-t56",
+      "recordedJsReason": "five",
+      "differingNativeReason": "endgame-search",
+      "differingWasmReason": "endgame-search",
+      "outcome": "notIndividuallyProbed"
+    },
+    {
+      "id": "rainbow-5p-4c-h9-s1601-t57",
+      "recordedJsReason": "efficient-clue",
+      "differingNativeReason": "endgame-clue",
+      "differingWasmReason": "endgame-clue",
+      "outcome": "notIndividuallyProbed"
+    }
+  ]
+}
