@@ -14,6 +14,8 @@ The last command checks each combination of 13 supported levels, 2 variants, and
 
 The CLI reports exact equality of the action including physical order, the explanation branch and the actor's possible and inferred masks for every live card, along with the common chop-moved orders. Mask bit `5*suitIndex + rank - 1` identifies one suit and rank. JS, native and WASM each receive the same input. A mismatch or engine error exits nonzero. Add `--equivalence` to require cross-target equivalence only. This still prints all JS disagreements and rejects errors on either compiled target. Use `--dump` to emit each observation together with its JS expectations as NDJSON. The suite compares the actual chosen move even in tied positions. A different move alone does not establish a tie. Search-budget-dependent decisions need a separate timing investigation before attributing the difference to a timeout.
 
+A dump created with `--budget` stores that deadline on each observation. Passing the dump to `--input` reuses both the reference result and its recorded budget. Supplying `--budget` explicitly recomputes the JS reference. Older dumps without that field use the live deadline.
+
 ```sh
 node oracle/compare.mjs --filter blue-four --dump
 node oracle/compare.mjs --filter empty-deck --native target/release/will-bot
@@ -48,6 +50,10 @@ reason codes, private belief snapshots and common chop moves.
 [Revision d5183e5 on all 130 games](reports/d5183e5-full-games.json) matched the JS reference on 8,097 of 8,203 actions, 8,050 explanations, 7,813 complete sets of private beliefs, and 8,060 chop-move lists. Native and WASM agreed on all four fields in all 8,203 observations. The [independent second-seed audit](reports/d5183e5-second-seed.json) covers another 2,043 observations.
 
 [Revision fc94818 on all 130 games](reports/fc94818-full-games.json) reproduced 8,141 JS actions, 8,078 explanations, 7,959 private belief snapshots, and 8,142 chop-move lists on native. WASM reproduced 8,141 actions and 8,078 explanations. In 47 complete games, every field matched for every turn on all three engines.
+
+[Revision 6d6bcfe on all 130 complete games](reports/6d6bcfe-full-games.json) reproduced 8,160 of 8,203 JS physical actions on both targets, with 8,031 private belief snapshots and 8,185 chop-move lists. Native reproduced 8,096 JS explanations and WASM reproduced 8,100. Both compiled targets selected the same action and formed the same beliefs in every turn. Their live search reasons differed on four turns.
+
+[Revision 4e28168 on the second seed](reports/4e28168-second-seed.json) reproduced all 2,043 JS actions, reasons and chop lists on both targets. Twenty-three Rainbow observations retained a private inference discrepancy. The two compiled targets agreed on all fields for every observation.
 
 [Replaying the 137 affected turns](reports/fc94818-deadline-rerun.json) with an expired endgame deadline reproduced the same action and reason on both compiled targets for every turn. Of the 62 live JS action differences, seven disappeared and 55 persisted. Of the 125 live JS explanation differences, 74 disappeared and 51 persisted. All observed belief and chop differences persisted. The report lists each synthetic turn ID. For example, to replay these IDs from a combined seed-1200 NDJSON cache:
 

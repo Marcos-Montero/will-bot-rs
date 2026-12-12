@@ -28,6 +28,25 @@ if (values.wasm) {
   engines.push(["wasm", request => engine.decide(request)]);
 }
 
+// A table advances only as far as the furthest named turn. Both targets must
+// see the same JS trajectory, including any search that finished at its deadline.
+const tables = new Map();
+async function* tableCases({filter, turns, seed = 1200}) {
+  const key = JSON.stringify([filter, seed]);
+  if (!tables.has(key)) {
+    tables.set(key, { rows: [], source: cases({ matrix: true, seed, filter, turns: Infinity }) });
+  }
+  const { rows, source } = tables.get(key);
+  for (let turn = 0; turn < turns; turn++) {
+    if (turn === rows.length) {
+      const row = await source.next();
+      if (row.done) break;
+      rows.push(row.value);
+    }
+    yield rows[turn];
+  }
+}
+
 for (const [name, run] of engines) {
   for (const { label, observation, order, inference } of conventionCases()) {
     const expected = await reference(observation);
@@ -81,7 +100,9 @@ for (const [name, run] of engines) {
     // Replayed refusals can demonstrate an earlier focus, or retain an
     // earlier public reveal while a later clue reinterprets a hidden layer.
     ["base-5p-4c-h5-s1600", [16, 25, 30]],
-    ["rainbow-4p-4c-h9-s1501", [46]],
+    ["rainbow-4p-4c-h9-s1501", [45, 46, 49]],
+    // Refusing a visible bluff releases the playable focus immediately.
+    ["rainbow-4p-4c-h13-s1501", [28]],
     ["base-5p-4c-h1-s8117", [12], 7717],
     // Prior connecting plays advance the giver’s inferred copy counts.
     ["base-5p-4c-h5-s8117", [7, 10], 7717],
@@ -119,10 +140,10 @@ for (const [name, run] of engines) {
     // A tempo clue protects a useful chop when the next chop is trash.
     // Later a known purple 2 is shared with the actor. The target can
     // also read a rank 5 through the giver's privately identifiable 4.
-    ["rainbow-3p-5c-h14-s1401", [25, 32, 35, 41, 42, 43]],
+    ["rainbow-3p-5c-h14-s1401", [25, 32, 35, 41, 42, 43, 54]],
     // A previous gentleman's discard can still be layered, blocking a
     // fresh bluff. A literal chop save cannot double as a trash finesse.
-    ["rainbow-5p-4c-h14-s1601", [20, 37, 41, 44, 49]],
+    ["rainbow-5p-4c-h14-s1601", [20, 37, 41, 44, 49, 55]],
     // A playable finesse can wait for an alternative that still requires
     // another seat's yellow 2. Playing its own blind slot can then be a bluff.
     ["base-3p-4c-h11-s1300", [18, 21, 22, 23, 24, 26, 27, 28, 29, 32]],
@@ -158,8 +179,8 @@ for (const [name, run] of engines) {
     ["rainbow-3p-4c-h11-s1301", [36, 39, 42, 43, 45, 50, 52, 53]],
   ]) {
     const pending = new Set(checkpoints);
-    for await (const {id, observation, expected} of cases({
-      matrix:true, seed, filter:prefix, turns:Math.max(...checkpoints) + 1,
+    for await (const {id, observation, expected} of tableCases({
+       seed, filter:prefix, turns:Math.max(...checkpoints) + 1,
     })) {
       if (!pending.delete(Number(id.split("-t").at(-1)))) continue;
       const label = name + " " + id;
@@ -173,7 +194,7 @@ for (const [name, run] of engines) {
   // hand to connect a rank-two focus. A subsequent legal rank-four clue
   // can layer through the recipient's visible cards.
   const layeredTurns = new Set([2, 3, 5, 6, 9, 10, 11, 13, 16, 19]);
-  for await (const row of cases({matrix:true, seed:32602, filter:"base-3p-4c-h5-", turns:20})) {
+  for await (const row of tableCases({ seed:32602, filter:"base-3p-4c-h5-", turns:20})) {
     const turn = Number(row.id.split("-t").at(-1));
     if (!layeredTurns.delete(turn)) continue;
     if (turn === 2) {
@@ -190,7 +211,7 @@ for (const [name, run] of engines) {
   // A demonstrated blue 2 cannot provide rainbow 1 as a private prompt.
   // Later the giver can see both alternative fours are already saved.
   const rainbowTurns = new Set([3, 43]);
-  for await (const row of cases({matrix:true, seed:32602, filter:"rainbow-4p-4c-h11-", turns:44})) {
+  for await (const row of tableCases({ seed:32602, filter:"rainbow-4p-4c-h11-", turns:44})) {
     if (!rainbowTurns.delete(Number(row.id.split("-t").at(-1)))) continue;
     assert.deepEqual(run({op:"inspect",observation:row.observation}).beliefs, row.expected.beliefs, name + " " + row.id);
     assert.deepEqual(run(row.observation), {action:row.expected.action,reason:row.expected.reason}, name + " " + row.id);
@@ -209,17 +230,32 @@ for (const [name, run] of engines) {
     ["rainbow-5p-4c-h7-s1601", 38, {type:2,target:4,value:0}, "generation-save"],
     ["base-2p-5c-h5-s1200", 37, {type:1,target:29}, "low-token-trash", 5],
     ["base-2p-5c-h10-s1200", 39, {type:1,target:27}, "sarcastic-discard", 4],
-    // At H1 the other play has released the hypothetical purple finesse.
-    // At H14 the genuine blue finesse still has three competing interpretations.
+    ["base-5p-4c-h1-s1600", 23, {type:2,target:2,value:2}, "alternative-save"],
+    // A trash push with eight tokens can be a locked-hand stall.
+    ["rainbow-2p-5c-h14-s1201", 65, {type:2,target:0,value:1}, "full-tokens"],
+    ["rainbow-2p-5c-h14-s1201", 68, {type:2,target:1,value:2}, "full-tokens"],
+    // A visible bluff is simpler than a self-finesse; a duplicate chop can be moved.
+    ["base-3p-4c-h11-s1300", 16, {type:2,target:2,value:1}, "efficient-clue"],
+    ["base-3p-5c-h10-s1400", 37, {type:2,target:2,value:0}, "alternative-save"],
+    // A replayed public reveal supplies the first layer of a gentleman's discard.
+    ["base-2p-5c-h10-s1200", 34, {type:0,target:21}, "inferred-play"],
+    // The prospective giver already sees the alternative yellow 2 saved.
+    ["base-3p-4c-h5-s1300", 29, {type:3,target:1,value:2}, "efficient-clue"],
+    // A third seat cannot distinguish the prompt in the alternative to this stall.
+    ["base-3p-4c-h13-s1300", 19, {type:2,target:2,value:2}, "efficient-clue"],
+    // Two visible external finesses keep the rank clue less precise than green.
+    ["base-5p-4c-h2-s1600", 22, {type:2,target:1,value:2}, "finesse-clue"],
     // A visible prompt supplies rainbow 4 after the already known rainbow 3.
     ["rainbow-4p-4c-h2-s1501", 60, {type:3,target:3,value:4}, "efficient-clue"],
+    // At H1 the other play has released the hypothetical purple finesse.
+    // At H14 the genuine blue finesse still has three competing interpretations.
     ["rainbow-4p-4c-h1-s1501", 9, {type:3,target:0,value:5}, "early-save"],
     ["base-4p-4c-h14-s1500", 12, {type:3,target:1,value:5}, "save"],
     // The obvious duplicate is already needed by two symmetric prompt chains.
     ["rainbow-4p-4c-h5-s1501", 41, {type:3,target:2,value:5}, "save"],
   ]) {
     let checked = false;
-    for await (const row of cases({matrix:true, filter:prefix, turns:turn + 1})) {
+    for await (const row of tableCases({ filter:prefix, turns:turn + 1})) {
       if (row.id !== prefix + "-t" + turn) continue;
       assert.deepEqual({action:row.expected.action, reason:row.expected.reason}, {action,reason}, "JS " + row.id);
       if (blueRank !== undefined) {

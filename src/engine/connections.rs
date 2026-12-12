@@ -151,6 +151,7 @@ struct SubstitutedPlay {
 
 #[derive(Clone, Default, Debug)]
 pub struct Connections {
+    pub(super) intentional_discard: Option<usize>,
     waiting: Vec<Waiting>,
     chains: Vec<Chain>,
     important_turn: Option<usize>,
@@ -163,6 +164,27 @@ pub struct Connections {
 }
 
 impl Connections {
+    /// Reactors whose private hand could hide why an alternative clue works.
+    /// The literal clue may already rule out a formerly available connection.
+    pub(super) fn stall_reactors(&self, literal: &Game) -> u8 {
+        self.chains
+            .iter()
+            .filter(|chain| {
+                chain.turn == literal.state.turn
+                    && chain.steps.iter().all(|step| {
+                        !step
+                            .identities()
+                            .intersect(literal.common.thoughts[step.order].possible)
+                            .is_empty()
+                    })
+            })
+            .flat_map(|chain| &chain.steps)
+            .filter(|step| !matches!(step.kind, Kind::Known))
+            .fold(0, |seats, step| {
+                seats | (1 << literal.state.deck[step.order].owner)
+            })
+    }
+
     pub(super) fn record(
         &mut self,
         state: &State,
@@ -530,7 +552,13 @@ impl Connections {
         }
     }
 
-    fn advance_chains(&mut self, state: &State, thoughts: &[Thought], event: &Event) {
+    fn advance_chains(
+        &mut self,
+        state: &State,
+        thoughts: &[Thought],
+        event: &Event,
+        ambiguous_prompt: bool,
+    ) {
         if let Event::Play {
             order,
             suit_index,
@@ -552,11 +580,11 @@ impl Connections {
                         .fold(0u64, |set, (order, _)| set | (1 << order));
                     self.played_alternatives.push((chain.focus, orders));
                 }
-                if matches!(step.kind, Kind::Bluff(_) | Kind::Finesse(_) | Kind::Hidden)
-                    && !state.deck[order].clued
-                    && step.order == order
-                    && step.accepts(face)
-                {
+                let confirms =
+                    matches!(step.kind, Kind::Bluff(_) | Kind::Finesse(_) | Kind::Hidden)
+                        && !state.deck[order].clued
+                        || state.level < 5 && matches!(step.kind, Kind::Prompt) && ambiguous_prompt;
+                if confirms && step.order == order && step.accepts(face) {
                     let ids = IdentitySet::singleton(chain.inference);
                     if let Some((_, set)) = self
                         .demonstrated_focus
@@ -717,9 +745,17 @@ impl Connections {
         else {
             return;
         };
+        let mut removed = Vec::new();
         for (focus, alternatives) in self.demonstrated_focus.drain(..) {
-            self.chains
-                .retain(|chain| chain.focus != focus || alternatives.contains(chain.inference));
+            // Releasing an excluded interpretation also restores the notes on
+            // its remaining connecting cards when the route was genuine.
+            self.chains.retain(|chain| {
+                let keep = chain.focus != focus || alternatives.contains(chain.inference);
+                if !keep {
+                    removed.push(chain.clone());
+                }
+                keep
+            });
             let t = &mut common[focus];
             let literal = state.deck[focus]
                 .identity
@@ -775,7 +811,6 @@ impl Connections {
             .map(|chain| self.deferred_by_unplayable(state, chain, previous, last))
             .collect();
         let mut deferred = hesitation.into_iter().zip(delayed);
-        let mut removed = Vec::new();
         self.chains.retain_mut(|c| {
             let (may_hesitate, unplayable_meaning) = deferred.next().unwrap();
             let first = c.steps[0];
@@ -786,7 +821,7 @@ impl Connections {
                         .intersect(step.identities())
                         .is_empty()
                 });
-            let skipped_finesse = c.symmetric
+            let skipped_finesse = (c.symmetric || matches!(first.kind, Kind::Bluff(_)))
                 && previous == state.seat
                 && matches!(last, Some(Event::Play { order, .. }) if *order != first.order
                 && common[*order].finesse.is_none_or(|played_index| {
@@ -795,8 +830,14 @@ impl Connections {
                             || played_index == expected_index && !common[first.order].hidden
                     })
                 }));
+            // Observers can reject a symmetric bluff when its visible
+            // responder keeps the playable card and discards instead.
+            let external_bluff = previous != state.seat
+                && c.symmetric
+                && matches!(first.kind, Kind::Bluff(_))
+                && matches!(last, Some(Event::Discard { failed: false, .. }));
             let remove = impossible
-                || (refused || skipped_finesse)
+                || (refused || skipped_finesse || external_bluff)
                     && !may_hesitate
                     && !unplayable_meaning
                     && !(state.level >= 5
@@ -904,8 +945,9 @@ impl Connections {
         event: &Event,
         focus: Option<(usize, bool, bool)>,
         demonstrated_chains: &[(usize, Identity)],
+        ambiguous_prompt: bool,
     ) {
-        self.advance_chains(state, thoughts, event);
+        self.advance_chains(state, thoughts, event, ambiguous_prompt);
         match (event, focus) {
             (
                 Event::Clue {
@@ -998,6 +1040,16 @@ impl Connections {
                         return true;
                     }
                     if !w.played {
+                        // The public interpretation can defer this connector when
+                        // the reacting seat plays an older finesse first.
+                        if self.chains.iter().any(|chain| {
+                            !chain.symmetric
+                                && chain.focus == w.focus
+                                && chain.inference == w.inference
+                                && chain.steps.first().is_some_and(|s| s.order == w.connector)
+                        }) {
+                            return true;
+                        }
                         let t = &mut thoughts[w.focus];
                         t.inferred = t.inferred.subtract(IdentitySet::singleton(w.inference));
                     }
@@ -1391,10 +1443,15 @@ pub(super) fn refused_revisions(
         // the focus or still owes a play further along the same route.
         let involves_us = s.deck[chain.focus].owner == s.seat
             || chain.steps.iter().any(|c| s.deck[c.order].owner == s.seat);
+        // A useful clue can defer a prompt. An ordinary discard refuses
+        // it, unless its own explicit convention accounts for the action.
+        let refused_prompt = matches!(step.kind, Kind::Prompt | Kind::HiddenPrompt)
+            && matches!(last, Some(Event::Discard { order, failed: false, .. }) if game.connections.intentional_discard != Some(*order));
         if chain.symmetric && !involves_us
             || chain.turn >= s.turn
             || s.deck[step.order].owner != actor
-            || !matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+            || !(matches!(step.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+                || refused_prompt)
             || !s.is_playable(step.id)
             || game.common.thoughts[step.order].focused
             || game.level >= 5 && game.common.older_queued_finesse(s, step.order)

@@ -98,14 +98,25 @@ pub(super) fn distribution(
 }
 
 pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
-    evaluate_mode(game, target, clue, false)
+    evaluate_mode(game, target, clue, None).map(|(clue, _)| clue)
 }
 
-pub(super) fn evaluate_for_stall(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
-    evaluate_mode(game, target, clue, true)
+pub(super) fn evaluate_for_stall(
+    game: &Game,
+    target: usize,
+    clue: Clue,
+    literal: &Game,
+) -> Option<(Candidate, u8)> {
+    evaluate_mode(game, target, clue, Some(literal))
 }
 
-fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<Candidate> {
+fn evaluate_mode(
+    game: &Game,
+    target: usize,
+    clue: Clue,
+    literal: Option<&Game>,
+) -> Option<(Candidate, u8)> {
+    let stall = literal.is_some();
     let s = &game.state;
     let list = s.touched(target, clue);
     let focus = game.focus(target, &list, clue)?;
@@ -192,7 +203,7 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
                         .and_then(|o| {
                             s.deck[o]
                                 .identity
-                                .map(|id| super::play_order::value_for(game, view, id, o))
+                                .map(|id| super::play_order::value_for(&after, view, id, o))
                         })
                         .unwrap_or(4),
                 )
@@ -314,13 +325,7 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
         .filter(|&o| after.common.thoughts[o].chop_moved && !game.common.thoughts[o].chop_moved)
         .collect();
     let retouch_cm = moved && list.iter().all(|&o| s.deck[o].clued);
-    let cm_save = moved
-        && !retouch_cm
-        && chop.is_some_and(|o| {
-            s.deck[o]
-                .identity
-                .is_some_and(|id| card_value(game, id, o) > 0)
-        });
+    let cm_save = moved && !retouch_cm && chop.is_some();
     let mut tempo_chop = false;
     if retouch_cm {
         if !safe {
@@ -397,6 +402,9 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
             && next_chop_value > card_value(game, old, o);
         if !saved_elsewhere(o)
             && !s.is_basic_trash(old)
+            && !cm_orders
+                .iter()
+                .any(|&n| n != o && s.deck[n].identity == Some(old))
             && !worse_chop
             && saved_trash <= (cm_orders.len() - saved_trash).min(1)
         {
@@ -406,7 +414,14 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
                         * f64::from(
                             cm_orders
                                 .iter()
-                                .map(|&n| card_value(game, s.deck[n].identity.unwrap(), n))
+                                .map(|&n| {
+                                    super::play_order::value_for(
+                                        game,
+                                        &after.common,
+                                        s.deck[n].identity.unwrap(),
+                                        n,
+                                    )
+                                })
                                 .sum::<i16>(),
                         )
                     - 0.5 * saved_trash as f64
@@ -481,7 +496,7 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
     } else {
         false
     };
-    Some(Candidate {
+    let candidate = Candidate {
         score,
         defer,
         avoidable_dupe,
@@ -511,7 +526,9 @@ fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<
         focus,
         bad,
         stall_five,
-    })
+    };
+    let reactors = literal.map_or(0, |view| after.connections.stall_reactors(view));
+    Some((candidate, reactors))
 }
 
 struct ResultCounts {

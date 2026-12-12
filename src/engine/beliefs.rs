@@ -299,8 +299,13 @@ impl Game {
             } if *target < self.state.hands.len()
                 && list.iter().all(|&o| o < self.thoughts.len()) =>
             {
-                self.focus(*target, list, *clue)
-                    .map(|o| (o, self.chop(*target) == Some(o), self.state.deck[o].clued))
+                self.focus(*target, list, *clue).map(|o| {
+                    (
+                        o,
+                        self.chop(*target).is_some_and(|chop| list.contains(&chop)),
+                        self.state.deck[o].clued,
+                    )
+                })
             }
             _ => None,
         };
@@ -672,12 +677,15 @@ impl Game {
         ) {
             self.pending_demonstrations = self.connections.demonstrated_on_play(&self.state, event);
         }
+        let ambiguous_prompt =
+            matches!(event, Event::Play { order, .. } if old_common[*order].possible.len() > 1);
         self.connections.update(
             &self.state,
             &mut self.thoughts,
             event,
             focused,
             &self.pending_demonstrations,
+            ambiguous_prompt,
         );
         self.players[self.state.seat]
             .thoughts
@@ -859,7 +867,18 @@ impl Game {
                 matched = IdentitySet(0);
             }
         }
-        self.last_clue_matches = face.is_none_or(|id| matched.contains(id)) && !matched.is_empty();
+        // A direct clue to our previously bluffed card can resolve as a play
+        // even when its interpretation contradicts every old bluff inference.
+        // resolve_clue preserves that empty intersection in the shared notes.
+        let contradicted_bluff = !self.hypothetical
+            && target == self.state.seat
+            && face.is_none()
+            && was_blind
+            && self.connections.is_bluff(o)
+            && !direct.is_empty()
+            && direct.intersect(previous).is_empty();
+        self.last_clue_matches =
+            contradicted_bluff || face.is_none_or(|id| matched.contains(id)) && !matched.is_empty();
         if !self.last_clue_matches && !self.hypothetical {
             self.thoughts[o].reset = true;
         }

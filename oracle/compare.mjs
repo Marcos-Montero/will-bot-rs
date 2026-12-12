@@ -38,14 +38,20 @@ const corpus = values.input
   ? savedCases(values.input)
   : cases({ matrix: values.matrix, turns, seed, filter: values.filter });
 for await (const row of corpus) {
-  if (budget !== undefined) row.expected = await reference(row.observation, budget);
+  if (budget !== undefined) {
+    row.expected = await reference(row.observation, budget);
+    row.endgameBudgetMs = budget;
+  }
+  if (row.endgameBudgetMs !== undefined && (!Number.isSafeInteger(row.endgameBudgetMs) || row.endgameBudgetMs < 0)) {
+    throw Error("Invalid recorded endgame budget for " + row.id);
+  }
   if (values.dump) process.stdout.write(JSON.stringify(row) + "\n");
   rows.push(row);
 }
 if (!rows.length) throw Error("No matching observations.");
-const requests = rows.flatMap(({ observation }) => {
-  if (values.combined) return [{ op: "analyze", observation, endgameBudgetMs: budget }];
-  const decision = budget === undefined ? observation : { op: "decide", observation, endgameBudgetMs: budget };
+const requests = rows.flatMap(({ observation, endgameBudgetMs }) => {
+  if (values.combined) return [{ op: "analyze", observation, endgameBudgetMs }];
+  const decision = endgameBudgetMs === undefined ? observation : { op: "decide", observation, endgameBudgetMs };
   return [decision, { op: "inspect", observation }, { op: "inspect-conventions", observation }];
 });
 const outputs = {};

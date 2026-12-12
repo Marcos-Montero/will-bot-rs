@@ -90,7 +90,8 @@ impl Stall {
         let common = &game.common;
         let t = &common.thoughts[self.focus];
         let face = s.deck[self.focus].identity;
-        let fresh = !self.before.state.deck[self.focus].clued;
+        // A trash push can focus an untouched order beyond the touched chop.
+        let fresh = list.contains(&self.focus) && !self.before.state.deck[self.focus].clued;
         let trash = if self.target == s.seat {
             game.thoughts[self.focus]
                 .possible
@@ -185,7 +186,8 @@ impl Stall {
                     if target == self.target && clue == self.clue {
                         continue;
                     }
-                    let Some(c) = evaluate_for_stall(&self.before, target, clue) else {
+                    let Some((c, reactors)) = evaluate_for_stall(&self.before, target, clue, game)
+                    else {
                         continue;
                     };
                     let better_stall = c.stall.is_some_and(|stall| {
@@ -193,7 +195,7 @@ impl Stall {
                             && (stall != 0 || game.level >= 2 && !self.before.stalled_five)
                     });
                     if c.expected || better_stall {
-                        considers_stall &= (1 << target) | c.finessed_seats;
+                        considers_stall &= (1 << target) | reactors;
                         if considers_stall == 0 {
                             return None;
                         }

@@ -32,7 +32,7 @@ case. The decisions include action, Finesse reason, private possible/inferred
 identity bitsets for every held order, and commonly chop-moved orders. The
 additional views compare beliefs and chop moves on other players' turns.
 
-A strict regression set of 18 representative decisions covers saves, bluff and
+A strict regression set of 23 representative decisions covers saves, bluff and
 finesse plays, finesse clues, sarcastic and gentleman's discards, and stalls.
 It includes a five chop move at eight clue tokens after a discard ends the early game.
 A neutral order chop move tests two unsaved duplicate cards of equal value.
@@ -101,3 +101,5 @@ agree on every field in all 169 positions. Both agree with JS on 155 actions,
 157 reasons, 149 private belief snapshots, 169 lists of chop moves and 142
 complete comparisons. Across the 337 nonacting views, native agrees with JS
 on 290 belief snapshots and 337 lists of chop moves.
+
+At `4e28168b658fbe99dba57f09ee8d09449c7ad1ac`, both targets reproduced 166 JS actions, 168 reasons, 159 private snapshots and all 169 chop lists, with 157 complete comparisons. They matched JS on 312 of 337 nonacting private snapshots and every nonacting chop list. The compiled targets agreed on every field in both suites.

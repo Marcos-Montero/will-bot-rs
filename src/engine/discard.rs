@@ -210,7 +210,9 @@ impl Discard {
                     continue;
                 }
                 if s.deck[o].identity == Some(self.id)
-                    || (p == s.seat && g.common.thoughts[o].possible.contains(self.id))
+                    || (p == s.seat
+                        && s.deck[o].identity.is_none()
+                        && g.common.thoughts[o].possible.contains(self.id))
                 {
                     let mut targets: Vec<_> = chain.iter().map(|&(n, _)| n).collect();
                     targets.push(o);
@@ -365,6 +367,9 @@ impl Discard {
                 return;
             }
         }
+        if !targets.is_empty() {
+            g.connections.intentional_discard = Some(self.order);
+        }
         for (o, ids) in targets.into_iter().rev().take(count) {
             let t = &mut g.common.thoughts[o];
             t.inferred = t.inferred.intersect(ids);
@@ -393,6 +398,7 @@ impl Discard {
                 .discarded(&g.state, self.order, self.id, &transfers);
             g.discard_rewind = cancelled;
             if transferred {
+                g.connections.intentional_discard = Some(self.order);
                 return;
             }
         }
@@ -409,6 +415,7 @@ impl Discard {
                 && (!self.sarcastic(g, patches).is_empty()
                     || (g.level >= 10 && !self.special(g).is_empty()))
             {
+                g.connections.intentional_discard = Some(self.order);
                 return;
             }
             if g.level >= 9

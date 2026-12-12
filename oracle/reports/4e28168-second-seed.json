@@ -1,0 +1,70 @@
+{
+  "revision": "4e28168b658fbe99dba57f09ee8d09449c7ad1ac",
+  "seed": 7717,
+  "maxTurnsPerGame": 16,
+  "games": 130,
+  "seededObservations": 2020,
+  "namedFixtures": 23,
+  "matched": {
+    "JS/native": {
+      "action": 2043,
+      "reason": 2043,
+      "beliefs": 2020,
+      "chopMoved": 2043,
+      "all": 2020
+    },
+    "JS/wasm": {
+      "action": 2043,
+      "reason": 2043,
+      "beliefs": 2020,
+      "chopMoved": 2043,
+      "all": 2020
+    },
+    "native/wasm": {
+      "action": 2043,
+      "reason": 2043,
+      "beliefs": 2043,
+      "chopMoved": 2043,
+      "all": 2043
+    }
+  },
+  "firstRecordedDifferences": {
+    "JS/native": {
+      "pair": "JS/native",
+      "id": "rainbow-3p-5c-h11-s7918-t12",
+      "different": [
+        "beliefs"
+      ],
+      "first": "beliefs",
+      "want": {
+        "order": 12,
+        "possible": 28311552,
+        "inferred": 27262976
+      },
+      "got": {
+        "inferred": 2097152,
+        "order": 12,
+        "possible": 28311552
+      }
+    },
+    "JS/wasm": {
+      "pair": "JS/wasm",
+      "id": "rainbow-3p-5c-h11-s7918-t12",
+      "different": [
+        "beliefs"
+      ],
+      "first": "beliefs",
+      "want": {
+        "order": 12,
+        "possible": 28311552,
+        "inferred": 27262976
+      },
+      "got": {
+        "inferred": 2097152,
+        "order": 12,
+        "possible": 28311552
+      }
+    },
+    "native/wasm": null
+  }
+}
