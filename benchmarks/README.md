@@ -1,5 +1,54 @@
 # Browser measurement, 12 December 2026
 
+## Revision 38bb263
+
+Chromium 152 ran in T3 on an Apple M3 Pro with macOS 26.5.2. Each engine had
+a fresh worker and the same deterministic sequence of referee deals. Timing
+starts before worker creation. Decision latency is the median of three trials.
+Each first-score and throughput column gives both trials in measurement order.
+
+| Position | Engine | Decision | First score | Complete games in 10 s |
+| --- | --- | ---: | ---: | ---: |
+| H1 base, 2 seats, opening | JS | 31.1 ms | 891.7, 881.1 ms | 12, 12 |
+| H1 base, 2 seats, opening | WASM | 14.9 ms | 32.8, 23.4 ms | 67, 67 |
+| H5 base, 4 seats, empty deck | JS | 472.7 ms | 1,566.3, 1,610.6 ms | 6, 6 |
+| H5 base, 4 seats, empty deck | WASM | 20.7 ms | 42.3, 32.3 ms | 491, 492 |
+
+Both engines opened with a rank-two clue, reason `full-tokens`. Their first
+five opening rollouts scored 16, 22, 12, 20, 17 in JS and 8, 22, 23, 23, 20 in
+WASM, so throughput still reflects different continuation policies. The final
+round begins at score 17 with four turns left and a fully dealt 50-card deck.
+Both selected physical order 46, reason `last-turn-risk`, and scored 18 in
+each reported rollout of the same synthetic deal. Timings include the
+production per-turn endgame budgets of 30 seconds for decisions and 100 ms
+for simulated continuations. [Opening trials](38bb263-opening.json) ·
+[Final-round trials](38bb263-last-round.json)
+
+A separate Finesse test mounted the production React histogram component and
+measured the first DOM commit showing a completed simulation. It used the
+same visible H1 opening, the normal sampler in each engine, and the Linux CI
+WASM. JS took 676.5, 402.3 and 605.6 ms (median 605.6 ms). WASM took 701.8,
+110.8 and 188.8 ms (median 188.8 ms). These trials include variation from
+different sampled hidden hands. From the integration checkout, run
+`npm run build:will` and `node scripts/bench-will-first-frame.mjs`, then open
+the printed URL. [Component trials](38bb263-react-histogram.json)
+
+Build a clean checkout of `38bb26338fa87456199bba1317525ca824e0a9ac` using
+the commands below. Run the current benchmark harness with `WILL_BOT_DIST`
+set to that checkout's absolute `dist` directory. Run
+`node scripts/benchmark/serve.mjs` for the opening and
+`node scripts/benchmark/serve.mjs --last-round` for the empty deck.
+The macOS build's WASM SHA-256 is
+`2ae92bc3658b3ee598438f8767d5e42f6a34cf437acb429436ff97780c0e6af6`.
+The archived Linux artifact's WASM SHA-256 is
+`dbf235dd9817d531d5617a76f6b49247e87e4cd3d18cb7bb8676d2fd1e2e4e0a`.
+The native and WASM results agreed on all 281 observations in the clean
+checkout's two-turn matrix. JS matched 203 actions, 230 reasons, 253 belief
+snapshots and 281 chop-move sets. All comparisons matched together on 188
+observations. [CI run and artifacts](https://github.com/Marcos-Montero/will-bot-rs/actions/runs/48954330537)
+
+## Revision 6238b2a
+
 Built from a clean public checkout of `6238b2a7fa3cab759c1166c2b6632a2ad2cded07`.
 Chromium 152 ran in T3 on an Apple M3 Pro with macOS 26.5.2 (build 25F84).
 The browser reported 12 hardware threads. Each engine ran alone, in a fresh

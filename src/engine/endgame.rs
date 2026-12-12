@@ -187,6 +187,85 @@ impl Search {
             useful_turns += usize::from(useful);
         }
         useful_turns < gap
+            || !Self::final_round_possible(
+                s,
+                deck,
+                &mut s.stacks.clone(),
+                s.current_player,
+                left,
+                gap,
+            )
+    }
+
+    /// Even a player who could see every face cannot reach the target when the
+    /// last round's remaining actors cannot play the suits in sequence.
+    fn final_round_possible(
+        state: &State,
+        deck: &[Identity],
+        stacks: &mut [u8],
+        actor: usize,
+        turns: usize,
+        gap: usize,
+    ) -> bool {
+        if gap == 0 {
+            return true;
+        }
+        if gap > turns {
+            return false;
+        }
+        let next = state.next_player(actor);
+        let mut tried = IdentitySet(0);
+        for &order in &state.hands[actor] {
+            let id = deck[order];
+            let suit = usize::from(id.suit_index);
+            if tried.contains(id) || id.rank != stacks[suit] + 1 {
+                continue;
+            }
+            tried = tried.union(IdentitySet::singleton(id));
+            stacks[suit] += 1;
+            let won = Self::final_round_possible(state, deck, stacks, next, turns - 1, gap - 1);
+            stacks[suit] -= 1;
+            if won {
+                return true;
+            }
+        }
+        turns > gap && Self::final_round_possible(state, deck, stacks, next, turns - 1, gap)
+    }
+
+    fn trivial(&self, games: &[Game], deck: &[Identity]) -> Option<Action> {
+        let s = &games[0].state;
+        let turns = s.endgame_turns?;
+        if usize::from(self.goal - s.score()) > turns {
+            return None;
+        }
+        let mut stacks = s.stacks.clone();
+        let mut first = None;
+        for offset in 0..turns {
+            let seat = (s.current_player + offset) % s.player_count();
+            let g = &games[seat];
+            let mut possible = s.hands[seat].iter().copied().filter(|&o| g.playable(o));
+            let Some(order) = possible.next() else {
+                continue;
+            };
+            let id = deck[order];
+            if possible.next().is_some() || stacks[id.suit_index as usize] + 1 != id.rank {
+                return None;
+            }
+            if offset == 0 {
+                first = Some(Action::play(order));
+            }
+            stacks[id.suit_index as usize] = id.rank;
+        }
+        if stacks.iter().sum::<u8>() != self.goal {
+            return None;
+        }
+        first.or_else(|| {
+            s.hands[s.current_player]
+                .last()
+                .copied()
+                .filter(|_| s.clue_tokens < 8)
+                .map(Action::discard)
+        })
     }
 
     fn moves(&self, game: &Game, deck: &[Identity], clues: &[Candidate]) -> Vec<Action> {
@@ -206,7 +285,26 @@ impl Search {
             .filter(|e| matches!(e, Event::Clue { .. }))
             .count();
         if s.clue_tokens > 0 && stalled <= s.player_count() {
-            moves.extend(clues.iter().filter(|c| c.play || c.save).map(|c| c.action));
+            for target in 0..s.player_count() {
+                moves.extend(
+                    clues
+                        .iter()
+                        .filter(|c| c.play && c.action.target == target)
+                        .map(|c| c.action),
+                );
+            }
+            for target in 0..s.player_count() {
+                if let Some(c) = clues.iter().find(|c| c.save && c.action.target == target) {
+                    if !moves.contains(&c.action) {
+                        moves.push(c.action);
+                    }
+                }
+            }
+            for c in clues.iter().filter(|c| c.stall_five) {
+                if !moves.contains(&c.action) {
+                    moves.push(c.action);
+                }
+            }
             if !moves.iter().any(|a| a.kind >= 2) {
                 if let Some(clue) = clues
                     .first()
@@ -217,14 +315,27 @@ impl Search {
                 }
             }
         }
-        if s.pace() > 0 && s.clue_tokens < 8 {
-            let discard = hand
+        if s.pace() > 0 {
+            let expected = hand
                 .iter()
                 .copied()
-                .find(|&o| game.trash(o))
-                .or_else(|| hand.iter().copied().find(|&o| s.is_basic_trash(deck[o])));
-            if let Some(order) = discard {
-                moves.push(Action::discard(order));
+                .find(|&o| {
+                    game.trash(o)
+                        && (game.common.thoughts[o].touched(s.deck[o].clued)
+                            || game.common.thoughts[o].chop_moved)
+                })
+                .or_else(|| game.chop(s.seat));
+            let discard =
+                super::signals::positional(game, expected.unwrap_or(usize::MAX)).or_else(|| {
+                    let selected = expected
+                        .filter(|&o| o != 0)
+                        .or_else(|| hand.iter().copied().find(|&o| s.is_basic_trash(deck[o])));
+                    selected.map(Action::discard)
+                });
+            if let Some(action) = discard.filter(|a| a.kind == 0 || s.clue_tokens < 8) {
+                if !moves.contains(&action) {
+                    moves.push(action);
+                }
             }
         }
         moves
@@ -236,7 +347,15 @@ impl Search {
         if s.score() == self.goal {
             return Some(1.0);
         }
-        if self.exhausted(s, deck) {
+        if self.trivial(games, deck).is_some() {
+            return Some(1.0);
+        }
+        if self.exhausted(s, deck)
+            || (pool.iter().any(|(_, n)| *n > 0)
+                && pool
+                    .iter()
+                    .all(|(id, n)| *n == 0 || s.is_critical(*id) && id.rank != 5))
+        {
             return Some(0.0);
         }
         let game = &games[s.current_player];

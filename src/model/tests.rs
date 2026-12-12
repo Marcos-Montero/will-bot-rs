@@ -140,3 +140,78 @@ fn rejects_malformed_events_without_committing_the_update() {
         assert_eq!(state, before);
     }
 }
+
+#[test]
+fn malformed_worker_events_return_an_error_across_supported_levels() {
+    let (base, _) = deal(Variant::Rainbow, 3, 4, 0);
+    let invalid = vec![
+        Event::Draw {
+            player_index: 0,
+            order: 12,
+            suit_index: 5,
+            rank: 5,
+        },
+        Event::Clue {
+            giver: usize::MAX,
+            target: 1,
+            clue: Clue { kind: 1, value: 1 },
+            list: vec![4],
+        },
+        Event::Clue {
+            giver: 0,
+            target: usize::MAX,
+            clue: Clue { kind: 1, value: 1 },
+            list: vec![4],
+        },
+        Event::Clue {
+            giver: 0,
+            target: 1,
+            clue: Clue {
+                kind: 0,
+                value: 255,
+            },
+            list: vec![4],
+        },
+        Event::Clue {
+            giver: 0,
+            target: 1,
+            clue: Clue { kind: 1, value: 1 },
+            list: vec![usize::MAX],
+        },
+        Event::Play {
+            player_index: usize::MAX,
+            order: 0,
+            suit_index: 0,
+            rank: 1,
+        },
+        Event::Discard {
+            player_index: 0,
+            order: usize::MAX,
+            suit_index: 0,
+            rank: 2,
+            failed: true,
+        },
+        Event::Discard {
+            player_index: 0,
+            order: 0,
+            suit_index: 255,
+            rank: 2,
+            failed: true,
+        },
+        Event::Turn {
+            num: usize::MAX,
+            current_player_index: usize::MAX,
+        },
+    ];
+    for level in [1, 5, 14] {
+        for event in &invalid {
+            let mut obs = base.clone();
+            obs.level = level;
+            obs.events.push(event.clone());
+            assert!(
+                crate::decide_json(&serde_json::to_string(&obs).unwrap()).is_err(),
+                "{event:?}"
+            );
+        }
+    }
+}

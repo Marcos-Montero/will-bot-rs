@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Check whether at least one physical deck realizes every public clue and reveal
+// in the prefix. Never use a later turn or fill an observer's hidden cards.
+export function legal({ playerCount, handSize, variant, seat, events }, expectedActor = seat) {
+  const suits = variant === 'base' ? 5 : 6;
+  const copies = [3,2,2,2,1];
+  const cards = Array.from({ length: suits }, (_, s) => copies.flatMap((n, r) =>
+    Array.from({ length: n }, () => ({ suitIndex: s, rank: r + 1 })))).flat();
+  const slots = [], hands = Array.from({ length: playerCount }, () => []), stacks = Array(suits).fill(0);
+  let actor = 0, tokens = 8, strikes = 0, finalTurns, turn = 0, phase = 'deal';
+  const all = cards.map((_, i) => i);
+  const known = (a,b) => a.rank === b.rank && a.suitIndex === b.suitIndex;
+  for (const e of events) {
+    if (strikes >= 3 || stacks.every(s => s === 5) || finalTurns === 0 && phase === 'action') return 'game over';
+    if (e.type === 'draw') {
+      if (slots.length >= cards.length || e.order !== slots.length || (phase === 'deal'
+        ? e.playerIndex !== Math.floor(e.order / handSize)
+        : phase !== 'draw' || actor !== e.playerIndex)) return 'invalid draw';
+      if (e.playerIndex === seat ? e.suitIndex !== -1 || e.rank !== -1 : !cards.some(c => known(c,e))) return 'unidentified visible draw';
+      slots.push(e.playerIndex === seat ? all : all.filter(i => known(cards[i],e)));
+      hands[e.playerIndex].push(e.order);
+      if (slots.length === cards.length) finalTurns = playerCount;
+      if (phase === 'draw') phase = 'turn';
+      else if (slots.length === playerCount * handSize) phase = 'action';
+    } else if (e.type === 'turn') {
+      actor = (actor + 1) % playerCount;
+      if (phase !== 'turn' || e.currentPlayerIndex !== actor || e.num !== ++turn) return 'invalid turn transition';
+      phase = 'action';
+    } else {
+      if (phase !== 'action') return 'missing draw or turn';
+      if (finalTurns !== undefined) finalTurns--;
+      if (e.type === 'clue') {
+        if (e.giver !== actor || e.target === actor || !hands[e.target] || !tokens ||
+            !e.list.length || new Set(e.list).size !== e.list.length || !e.list.every(o => hands[e.target].includes(o))) return 'invalid clue';
+        const { type, value } = e.clue;
+        if (!(type === 0 && value >= 0 && value < 5 || type === 1 && value >= 1 && value <= 5)) return 'invalid clue';
+        for (const o of hands[e.target]) {
+          const touched = e.list.includes(o);
+          slots[o] = slots[o].filter(i => (type === 0
+            ? cards[i].suitIndex === value || cards[i].suitIndex === 5
+            : cards[i].rank === value) === touched);
+        }
+        tokens--; phase = 'turn';
+      } else {
+        const hand = hands[actor];
+        if (!['play','discard'].includes(e.type) || e.playerIndex !== actor || !hand.includes(e.order)) return 'invalid reveal';
+        const playable = stacks[e.suitIndex] + 1 === e.rank;
+        if (e.type === 'play' && !playable || e.type === 'discard' && (e.failed ? playable : tokens === 8)) return 'illegal play or discard';
+        hand.splice(hand.indexOf(e.order), 1);
+        slots[e.order] = slots[e.order].filter(i => known(cards[i],e));
+        if (e.type === 'play') stacks[e.suitIndex]++;
+        if (e.failed) strikes++;
+        if (e.type === 'play' ? e.rank === 5 : !e.failed) tokens = Math.min(8, tokens + 1);
+        phase = slots.length === cards.length ? 'turn' : 'draw';
+      }
+    }
+  }
+  if (phase !== 'action' || actor !== expectedActor) return 'incomplete turn';
+  if (strikes === 3 || finalTurns === 0 || stacks.every(s => s === 5)) return 'game over';
+  // Bipartite matching: distinct dealt orders must use distinct physical copies.
+  const owner = Array(cards.length).fill(-1);
+  function assign(order, seen) {
+    for (const copy of slots[order]) {
+      if (seen.has(copy)) continue;
+      seen.add(copy);
+      if (owner[copy] === -1 || assign(owner[copy], seen)) {
+        owner[copy] = order;
+        return true;
+      }
+    }
+    return false;
+  }
+  if (!slots.every((_,o) => assign(o, new Set()))) return 'no physical deck matches known clues and reveals';
+}

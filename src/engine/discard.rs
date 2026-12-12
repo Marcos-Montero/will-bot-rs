@@ -406,3 +406,86 @@ impl Discard {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Clue, Observation, Variant};
+
+    // Based on upstream test/h-group/level-10.js, "understands a gentleman's
+    // discard on us". Bob discards the playable yellow one Alice just clued.
+    fn gentleman(level: u8) -> Observation {
+        let mut events = Vec::new();
+        let hands = ["xx xx xx xx", "y1 g4 b4 b2", "r1 y4 r4 y3", "y5 r5 b1 g5"];
+        for (seat, hand) in hands.iter().enumerate() {
+            for token in hand.split_whitespace().rev() {
+                let (suit_index, rank) = if seat == 0 {
+                    (-1, -1)
+                } else {
+                    (
+                        "rygbp".find(&token[..1]).unwrap() as i8,
+                        token[1..].parse().unwrap(),
+                    )
+                };
+                events.push(Event::Draw {
+                    player_index: seat,
+                    order: events.len(),
+                    suit_index,
+                    rank,
+                });
+            }
+        }
+        events.extend([
+            Event::Clue {
+                giver: 0,
+                target: 1,
+                clue: Clue { kind: 0, value: 1 },
+                list: vec![7],
+            },
+            Event::Turn {
+                num: 1,
+                current_player_index: 1,
+            },
+            Event::Discard {
+                player_index: 1,
+                order: 7,
+                suit_index: 1,
+                rank: 1,
+                failed: false,
+            },
+            Event::Draw {
+                player_index: 1,
+                order: 16,
+                suit_index: 1,
+                rank: 3,
+            },
+            Event::Turn {
+                num: 2,
+                current_player_index: 2,
+            },
+        ]);
+        Observation {
+            variant: Variant::Base,
+            level,
+            player_count: 4,
+            hand_size: 4,
+            seat: 0,
+            events,
+        }
+    }
+
+    #[test]
+    fn gentlemans_discard_marks_the_receivers_newest_untouched_card_at_ten() {
+        let high = Game::replay(&gentleman(10)).unwrap();
+        let low = Game::replay(&gentleman(9)).unwrap();
+        let id = Identity {
+            suit_index: 1,
+            rank: 1,
+        };
+        assert_eq!(high.common.thoughts[3].inferred.only(), Some(id));
+        assert!(high.common.thoughts[3].gd);
+        assert!(high.playable(3));
+        assert_eq!(high.state.deck[3].identity, None);
+        assert!(!low.common.thoughts[3].gd);
+    }
+}

@@ -45,11 +45,21 @@ same deck can be reused with different forced first actions for paired reviews.
 
 ## Migration status
 
-The Rust model, seat projection, physical-copy sampler, native interface and
-WASM worker are implemented. The H-Group clue interpretation, connections,
-clue search, action priorities and endgame search are under development.
-Reference parity is incomplete. See oracle/cases.mjs for the seeded matrix
-and the anonymized H5 blue-four and empty-deck replays. Use the differential
-command above to identify remaining mismatches before adopting this engine.
+| Area | Verification and remaining work |
+|---|---|
+| State, events and observations | Physical orders, initial and replacement draws, touched orders, rainbow negatives, turn rotation, empty deck, malformed events and seat-local projection have regression tests. |
+| Sampling and simulation | Samples respect visible faces, clue evidence and the physical copy counts. Every simulated actor has a separate replay. Forced first actions share a referee deck. Continuation scores still differ from JS. |
+| H-Group | The port includes public and private elimination, links, projected stacks, finesses, bluffs, chop moves, discard signals, rewinds, clue search and urgent actions. Interpretation of waiting connections and subsequent move selection remain under differential test. |
+| Final round | The bounded solver, weighted arrangements, fallback and last-draw ordering have fixtures. Strict checks include the final winning play. |
+| Browser | Public CI rebuilds the WASM offline from its source archive, exercises a real Chrome worker and compares both compiled targets. See the [benchmark report](benchmarks/README.md) for measured environments, revisions and trial data. |
+
+The [downloadable development build](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0-preview.1) contains the worker, loader and corresponding source. At that build, native and WASM agreed on all 281 audit positions. JS matched 203 actions, 230 reason codes and 253 complete belief snapshots. Named regressions include the H5 blue four and empty-deck positions. [Differential harness](oracle/README.md) · [Pinned upstream suite](oracle/upstream-suite/README.md)
+
+To audit complete games at all supported tables, run the following command after building the CLI and WASM. The script caches seeded public-oracle observations per table, writes per-field counts and the first disagreement to `audit.json`, and exits nonzero for any remaining difference. Use `--filter base-2p-5c-` to run a single table. Timing figures and sample counts are tied to the revision that produced them.
+
+```sh
+node scripts/audit-full.mjs --cache /tmp/will-bot-audit --seed 1200 --turns 150 \
+  --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+```
 
 See LICENSE and NOTICE for upstream credit and the GPLv3 license.

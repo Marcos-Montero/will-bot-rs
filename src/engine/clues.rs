@@ -5,6 +5,9 @@ use crate::model::{Action, Clue, Event};
 #[derive(serde::Serialize)]
 pub struct Candidate {
     pub action: Action,
+    pub defer: bool,
+    pub avoidable_dupe: usize,
+    pub bad_focus_dupe: bool,
     pub safe: bool,
     pub discard_value: i16,
     pub stall: Option<u8>,
@@ -13,7 +16,18 @@ pub struct Candidate {
     pub value: f64,
     pub play: bool,
     pub save: bool,
+    pub chop_play: bool,
+    pub gives_play: bool,
+    pub expected: bool,
+    pub revealed_play: bool,
+    pub protected: u64,
+    pub play_over: u8,
+    pub save_value: f64,
+    pub next_chop_save: bool,
+    pub target_loaded: bool,
+    pub trash_cm: bool,
     pub finesse: bool,
+    pub finessed_seats: u8,
     pub involved: u8,
     pub focus: usize,
     pub bad: usize,
@@ -23,12 +37,21 @@ pub struct Candidate {
     pub urgent_fix: bool,
 }
 pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
+    evaluate_mode(game, target, clue, false)
+}
+
+pub(super) fn evaluate_for_stall(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
+    evaluate_mode(game, target, clue, true)
+}
+
+fn evaluate_mode(game: &Game, target: usize, clue: Clue, stall: bool) -> Option<Candidate> {
     let s = &game.state;
     let list = s.touched(target, clue);
-    let focus = game.focus(target, &list)?;
+    let focus = game.focus(target, &list, clue)?;
     let actual = s.deck[focus].identity?;
     let giver = s.current_player;
-    if giver != s.seat
+    if !stall
+        && giver != s.seat
         && s.hands[s.seat].iter().any(|&o| {
             game.thoughts[o].touched(s.deck[o].clued) && game.thoughts[o].inferred.contains(actual)
         })
@@ -36,7 +59,8 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
         return None;
     }
     if !s.in_endgame()
-        && (game.players[giver].thoughts[focus].finesse.is_some()
+        && (super::connections::active_focus_blocks(game, giver, focus)
+            || game.players[giver].thoughts[focus].finesse.is_some()
             || (giver == s.seat
                 && game.players[giver]
                     .links
@@ -47,6 +71,8 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
     }
 
     let mut after = game.clone();
+    after.hypothetical = stall || giver != s.seat;
+    after.no_stall_recurse |= after.hypothetical;
     after
         .apply(&Event::Clue {
             giver: s.current_player,
@@ -55,7 +81,10 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
             list: list.clone(),
         })
         .ok()?;
-    let (safe, discard) = if s.current_player == s.seat {
+    if after.hypothetical && !after.last_clue_matches {
+        return None;
+    }
+    let (safe, discard) = if !stall && s.current_player == s.seat {
         super::clue_safety::evaluate(game, &after, s.current_player)
     } else {
         (true, None)
@@ -72,6 +101,18 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
             })
             .ok()?;
     }
+    if game
+        .connections
+        .rejects_clue(game, &after, giver, target, &list)
+        || s.hands.iter().flatten().any(|&o| {
+            let prev = &game.common.thoughts[o];
+            let next = &after.common.thoughts[o];
+            (prev.finesse.is_some() || prev.called_to_play)
+                && !(next.finesse.is_some() || next.called_to_play)
+        })
+    {
+        return None;
+    }
     let before_plays = if s.current_player == s.seat {
         game.players[s.seat].hypo_plays
     } else {
@@ -79,7 +120,11 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
     };
     let gains = after.common.hypo_plays & !before_plays;
     let mut involved = 0u8;
+    let mut gained_orders = 0u64;
+    let mut newly_clued_play = false;
+    let mut immediate = 0u8;
     let mut finesses = 0;
+    let mut finessed_seats = 0;
     let mut playables = 0;
     for &o in s.hands.iter().flatten() {
         let has = |mask: u64| mask & (1 << o) != 0;
@@ -95,8 +140,19 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
             continue;
         }
         involved |= 1 << s.deck[o].owner;
+        gained_orders |= 1 << o;
+        newly_clued_play |= list.contains(&o) && !s.deck[o].clued;
+        if s.deck[o].identity.is_some_and(|id| s.is_playable(id))
+            && after.common.thoughts[o]
+                .inferred
+                .iter()
+                .all(|i| s.is_playable(i))
+        {
+            immediate |= 1 << s.deck[o].owner;
+        }
         playables += 1;
         if after.thoughts[o].finesse.is_some() && game.thoughts[o].finesse.is_none() {
+            finessed_seats |= 1 << s.deck[o].owner;
             finesses += 1
         }
     }
@@ -104,6 +160,7 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
     let mut precision = 0;
     let mut fill = 0;
     let mut bad = 0;
+    let mut bad_focus_dupe = false;
     let mut cm_dupe = 0;
     let mut fix = false;
     let mut urgent_fix = false;
@@ -176,21 +233,24 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
             precision += new.inferred.len();
         }
         let duplicate = s.hands.iter().flatten().copied().any(|p| {
+            (s.deck[p].owner != target || p < o)
+                && (game.players[s.seat].thoughts[p].touched(s.deck[p].clued)
+                    || after.players[s.seat].thoughts[p].touched(after.state.deck[p].clued))
+                && after.players[s.seat].identity(&after.state, p, true, false) == Some(id)
+        });
+        if s.is_basic_trash(id) {
+            bad += 1;
+            bad_focus_dupe |= id == actual;
+        } else if s.hands.iter().flatten().copied().any(|p| {
             p != o
                 && s.deck[p].identity == Some(id)
-                && (s.deck[p].owner != target || p < o)
-                && (s.deck[p].clued || after.thoughts[p].finesse.is_some() || list.contains(&p))
-        });
-        if s.is_basic_trash(id) || duplicate {
-            bad += 1
-        } else if s
-            .hands
-            .iter()
-            .flatten()
-            .copied()
-            .any(|p| p != o && s.deck[p].identity == Some(id) && game.thoughts[p].chop_moved)
-        {
-            cm_dupe += 1
+                && after.common.thoughts[p].chop_moved
+                && !after.state.deck[p].clued
+        }) {
+            cm_dupe += 1;
+        } else if duplicate {
+            bad += 1;
+            bad_focus_dupe |= id == actual;
         }
     }
     let chop = game.chop(target);
@@ -200,12 +260,15 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
             && s.deck[o].identity == Some(actual)
             && !(clue == Clue { kind: 1, value: 2 } && game.chop(s.deck[o].owner) == Some(o))
     });
+    let saved_elsewhere = |o: usize| {
+        s.deck[o].identity.is_some_and(|id| {
+            super::play_order::saved_elsewhere(game, &game.players[s.seat], id, o)
+        })
+    };
     let direct_save = chop == Some(focus)
         && (s.is_critical(actual) && (actual.rank != 5 || clue.kind == 1)
-            || actual.rank == 2 && clue.kind == 1 && !s.is_basic_trash(actual))
-        && unique;
-    let stall_five =
-        clue == Clue { kind: 1, value: 5 } && !direct_save && !s.deck[focus].clued && !moved;
+            || actual.rank == 2 && clue.kind == 1 && !s.is_basic_trash(actual));
+    let stall_five = after.last_clue_stall == Some(0);
     let touched = if new_touched > 0 {
         0.51 + 0.1 * (new_touched - 1) as f64
             + (1000.0 / (precision as f64 + 10.0)).round() / 1000.0
@@ -241,7 +304,8 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
     let value = 0.5 * (playables + finesses) as f64 + touched + 0.01 * fill as f64
         - bad as f64
         - 0.1 * (cm_dupe + avoidable_dupe) as f64;
-    let focused_ok = after.common.thoughts[focus].inferred.contains(actual);
+    let focused_ok = after.common.thoughts[focus].inferred.contains(actual)
+        && (!after.common.thoughts[focus].reset || game.common.thoughts[focus].reset);
     let invalid_secondary = s.hands[target].iter().copied().any(|o| {
         if o == focus {
             return false;
@@ -265,29 +329,32 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
                     .iter()
                     .all(|i| i.rank <= after.common.hypo_stacks[i.suit_index as usize] + 1))
     });
-    let play = safe
+    if !focused_ok || invalid_secondary {
+        return None;
+    }
+    let play = after.last_clue_matches
+        && after.last_clue_stall.is_none()
+        && safe
         && focused_ok
         && !invalid_secondary
         && playables > 0
         && !stall_five
         && !(bad > 0 && bad == new_touched);
-    let stall = if stall_five {
-        Some(0)
-    } else if new_touched == 0 && playables > 0 && value < 1.0 {
-        Some(1)
-    } else if new_touched == 0 && fill > 0 {
-        Some(2)
-    } else if !play && chop == Some(focus) && !direct_save {
-        Some(3)
-    } else if !play && new_touched > 0 && s.clue_tokens == 8 && !list.contains(&s.hands[target][0])
-    {
-        Some(4)
-    } else if new_touched == 0 && fill == 0 {
-        Some(5)
-    } else {
+    let stall = after.last_clue_stall.or_else(|| {
+        if !after.last_clue_matches {
+            return Some(5);
+        }
+        if !play && playables == 0 && !direct_save && !moved {
+            return Some(if new_touched > 0 || fill > 0 { 2 } else { 5 });
+        }
         None
-    };
-    let playable_save = play && chop == Some(focus) && unique && value > 0.0;
+    });
+    let playable_save = play && chop == Some(focus) && unique && !saved_elsewhere(focus);
+    let cm_orders: Vec<_> = s.hands[target]
+        .iter()
+        .copied()
+        .filter(|&o| after.common.thoughts[o].chop_moved && !game.common.thoughts[o].chop_moved)
+        .collect();
     let cm_save = moved
         && chop.is_some_and(|o| {
             s.deck[o]
@@ -299,7 +366,206 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
         .chop(target)
         .and_then(|o| s.deck[o].identity.map(|id| card_value(game, id, o)))
         .unwrap_or(4);
+    let target_loaded = s.hands[target].iter().any(|&o| {
+        after.players[target].trash(&after.state, o)
+            || after.players[target].playable(&after.state, o)
+    });
+    let rank_two_dupe = clue == Clue { kind: 1, value: 2 }
+        && s.hands[s.seat]
+            .iter()
+            .any(|&o| game.players[s.seat].thoughts[o].possible.contains(actual));
+    let uncertain = s.hands.iter().flatten().any(|&o| {
+        after.common.hypo_plays & (1 << o) != 0
+            && game.common.thoughts[o].uncertain
+            && s.deck[o]
+                .identity
+                .is_some_and(|id| id.suit_index == actual.suit_index && id.rank < actual.rank)
+    });
+    let expected_save = direct_save
+        && !rank_two_dupe
+        && !saved_elsewhere(focus)
+        && !s.hands[target]
+            .iter()
+            .any(|&o| o != focus && s.deck[o].identity == Some(actual));
+    let unit_save = direct_save
+        && unique
+        && !saved_elsewhere(focus)
+        && !s.hands[target]
+            .iter()
+            .any(|&o| o < focus && game.common.thoughts[o].finesse.is_some());
+    let trash_cm = moved && s.is_basic_trash(actual);
+    let saved_trash = cm_orders
+        .iter()
+        .filter(|&&o| {
+            s.deck[o].identity.is_some_and(|id| {
+                s.is_basic_trash(id)
+                    || s.hands
+                        .iter()
+                        .flatten()
+                        .any(|&n| n != o && s.deck[n].identity == Some(id))
+            })
+        })
+        .count();
+    let mut save_value = -10.0;
+    if cm_save {
+        let o = chop?;
+        let old = s.deck[o].identity?;
+        let worse_chop = !s.hands[target]
+            .iter()
+            .any(|&n| after.players[target].trash(&after.state, n))
+            && next_chop_value > card_value(game, old, o);
+        if !saved_elsewhere(o)
+            && !s.is_basic_trash(old)
+            && !worse_chop
+            && saved_trash <= (cm_orders.len() - saved_trash).min(1)
+        {
+            save_value = if safe {
+                value
+                    + 0.1
+                        * f64::from(
+                            cm_orders
+                                .iter()
+                                .map(|&n| card_value(game, s.deck[n].identity.unwrap(), n))
+                                .sum::<i16>(),
+                        )
+                    - 0.5 * saved_trash as f64
+            } else {
+                0.01
+            };
+        }
+    } else if unit_save {
+        save_value = if !safe {
+            0.01
+        } else if s.is_critical(actual) {
+            value.max(0.1)
+        } else {
+            value
+        };
+    }
+    let protected = if cm_orders.is_empty() {
+        chop.map_or(0, |o| 1u64 << o)
+    } else {
+        cm_orders.iter().fold(0, |mask, &o| mask | (1 << o))
+    };
+    let mut play_over = immediate;
+    for &o in s
+        .hands
+        .iter()
+        .flatten()
+        .filter(|&&o| gained_orders & (1 << o) != 0)
+    {
+        let Some(id) = s.deck[o].identity else {
+            continue;
+        };
+        let mut rank = s.stacks[id.suit_index as usize] + 1;
+        for distance in 1..=s.player_count() {
+            let seat = (giver + distance) % s.player_count();
+            if seat == s.deck[o].owner {
+                if rank == id.rank {
+                    play_over |= 1 << seat;
+                }
+                break;
+            }
+            if s.hands[seat].iter().any(|&n| {
+                (gained_orders & (1 << n) != 0 || game.common.playable(s, n))
+                    && s.deck[n].identity.is_some_and(|before| {
+                        before.suit_index == id.suit_index && before.rank == rank
+                    })
+            }) {
+                rank += 1;
+            }
+        }
+    }
+    let is_play = play && !direct_save && !cm_save;
+    let next_chop_save = after
+        .chop(target)
+        .and_then(|o| s.deck[o].identity.map(|id| (o, id)))
+        .is_some_and(|(o, id)| s.is_critical(id) || id.rank == 2 && card_value(game, id, o) == 4);
+    let defer = if s.clue_tokens < 4
+        && !game.early_game
+        && !s.in_endgame()
+        && (is_play || save_value > -9.0)
+        && game.chop(giver).is_some()
+        && s.hands[target]
+            .iter()
+            .copied()
+            .find(|&o| !game.players[target].thoughts[o].touched(s.deck[o].clued))
+            == Some(focus)
+    {
+        let own = game.chop(giver).unwrap();
+        let poss: Vec<_> = game.players[giver].thoughts[own]
+            .possible
+            .iter()
+            .filter(|&id| !s.is_critical(id))
+            .collect();
+        let own_value = poss
+            .iter()
+            .map(|&id| {
+                super::play_order::value_for(game, &game.players[giver], id, usize::MAX) as f64
+            })
+            .sum::<f64>()
+            / poss.len().max(1) as f64;
+        let mut better = false;
+        for d in 1..s.player_count() {
+            let seat = (giver + d) % s.player_count();
+            if finessed_seats & (1 << seat) != 0 {
+                break;
+            }
+            if seat == target {
+                if game
+                    .chop(target)
+                    .is_some_and(|o| gained_orders & (1 << o) != 0)
+                {
+                    break;
+                }
+                continue;
+            }
+            let view = &after.players[seat];
+            if s.hands[seat].iter().any(|&o| {
+                gained_orders & (1 << o) != 0
+                    && game.players[seat].identity(s, o, false, false).is_none()
+                    || view.playable(s, o)
+                    || view.trash(s, o)
+            }) || !super::play_order::not_selfish(game, focus, seat)
+            {
+                continue;
+            }
+            let other = s.hands[seat].iter().rev().copied().find(|&o| {
+                !view.thoughts[o].touched(s.deck[o].clued) && !view.thoughts[o].chop_moved
+            });
+            let chop_value = other
+                .and_then(|o| {
+                    s.deck[o]
+                        .identity
+                        .map(|id| super::play_order::value_for(game, view, id, o))
+                })
+                .unwrap_or(4);
+            if chop_value > 0 && f64::from(chop_value) >= own_value {
+                better = true;
+                break;
+            }
+        }
+        better
+    } else {
+        false
+    };
     Some(Candidate {
+        defer,
+        avoidable_dupe,
+        bad_focus_dupe,
+        next_chop_save,
+        target_loaded,
+        trash_cm,
+        protected,
+        save_value,
+        expected: expected_save || is_play && !uncertain && newly_clued_play && bad == 0,
+        revealed_play: !s.hands[target].iter().any(|&o| game.common.playable(s, o))
+            && s.hands[target]
+                .iter()
+                .any(|&o| after.common.playable(&after.state, o)),
+        gives_play: playables > 0,
+        play_over,
+        chop_play: is_play && playable_save,
         tempo_chop,
         next_chop_value,
         action: Action::clue(target, clue),
@@ -307,9 +573,10 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
         discard_value,
         stall,
         value,
-        play,
-        save: direct_save || cm_save || playable_save,
+        play: is_play,
+        save: save_value > -9.0,
         finesse: finesses > 0,
+        finessed_seats,
         involved,
         focus,
         bad,
@@ -318,6 +585,18 @@ pub fn evaluate(game: &Game, target: usize, clue: Clue) -> Option<Candidate> {
         trash_fix,
         urgent_fix,
     })
+}
+
+pub fn touches_protection(game: &Game, clue: &Candidate, save: &Candidate) -> bool {
+    if save.action.target != clue.action.target {
+        return false;
+    }
+    let touched = game
+        .state
+        .touched(clue.action.target, clue.action.as_clue().unwrap())
+        .into_iter()
+        .fold(0u64, |acc, o| acc | (1 << o));
+    save.protected != 0 && save.protected & !touched == 0
 }
 
 pub fn candidates(game: &Game) -> Vec<Candidate> {
@@ -337,6 +616,37 @@ pub fn candidates(game: &Game) -> Vec<Candidate> {
             }
         }
     }
+    for target in 0..game.state.player_count() {
+        let mut best = None;
+        let mut best_value = -9.0;
+        for (i, c) in out
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.save && c.action.target == target)
+        {
+            if c.trash_cm
+                && out.iter().any(|other| {
+                    other.action.target == target
+                        && (other.play || other.save)
+                        && other.bad == 0
+                        && touches_protection(game, other, c)
+                })
+            {
+                continue;
+            }
+            if c.save_value > best_value {
+                best = Some(i);
+                best_value = c.save_value;
+            }
+        }
+        for (i, c) in out
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, c)| c.action.target == target && c.save)
+        {
+            c.save = Some(i) == best;
+        }
+    }
     if let Some(minimum) = out
         .iter()
         .filter(|c| c.play || c.save || c.stall.is_some())
@@ -347,7 +657,11 @@ pub fn candidates(game: &Game) -> Vec<Candidate> {
             c.value -= 0.1 * f64::from(c.discard_value - minimum).powi(2);
         }
     }
-    out.sort_by(|a, b| b.value.total_cmp(&a.value));
+    out.sort_by(|a, b| {
+        b.value
+            .total_cmp(&a.value)
+            .then_with(|| b.play.cmp(&a.play))
+    });
     out
 }
 
@@ -359,6 +673,7 @@ pub fn expects_clue(game: &Game, giver: usize) -> bool {
     }
     let mut turn = game.clone();
     turn.state.current_player = giver;
+    turn.discard_state = None;
     for target in 0..turn.state.player_count() {
         if target == giver || target == game.state.seat {
             continue;
@@ -366,12 +681,7 @@ pub fn expects_clue(game: &Game, giver: usize) -> bool {
         for (kind, values) in [(1, 1..6), (0, 0..5)] {
             for value in values {
                 if let Some(c) = evaluate(&turn, target, Clue { kind, value }) {
-                    let new = !turn.state.deck[c.focus].clued;
-                    if new
-                        && (c.play && !c.finesse && c.bad == 0
-                            || c.save && !(kind == 1 && value == 2)
-                            || c.stall_five && game.level >= 2)
-                    {
+                    if c.expected || c.stall_five && game.level >= 2 && !game.stalled_five {
                         return true;
                     }
                 }

@@ -1,0 +1,87 @@
+# Upstream H-Group fixtures
+
+The collector executes every Node test under `test/h-group` in Will-Bot revision
+`7fe96649b09476ed6f5b8f5bd53004ced3b3b396`. A temporary Git archive supplies
+the upstream source and tests. The collector instruments `setup` and `takeTurn`
+and disables the two network catalogue fetches, since the tests supply their own
+variants. The registered tests still execute their own assertions. The command
+fails if an upstream assertion fails. It uses the test suite's default H level
+of 1 clamped to each fixture's declared minimum and maximum. The original
+synthetic scenarios are from [Will-Bot](https://github.com/will-hanabi-bot/hanabi-bot/tree/7fe96649b09476ed6f5b8f5bd53004ced3b3b396/test/h-group)
+and covered by the repository's GPLv3 license.
+
+## Reproduce
+
+Run from the root of this port using Node 24 or later, Git and tar.
+
+```sh
+git clone https://github.com/will-hanabi-bot/hanabi-bot.git /tmp/will-upstream
+cargo build --release --locked
+node --test oracle/upstream-suite/legal.test.mjs
+node oracle/upstream-suite/collect.mjs --upstream /tmp/will-upstream \
+  --out /tmp/turns.ndjson --views /tmp/views.ndjson --report /tmp/inventory.json
+node oracle/upstream-suite/reference.mjs --input /tmp/turns.ndjson --out /tmp/expected.ndjson
+node oracle/compare.mjs --input /tmp/expected.ndjson --native target/release/will-bot
+node oracle/upstream-suite/views.mjs --input /tmp/views.ndjson --native target/release/will-bot
+```
+
+The two comparison commands return nonzero for any mismatch. Each report gives
+the fixture path and setup line, completed turns, observer, and a hash of the
+observation. Use `--filter <substring>` on a comparison to replay a particular
+case. The decisions include action, Finesse reason, private possible/inferred
+identity bitsets for every held order, and commonly chop-moved orders. The
+additional views compare beliefs and chop moves on other players' turns.
+
+A strict regression set of 14 representative decisions covers saves, bluff and
+finesse plays, finesse clues, sarcastic and gentleman's discards, and stalls.
+It can run directly against the two built artifacts. To verify the stored oracle
+or update its results after a deliberate reference change, use the selection
+and compare the resulting file.
+
+```sh
+node oracle/compare.mjs --input oracle/upstream-suite/gate.ndjson \
+  --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
+node oracle/upstream-suite/reference.mjs --input /tmp/turns.ndjson \
+  --selection oracle/upstream-suite/gate.ndjson --out /tmp/gate.ndjson
+cmp /tmp/gate.ndjson oracle/upstream-suite/gate.ndjson
+```
+
+## Extraction and coverage
+
+* An acting seat must know each other player's draw at deal or replacement
+  time. Its own draws always have identity `-1/-1`. The collector uses only
+  the event prefix available at that turn. It also emits every reconstructible
+  nonacting perspective to the separate views file.
+* A possible physical deck must satisfy the clues, including untouched cards,
+  all revealed identities, and each card's copy count. A bipartite matching
+  checks that the orders can occupy distinct physical copies. Turn, draw,
+  clue-token, play, strike and terminal-state constraints are also checked.
+* Initial stacks, discards, clue-token or strike changes and custom
+  initializers invalidate the setup. Changes to game state outside the two
+  instrumented helpers invalidate subsequent prefixes. Unidentified visible
+  draws, unsupported variants and unsupported hand sizes are excluded.
+* `exact/` retains seating, order numbers and variant. In `adapted/`, rotating a
+  nonzero starting seat puts the upstream starter at Finesse seat zero. The
+  initial deal is renumbered in those seat blocks. Hand slots and subsequent
+  replacement order are preserved. For five-suit upstream Rainbow, the fixture's
+  Rainbow cards move to Finesse's sixth suit, with no known purple cards added.
+  The JS oracle recomputes behavior under the Finesse rules. The
+  `adaptations` array records each change.
+
+At the pinned upstream revision, 493 of 494 registered tests passed and upstream
+skipped one. Of 493 setups, 153 qualified. The first reason for each excluded
+setup was preset stacks (206), custom initializer (61), preset clues or strikes
+(37), preset discards (19), unsupported variant (14), or hand size (3).
+At runtime 351 decision opportunities had an unidentified visible draw,
+three histories were cut off after external mutations, and six duplicate
+decision snapshots were merged. Twenty files contributed 169 distinct
+decisions, 59 exact and 110 adapted. There are also 337 nonacting views.
+The decisions include 168 base and one six-suit Rainbow case, at levels
+1–6, 9–11 and 13. The seeded matrix covers the remaining supported levels.
+
+At public engine `38bb26338fa87456199bba1317525ca824e0a9ac`, the native binary
+and the compiled CI WASM agree on all four fields in all 169 decisions. Against
+the JS reference, both agree on 107 actions, 121 reasons, 106 sets of private
+beliefs, 169 lists of chop moves, and all four fields in 81 decisions. For the
+337 nonacting views, native agrees with JS on 206 sets of beliefs and all 337
+lists of chop moves. The strict 14-case gate passed on that release.

@@ -1,6 +1,7 @@
 // Independent port of Will-Bot JS 1.12.0. SPDX-License-Identifier: GPL-3.0-only
 mod beliefs;
 mod chop_moves;
+mod clue_intent;
 mod clue_safety;
 mod clues;
 mod connections;
@@ -9,6 +10,8 @@ mod elimination;
 mod endgame;
 mod focus;
 mod play_order;
+mod play_priority;
+mod playable_connection;
 mod rewind;
 mod signals;
 mod simulation;
@@ -41,79 +44,30 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     }
     let choose = |action, reason| Ok(Decision { action, reason });
     let clues = clues::candidates(game);
-    let best_play = clues.iter().find(|c| c.play || (c.save && c.safe));
-    let mut playable: Vec<_> = hand.iter().copied().filter(|&o| game.playable(o)).collect();
-    let priority = |o: usize| {
-        if game.thoughts[o].finesse.is_some() {
-            return if players > 2 { 0 } else { 1 };
-        }
-        let mut p = 1;
-        for id in game.possibilities(o).iter() {
-            let connector = Identity {
-                suit_index: id.suit_index,
-                rank: id.rank + 1,
-            };
-            match (1..=players).map(|d| (s.seat + d) % players).find(|&seat| {
-                s.hands[seat].iter().any(|&n| {
-                    s.deck[n].identity.or_else(|| game.possibilities(n).only()) == Some(connector)
-                })
-            }) {
-                Some(seat) if seat == s.seat => p = 2,
-                Some(_) => (),
-                None => {
-                    return if game.possibilities(o).iter().all(|i| i.rank == 5) {
-                        3
-                    } else if game.possibilities(o).len() > 1 {
-                        4
-                    } else {
-                        5
-                    }
-                }
-            }
-        }
-        p
-    };
-    playable.sort_by_key(|&o| {
-        let p = priority(o);
-        let one = game.possibilities(o).iter().all(|id| id.rank == 1);
-        let fresh = o >= players * s.hand_size;
-        let rank = game
-            .possibilities(o)
-            .iter()
-            .map(|id| id.rank)
-            .min()
-            .unwrap_or(5);
-        (
-            p,
-            if one {
-                !game.thoughts[o].first_chop
-            } else {
-                false
-            },
-            if one { !fresh } else { false },
-            rank,
-            if one && fresh { usize::MAX - o } else { o },
-        )
-    });
-    let candidate = playable.first().copied();
-    let ocm = candidate
-        .filter(|&o| priority(o) != 0 && game.possibilities(o).iter().all(|id| id.rank == 1))
-        .and_then(|_| play_order::order_chop_move(game, &playable));
-    let best = ocm.or(candidate);
-    let play_priority = |o| if ocm == Some(o) { 2 } else { priority(o) };
-
+    let actionable = |c: &&clues::Candidate| c.play || c.save && c.safe;
+    let offered = clues.iter().filter(actionable).find(|c| !c.defer);
+    let reserved = clues.iter().filter(actionable).find(|c| c.defer);
+    let best_play = offered.filter(|c| reserved.is_none_or(|r| c.value > r.value));
+    let plays = play_priority::rank(game);
+    let playable = &plays.playable;
+    let best = plays.best;
+    let priority = plays.priority.unwrap_or(usize::MAX);
     let loaded = |seat| play_order::loaded(game, seat);
-    let trash = hand
-        .iter()
+    let trash = plays.trash.first().copied();
+    let discard = plays
+        .sarcastic
+        .first()
         .copied()
-        .find(|&o| s.deck[o].clued && game.trash(o));
-    let discard = trash
+        .or(trash)
         .or_else(|| game.chop(s.seat))
         .unwrap_or_else(|| play_order::locked_discard(game, hand));
     if let Some(o) =
-        best.filter(|&o| priority(o) == 0 && !s.deck[o].clued && game.connections.is_bluff(o))
+        best.filter(|&o| priority == 0 && !s.deck[o].clued && game.connections.is_bluff(o))
     {
         return choose(Action::play(o), "bluff");
+    }
+    if let Some(o) = best.filter(|&o| priority == 0 && game.connections.hidden_at_risk(game, o)) {
+        return choose(Action::play(o), "hidden-finesse");
     }
     if game.discard_state == Some(discard::DiscardState::Gen) {
         if let Some(c) = clues
@@ -123,7 +77,12 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
             return choose(c.action, "generation-save");
         }
     }
-    let urgent = urgent::find(game, &clues);
+    let urgent = urgent::find(
+        game,
+        &clues,
+        &plays.buckets[4],
+        best.filter(|&o| priority == 0 && !s.deck[o].clued),
+    );
     if let Some(u) = urgent.iter().find(|u| u.tier < 5) {
         return choose(u.action, u.reason);
     }
@@ -142,16 +101,23 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
         return choose(action, "endgame-search");
     }
     if let Some(turns) = s.endgame_turns {
-        if let Some(o) = play_order::last_turn_play(game, &playable, turns) {
+        if let Some(o) = play_order::last_turn_play(game, playable, turns) {
             return choose(Action::play(o), "last-turn-play");
         }
     }
-    if let Some(c) = best_play
-        .filter(|c| c.finesse && (c.action.target == next || c.involved & (1 << next) != 0))
-    {
+    let not_selfish = |c: &clues::Candidate| play_order::not_selfish(game, c.focus, s.seat);
+    if let Some(c) = best_play.filter(|c| {
+        c.finesse
+            && (c.action.target == next || c.finessed_seats & (1 << next) != 0)
+            && (priority != 0
+                || best.is_none_or(|o| s.deck[o].clued)
+                || !s.in_endgame()
+                    && game.connections.can_clue_while_finessed(game)
+                    && not_selfish(c))
+    }) {
         return choose(c.action.clone(), "finesse-clue");
     }
-    if let Some(o) = best.filter(|&o| priority(o) == 0) {
+    if let Some(o) = best.filter(|_| priority == 0) {
         return choose(Action::play(o), "finesse-play");
     }
     if s.cards_left == 0
@@ -163,7 +129,7 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     {
         return choose(Action::play(hand[0]), "last-turn-risk");
     }
-    if let Some((action, reason)) = signals::sarcastic(game, &playable) {
+    if let Some((action, reason)) = signals::sarcastic(game, &plays.sarcastic) {
         return choose(action, reason);
     }
     if let Some(u) = urgent.iter().find(|u| u.tier == 5) {
@@ -179,10 +145,10 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     if let Some(action) = signals::special(game, false) {
         return choose(action, "gentlemans-discard");
     }
-    if let Some(o) = best.filter(|&o| play_priority(o) <= 3) {
+    if let Some(o) = best.filter(|_| priority <= 3) {
         return choose(
             Action::play(o),
-            if play_priority(o) == 3 {
+            if priority == 3 {
                 "five"
             } else {
                 "priority-play"
@@ -206,20 +172,6 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     let partner_loaded = s.hands[next]
         .iter()
         .any(|&o| game.players[s.seat].playable(s, o) || game.players[s.seat].trash(s, o));
-    let not_selfish = |c: &clues::Candidate| {
-        s.deck[c.focus].identity.is_some_and(|id| {
-            let suit = id.suit_index as usize;
-            (s.stacks[suit] + 1..=game.common.hypo_stacks[suit]).all(|rank| {
-                !hand.iter().any(|&o| {
-                    game.possibilities(o).only()
-                        == Some(Identity {
-                            suit_index: id.suit_index,
-                            rank,
-                        })
-                })
-            })
-        })
-    };
     let tempo = clues.iter().find(|c| c.stall == Some(1) && c.safe);
     if game.level >= 6 && players > 2 && s.clue_tokens > 0 {
         if let Some(c) = clues.iter().find(|c| {
@@ -246,7 +198,7 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     {
         return choose(
             c.action,
-            if c.play {
+            if c.gives_play {
                 "partner-play-clue"
             } else {
                 "partner-clue"
@@ -256,13 +208,9 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     if let Some(o) = best {
         return choose(Action::play(o), "inferred-play");
     }
-    let efficient = clues.iter().find(|c| {
-        (c.play || (c.save && c.safe))
-            && c.value
-                >= 1.0
-                    - if players == 2 { 0.5 } else { 0.0 }
-                    - if s.in_endgame() { 10.0 } else { 0.0 }
-    });
+    let minimum =
+        1.0 - if players == 2 { 0.5 } else { 0.0 } - if s.in_endgame() { 10.0 } else { 0.0 };
+    let efficient = best_play.filter(|c| c.value >= minimum);
     if s.clue_tokens == 1 {
         if let Some(u) = urgent.iter().find(|u| (6..10).contains(&u.tier)) {
             return choose(u.action, u.reason);
@@ -301,6 +249,12 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
     let must_stall = s.pace() == void_seats;
     let severity = clues::severity(game, true);
     if s.clue_tokens > 0 && (must_stall || severity > 0 && clues::severity(game, false) > 0) {
+        let valid_play = best_play
+            .or(reserved)
+            .filter(|c| s.turn == 1 || c.save || !c.bad_focus_dupe);
+        if let Some(c) = valid_play.filter(|c| c.value + 0.1 * c.avoidable_dupe as f64 >= minimum) {
+            return choose(c.action, "efficient-clue");
+        }
         if must_stall {
             let stall = clues.iter().find(|c| c.stall == Some(1)).or_else(|| {
                 clues
@@ -324,7 +278,7 @@ fn select_budget(game: &Game, budget_ms: u64) -> Result<Decision, String> {
                 None => choose(Action::discard(discard), "no-stall-discard"),
             };
         }
-        let stall = clues::best_stall(game, &clues, severity, best_play);
+        let stall = clues::best_stall(game, &clues, severity, valid_play);
         if let Some(c) = stall {
             return choose(
                 c.action,
@@ -420,7 +374,44 @@ pub fn decide_json(input: &str) -> Result<String, String> {
             actions.truncate(10);
             json!({"actions":actions})
         }
+        "inspect-urgent" => {
+            let clues = clues::candidates(&game);
+            let seats=(0..obs.player_count).filter(|&p|p!=obs.seat).map(|p|json!({"seat":p,"loaded":play_order::loaded(&game,p),"early":clues::expects_clue(&game,p),"chop":game.chop(p)})).collect::<Vec<_>>();
+            json!({"seats":seats,"actions":urgent::find(&game,&clues,&play_priority::rank(&game).buckets[4],None).into_iter().map(|u|json!({"action":u.action,"reason":u.reason,"tier":u.tier})).collect::<Vec<_>>()})
+        }
+        "inspect-expected" => {
+            let giver = value
+                .get("giver")
+                .and_then(Value::as_u64)
+                .ok_or("missing giver")? as usize;
+            if giver >= obs.player_count {
+                return Err("invalid giver".into());
+            }
+            let mut hypo = game.clone();
+            hypo.state.current_player = giver;
+            hypo.discard_state = None;
+            let mut found = Vec::new();
+            for target in 0..obs.player_count {
+                if target == giver || target == obs.seat {
+                    continue;
+                }
+                for (kind, values) in [(1, 1..6), (0, 0..5)] {
+                    for v in values {
+                        if let Some(c) =
+                            clues::evaluate(&hypo, target, crate::model::Clue { kind, value: v })
+                        {
+                            found.push(c);
+                        }
+                    }
+                }
+            }
+            json!({"clues":found})
+        }
         "inspect-clues" => json!({"clues":clues::candidates(&game)}),
+        "inspect-views" => {
+            let cards=|view:&elimination::View|view.thoughts.iter().map(|t|json!({"inferred":t.inferred.0,"possible":t.possible.0,"info_lock":t.info_lock.map(|i|i.0),"finesse":t.finesse,"reset":t.reset})).collect::<Vec<_>>();
+            json!({"common":cards(&game.common),"player":cards(&game.players[obs.seat]),"hypo":game.common.hypo_plays,"stacks":game.common.hypo_stacks,"linked":game.common.linked_orders})
+        }
         "inspect-conventions" => {
             json!({"chopMoved":game.state.deck.iter().filter(|c| game.state.hands[c.owner].contains(&c.order) && game.common.thoughts[c.order].chop_moved).map(|c|c.order).collect::<Vec<_>>()})
         }

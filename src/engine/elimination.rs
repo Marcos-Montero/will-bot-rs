@@ -10,10 +10,18 @@ pub struct Link {
     pub promised: bool,
 }
 #[derive(Clone, Debug)]
+struct PlayLink {
+    connected: usize,
+    orders: u64,
+    prerequisites: IdentitySet,
+}
+
+#[derive(Clone, Debug)]
 pub struct View {
     pub seat: Option<usize>,
     pub thoughts: Vec<Thought>,
     pub links: Vec<Link>,
+    play_links: Vec<PlayLink>,
     pub hypo_stacks: Vec<u8>,
     pub unknown_plays: u64,
     pub hypo_plays: u64,
@@ -53,6 +61,7 @@ impl View {
             thoughts: vec![],
             all_possible: IdentitySet::all(variant),
             links: vec![],
+            play_links: vec![],
             hypo_stacks: vec![0; variant.suits()],
             unknown_plays: 0,
             hypo_plays: 0,
@@ -60,6 +69,28 @@ impl View {
             eliminated: [0; 30],
         }
     }
+    pub(super) fn record_play_link(&mut self, focus: usize, orders: u64, needed: Identity) {
+        if let Some(link) = self
+            .play_links
+            .iter_mut()
+            .find(|l| l.connected == focus && l.orders == orders)
+        {
+            link.prerequisites = link.prerequisites.union(IdentitySet::singleton(needed));
+        } else {
+            self.play_links.push(PlayLink {
+                connected: focus,
+                orders,
+                prerequisites: IdentitySet::singleton(needed),
+            });
+        }
+    }
+
+    pub(super) fn is_play_linked(&self, order: usize) -> bool {
+        self.play_links
+            .iter()
+            .any(|link| link.orders & bit(order) != 0)
+    }
+
     pub fn draw(&mut self) {
         self.thoughts.push(Thought::new(self.all_possible));
     }
@@ -303,7 +334,7 @@ impl View {
                     continue;
                 }
                 for &o in hand {
-                    if !self.thoughts[o].touched(s.deck[o].clued) {
+                    if !self.thoughts[o].touched(s.deck[o].clued) || self.thoughts[o].uncertain {
                         continue;
                     }
                     if let Some(id) =
@@ -561,6 +592,29 @@ impl View {
             && (s.deck[o].identity.is_none_or(|id| t.inferred.contains(id))
                 || t.possible.len() == 1)
     }
+    /// Identities saved before the clue from its giver's point of view.
+    /// The focus's own links prevent its possible duplicates from eliminating it.
+    pub fn saved_for_clue(&self, s: &State, focus: usize) -> IdentitySet {
+        let linked = self
+            .links
+            .iter()
+            .filter(|l| l.orders.contains(&focus))
+            .fold(IdentitySet(0), |ids, l| ids.union(l.identities));
+        s.hands
+            .iter()
+            .flatten()
+            .copied()
+            .filter_map(|order| {
+                let card = &s.deck[order];
+                if order == focus || !self.thoughts[order].touched(card.clued) {
+                    return None;
+                }
+                self.identity(s, order, true, false).filter(|&id| {
+                    card.identity.is_none_or(|face| face == id) && !linked.contains(id)
+                })
+            })
+            .collect()
+    }
     pub fn trash(&self, s: &State, o: usize) -> bool {
         let linked = self.links.iter().any(|link| link.orders.contains(&o));
         self.thoughts[o].possibilities().iter().all(|id| {
@@ -607,6 +661,9 @@ impl View {
                     };
                     if !delayed(t.possible)
                         && !delayed(t.inferred)
+                        && !self.play_links.iter().any(|link| {
+                            link.connected == o && link.orders & !projection.unknown == 0
+                        })
                         && !(t.finesse.is_some()
                             && self
                                 .identity(s, o, false, false)
@@ -654,6 +711,24 @@ impl View {
                         done = done.union(IdentitySet::singleton(id));
                     } else {
                         projection.unknown |= bit(o);
+                        for link in &self.links {
+                            if !link.promised
+                                || !link.orders.contains(&o)
+                                || !link
+                                    .orders
+                                    .iter()
+                                    .all(|&n| projection.unknown & bit(n) != 0)
+                            {
+                                continue;
+                            }
+                            if let Some(id) = link.identities.only() {
+                                let stack = &mut projection.stacks[id.suit_index as usize];
+                                if *stack + 1 == id.rank {
+                                    *stack = id.rank;
+                                    done = done.union(IdentitySet::singleton(id));
+                                }
+                            }
+                        }
                     }
                     projection.played |= bit(o);
                 }

@@ -7,9 +7,10 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { conventionCases } from "./upstream-cases.mjs";
+import { conventionCases, lowTokenSafety } from "./upstream-cases.mjs";
 import { blueFour, cases, upstreamFocusCases } from "./cases.mjs";
-import { reference } from "./reference.mjs";
+import { reference, replay } from "./reference.mjs";
+import { clue_safe } from "./reference/src/conventions/h-group/clue-finder/clue-safe.js";
 
 const { values } = parseArgs({options:{native:{type:"string"},wasm:{type:"string"}}});
 if (!values.native && !values.wasm) throw Error("Specify --native PATH or --wasm PATH.");
@@ -50,6 +51,17 @@ for (const [name, run] of engines) {
   for await (const {observation, expected} of cases({matrix:true,filter:"base-3p-4c-h1-",turns:1})) {
     assert.deepEqual(run(observation), { action: expected.action, reason: expected.reason }, name+" forward finesse");
     assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, name+" forward finesse");
+  }
+  for (const level of [5, 11]) {
+    const observation = lowTokenSafety(level);
+    const game = replay(observation);
+    const { clues } = run({op: "inspect-clues", observation});
+    for (const [target, type, value, safe, discard] of [[1,1,3,false,6],[2,0,1,true,5],[2,1,3,true,5]]) {
+      const expected = clue_safe(game, game.me, {target, type, value});
+      assert.deepEqual(expected, {safe, discard}, "reference low-token safety H" + level);
+      const candidate = clues.find(c => c.action.target === target && c.action.type === type+2 && c.action.value === value);
+      assert.equal(candidate?.safe, expected.safe, name + " low-token safety H" + level);
+    }
   }
   console.log(name + " passed named upstream and local regressions");
 }

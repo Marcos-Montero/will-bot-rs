@@ -2,26 +2,74 @@
 use super::{beliefs::Game, chop_moves::ordered_ones};
 use crate::model::{Identity, IdentitySet};
 
-pub fn card_value(game: &Game, identity: Identity, order: usize) -> i16 {
-    let state = &game.state;
-    let duplicated = state.hands.iter().flatten().any(|&o| {
-        o != order
-            && state.deck[o]
-                .identity
-                .or_else(|| game.possibilities(o).only())
-                == Some(identity)
-    });
-    if state.is_basic_trash(identity) || duplicated {
+pub fn saved_elsewhere(
+    game: &Game,
+    view: &super::elimination::View,
+    id: Identity,
+    order: usize,
+) -> bool {
+    let s = &game.state;
+    if view
+        .links
+        .iter()
+        .any(|l| l.orders.contains(&order) && l.identities.contains(id))
+    {
+        return false;
+    }
+    s.hands.iter().flatten().any(|&p| {
+        let t = &view.thoughts[p];
+        p != order
+            && (t.touched(s.deck[p].clued) || t.chop_moved)
+            && s.deck[p].identity.is_none_or(|face| face == id)
+            && view.identity(s, p, true, false) == Some(id)
+    })
+}
+
+pub fn value_for(
+    game: &Game,
+    view: &super::elimination::View,
+    identity: Identity,
+    order: usize,
+) -> i16 {
+    let s = &game.state;
+    if s.is_basic_trash(identity) || saved_elsewhere(game, view, identity, order) {
         return 0;
     }
-    if state.is_critical(identity) {
+    let visible = s
+        .hands
+        .iter()
+        .flatten()
+        .filter(|&&o| {
+            view.identity(s, o, true, view.seat == Some(s.deck[o].owner)) == Some(identity)
+        })
+        .count();
+    if visible > 1 {
+        return 0;
+    }
+    if s.is_critical(identity) {
         return 5;
     }
-    if identity.rank == 2 && !duplicated {
+    if identity.rank == 2 && visible == 1 {
         return 4;
     }
-    5 - (i16::from(identity.rank)
-        - i16::from(game.players[state.seat].hypo_stacks[usize::from(identity.suit_index)]))
+    5 - (i16::from(identity.rank) - i16::from(view.hypo_stacks[identity.suit_index as usize]))
+}
+
+pub fn card_value(game: &Game, id: Identity, order: usize) -> i16 {
+    value_for(game, &game.players[game.state.seat], id, order)
+}
+
+pub fn not_selfish(game: &Game, focus: usize, seat: usize) -> bool {
+    let s = &game.state;
+    let Some(id) = s.deck[focus].identity else {
+        return false;
+    };
+    let suit = id.suit_index as usize;
+    (s.stacks[suit] + 1..=game.common.hypo_stacks[suit]).all(|rank| {
+        !s.hands[seat].iter().any(|&o| {
+            game.players[s.seat].identity(s, o, true, false) == Some(Identity { rank, ..id })
+        })
+    })
 }
 
 pub fn loaded(game: &Game, seat: usize) -> bool {

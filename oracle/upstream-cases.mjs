@@ -89,3 +89,13 @@ export function conventionCases() {
 
   return rows;
 }
+
+// Four-seat restricted-token case shared by H5 and H11. Refusing the first
+// finesse changes whose chop the next rank-three clue exposes.
+export function lowTokenSafety(level) {
+  const table = new Table("base", level, 4, 4, seededDeck("base", 715));
+  for (const [target, value] of [[1,4],[2,1],[3,1],[0,1],[1,4],[2,1],[3,1]]) {
+    table.move({type: 3, target, value});
+  }
+  return table.observe();
+}

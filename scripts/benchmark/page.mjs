@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { observation, firstSeed } from "./deals.mjs"
+
 const output = document.querySelector("pre")
 const version = await (await fetch("./wasm/version.json")).json()
 const report = { version, browser: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency,
-  level: 1, variant: "base", playerCount: 2, firstSeed: 122506, windowMs: 10000, trials: [] }
+  level: observation.level, variant: observation.variant, playerCount: observation.playerCount, firstSeed,
+  position: firstSeed === null ? "last-round" : "opening", windowMs: 10000, trials: [] }
 
 function measure(engine, task) {
   return new Promise((resolve, reject) => {

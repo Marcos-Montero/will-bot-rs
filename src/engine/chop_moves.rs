@@ -55,12 +55,25 @@ fn trash_identity(game: &Game, order: usize, id: Identity) -> bool {
 /// The upstream order_1s tie breaks use physical draw order for starting cards
 /// and fresh draws in opposite directions.
 pub fn ordered_ones(game: &Game, orders: &[usize]) -> Vec<usize> {
+    ordered(game, orders, false)
+}
+
+pub fn ordered_ones_before_clue(game: &Game, orders: &[usize]) -> Vec<usize> {
+    ordered(game, orders, true)
+}
+
+fn ordered(game: &Game, orders: &[usize], before_clue: bool) -> Vec<usize> {
     let mut ones: Vec<_> = orders
         .iter()
         .copied()
         .filter(|&order| {
             let c = &game.state.deck[order];
-            !c.clues.is_empty()
+            (before_clue
+                || (!c.clues.is_empty()
+                    && game.common.thoughts[order]
+                        .possible
+                        .iter()
+                        .all(|id| id.rank == 1)))
                 && c.clues
                     .iter()
                     .all(|r| r.clue == (Clue { kind: 1, value: 1 }))
@@ -77,7 +90,7 @@ pub fn ordered_ones(game: &Game, orders: &[usize]) -> Vec<usize> {
             order
         };
         (
-            Reverse(c.clues[0].turn),
+            Reverse(c.clues.first().map_or(game.state.turn, |r| r.turn)),
             t.finesse.is_none(),
             t.finesse.unwrap_or(0),
             moved,

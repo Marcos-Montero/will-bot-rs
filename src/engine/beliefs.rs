@@ -13,6 +13,9 @@ pub struct Thought {
     pub focused: bool,
     pub reset: bool,
     pub known: bool,
+    pub uncertain: bool,
+    pub finesse_ids: IdentitySet,
+    pub(super) connecting_turn: Option<usize>,
     pub rewind_face: Option<Identity>,
     pub hidden: bool,
     pub gd: bool,
@@ -32,6 +35,9 @@ impl Thought {
             focused: false,
             reset: false,
             known: false,
+            uncertain: false,
+            finesse_ids: IdentitySet(0),
+            connecting_turn: None,
             rewind_face: None,
             hidden: false,
             gd: false,
@@ -68,6 +74,11 @@ pub struct Game {
     pub thoughts: Vec<Thought>,
     pub level: u8,
     pub early_game: bool,
+    pub last_clue_matches: bool,
+    pub last_clue_stall: Option<u8>,
+    pub stalled_five: bool,
+    pub(super) no_stall_recurse: bool,
+    pub(super) hypothetical: bool,
     pub discard_state: Option<super::discard::DiscardState>,
     pub dda: Option<Identity>,
     pub connections: Connections,
@@ -93,6 +104,11 @@ impl Game {
             level: obs.level,
             connections: Connections::default(),
             early_game: true,
+            last_clue_matches: false,
+            last_clue_stall: None,
+            stalled_five: false,
+            no_stall_recurse: false,
+            hypothetical: false,
             discard_state: None,
             dda: None,
             common: View::new(obs.variant, None),
@@ -114,13 +130,22 @@ impl Game {
         })
     }
 
-    pub fn focus(&self, target: usize, list: &[usize]) -> Option<usize> {
+    pub fn focus(&self, target: usize, list: &[usize], clue: Clue) -> Option<usize> {
         self.chop(target)
             .filter(|o| list.contains(o))
             .or_else(|| {
+                (clue == Clue { kind: 1, value: 1 })
+                    .then(|| {
+                        super::chop_moves::ordered_ones_before_clue(self, list)
+                            .first()
+                            .copied()
+                    })
+                    .flatten()
+            })
+            .or_else(|| {
                 list.iter()
                     .copied()
-                    .filter(|&o| !self.state.deck[o].clued)
+                    .filter(|&o| !self.state.deck[o].clued && !self.thoughts[o].known)
                     .max()
             })
             .or_else(|| {
@@ -156,6 +181,12 @@ impl Game {
     }
 
     pub fn apply(&mut self, event: &Event) -> Result<(), String> {
+        if self.rewind_enabled {
+            if let Some(rebuilt) = super::connections::rewind_if_refused(self, event)? {
+                *self = rebuilt;
+                return Ok(());
+            }
+        }
         if let Some((order, id)) =
             super::rewind::required(self, event).filter(|_| self.rewind_enabled)
         {
@@ -171,15 +202,27 @@ impl Game {
     pub(super) fn apply_event(&mut self, event: &Event) -> Result<(), String> {
         // Focus is defined on the hand *before* this clue changes its chop.
         let focused = match event {
-            Event::Clue { target, list, .. }
-                if *target < self.state.hands.len()
-                    && list.iter().all(|&o| o < self.thoughts.len()) =>
+            Event::Clue {
+                target, list, clue, ..
+            } if *target < self.state.hands.len()
+                && list.iter().all(|&o| o < self.thoughts.len()) =>
             {
-                self.focus(*target, list)
+                self.focus(*target, list, *clue)
                     .map(|o| (o, self.chop(*target) == Some(o), self.state.deck[o].clued))
             }
             _ => None,
         };
+        let saved_before = match (event, focused) {
+            (Event::Clue { giver, target, .. }, Some((o, _, false)))
+                if *target == self.state.seat && self.state.deck[o].identity.is_none() =>
+            {
+                self.players
+                    .get(*giver)
+                    .map(|view| view.saved_for_clue(&self.state, o))
+            }
+            _ => None,
+        };
+        let stall = super::clue_intent::Stall::before(self, event, focused);
         let cm = super::chop_moves::interpret(self, event, focused);
         let tempo = super::chop_moves::Tempo::before(self, event, focused);
         let discard = super::discard::Discard::before(self, event);
@@ -239,9 +282,27 @@ impl Game {
         self.common.refresh_links(&self.state);
         // Interpretation operates on the common thought model. The observed
         // private beliefs are restored from the resulting team updates below.
+        self.sync_views(&old_common, patches, None);
+        patches = 0;
+        let stall = if let Event::Clue { list, .. } = event {
+            self.last_clue_matches = false;
+            self.last_clue_stall = None;
+            stall.and_then(|candidate| candidate.resolve(self, list))
+        } else {
+            None
+        };
         let before_interp = self.common.thoughts.clone();
         std::mem::swap(&mut self.thoughts, &mut self.common.thoughts);
-        if let Some(cm) = cm {
+        if let Some(result) = stall {
+            if let super::clue_intent::Result::Stall(index) = result {
+                self.last_clue_stall = Some(index);
+                self.stalled_five |= index == 0 && self.early_game;
+                self.last_clue_matches = true;
+            }
+        } else if let Some(cm) = cm {
+            if focused.is_some() {
+                self.last_clue_matches = true;
+            }
             cm.apply(self);
         } else if let (
             Event::Clue {
@@ -253,11 +314,13 @@ impl Game {
             Some((o, chop, old)),
         ) = (event, focused)
         {
-            self.interpret(*giver, *target, *clue, list, o, chop, old);
+            self.interpret(*giver, *target, *clue, list, o, chop, old, saved_before);
         }
         if let Some((o, _, _)) = focused {
             self.thoughts[o].focused = true;
         }
+        self.connections
+            .release_retained_self(&self.state, &mut self.thoughts, event);
         for (o, (before, after)) in before_interp.iter().zip(&self.thoughts).enumerate() {
             if before != after {
                 patches |= 1 << o;
@@ -292,6 +355,12 @@ impl Game {
             self.common.restore(id);
         }
         let before_discard = self.common.thoughts.clone();
+        if matches!(event,Event::Play{player_index,..}|Event::Discard{player_index,..} if *player_index==self.state.seat)
+        {
+            for &o in &self.state.hands[self.state.seat] {
+                self.common.thoughts[o].uncertain = false;
+            }
+        }
         if let Some(discard) = discard {
             discard.apply(self);
         }
@@ -304,6 +373,22 @@ impl Game {
                 patches |= 1 << o;
             }
         }
+        if patches != 0 || restore.is_some() {
+            self.sync_views(&before_interp, patches, restore);
+        }
+        self.connections
+            .update(&self.state, &mut self.thoughts, event, focused);
+        self.players[self.state.seat]
+            .thoughts
+            .clone_from(&self.thoughts);
+        self.players[self.state.seat].update_stacks(&self.state);
+        Ok(())
+    }
+
+    /// Team elimination copies explicit public clue/interpretation patches.
+    /// A deduction made by Good Touch in the common model is independent of
+    /// deductions in the two-player observer's more limited private model.
+    fn sync_views(&mut self, old_common: &[Thought], patches: u64, restore: Option<Identity>) {
         for view in &mut self.players {
             if let Some(id) = restore {
                 view.restore(id);
@@ -320,6 +405,12 @@ impl Game {
                     }
                     if old.focused != common.focused {
                         private.focused = common.focused;
+                    }
+                    if old.uncertain != common.uncertain {
+                        private.uncertain = common.uncertain;
+                    }
+                    if old.finesse_ids != common.finesse_ids {
+                        private.finesse_ids = common.finesse_ids;
                     }
                     if old.known != common.known {
                         private.known = common.known;
@@ -359,13 +450,6 @@ impl Game {
         }
         self.thoughts
             .clone_from(&self.players[self.state.seat].thoughts);
-        self.connections
-            .update(&self.state, &mut self.thoughts, event, focused);
-        self.players[self.state.seat]
-            .thoughts
-            .clone_from(&self.thoughts);
-        self.players[self.state.seat].update_stacks(&self.state);
-        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -378,6 +462,7 @@ impl Game {
         o: usize,
         chop: bool,
         old: bool,
+        saved_before: Option<IdentitySet>,
     ) {
         self.thoughts[o].first_chop |= chop && !old;
         let possible = self.thoughts[o].possible;
@@ -391,8 +476,15 @@ impl Game {
         if !old {
             direct = super::focus::connected(self, giver, target, clue, list, o, chop, direct);
         }
+        if let Some(saved) = saved_before {
+            direct = direct.subtract(saved);
+        }
+        let face = self.state.deck[o].identity;
+        self.last_clue_matches = face.is_none_or(|id| direct.contains(id))
+            || (old && face.is_some_and(|id| self.thoughts[o].inferred.contains(id)));
         if !direct.is_empty() && !old {
             self.thoughts[o].inferred = direct;
+            self.thoughts[o].info_lock = Some(direct);
         }
         // Basic Good Touch removes played and discarded-through identities
         // from the convention layer when useful identities remain.
