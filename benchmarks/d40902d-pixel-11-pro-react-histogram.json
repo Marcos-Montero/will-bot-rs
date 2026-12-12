@@ -1,0 +1,48 @@
+{
+  "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "hardwareConcurrency": 7,
+  "trials": [
+    {
+      "provider": "will-js",
+      "revision": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+      "seed": 122506,
+      "firstHistogramMs": 1591.2999999523163,
+      "summary": "Preliminary · 1 completed simulation · Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-rs",
+      "revision": "d40902d70663378eeb13368f5e3526dd554ce5b2",
+      "seed": 122506,
+      "firstHistogramMs": 506.89999997615814,
+      "summary": "Preliminary · 1 completed simulation · Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-rs",
+      "revision": "d40902d70663378eeb13368f5e3526dd554ce5b2",
+      "seed": 122507,
+      "firstHistogramMs": 162.19999998807907,
+      "summary": "Preliminary · 1 completed simulation · Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-js",
+      "revision": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+      "seed": 122507,
+      "firstHistogramMs": 4507.300000011921,
+      "summary": "Preliminary · 1 completed simulation · Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-js",
+      "revision": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+      "seed": 122508,
+      "firstHistogramMs": 4067.399999976158,
+      "summary": "Preliminary · 1 completed simulation · Will-Bot H-Group 1"
+    },
+    {
+      "provider": "will-rs",
+      "revision": "d40902d70663378eeb13368f5e3526dd554ce5b2",
+      "seed": 122508,
+      "firstHistogramMs": 767.6000000238419,
+      "summary": "Preliminary · 1 completed simulation · Will-Bot H-Group 1"
+    }
+  ]
+}

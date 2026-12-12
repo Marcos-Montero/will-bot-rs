@@ -1,5 +1,22 @@
 # Browser measurement, 12 December 2026
 
+## Released Ubuntu WASM on Android
+
+On a physical Pixel 11 Pro running Android 17 and Chrome Mobile 158, median opening decisions took 185.6 ms with JS and 213.2 ms with WASM. The first populated Finesse histogram took 4067.4 ms with JS and 506.9 ms with WASM. Two ten-second opening trials returned 8 and 5 scores in JS and 72 and 72 in WASM. The four-seat final round took a median 881.0 ms to decide in JS and 282.4 ms in WASM. [Physical device, timing conditions and raw trials](d40902d-pixel-11-pro.md).
+
+## Released Ubuntu WASM on desktop
+
+Chromium 152 ran the published 0.2.0 module on macOS 26.5.2, Apple M3 Pro, with 12 logical CPUs. Its WASM SHA-256 was `be9fe32178c990bc26d3ab4b713ece725f240348bc9d300e60a3898a90feac56`. Workers used the same deals and alternated engine order. Conformance tests ran on this host during measurement.
+
+| Position | Engine | Median decision (ms) | First completed score (ms) | Completed scores in ten seconds |
+|---|---|---:|---|---|
+| Base H1 opening, 2 seats | JS | 40.0 | 936.8, 1228.4 | 11, 9 |
+| Base H1 opening, 2 seats | WASM | 26.2 | 97.7, 114.3 | 99, 88 |
+| Base H5 final round, 4 seats | JS | 512.7 | 1692.4, 1627.8 | 6, 6 |
+| Base H5 final round, 4 seats | WASM | 68.3 | 152.4, 125.3 | 89, 91 |
+
+The first populated React histogram took 1125.7, 551.8, 650.4 ms with JS and 275.9, 31.3, 38.0 ms with WASM. The second opening deal scored 22 in JS and 23 in Rust with a 100 ms solver budget. All final-round forecasts scored 18. [Opening measurements](d40902d-desktop-opening.json) · [Final round](d40902d-desktop-last-round.json) · [React histogram](d40902d-desktop-react-histogram.json) · [Same-position deadline diagnosis](../oracle/reports/369b72a-live-forecast.md)
+
 ## Physical Android browser at 369b72a
 
 Chrome Mobile 158 on a Google Pixel 11 Pro running Android 17 completed the same three benchmarks as desktop. Median opening decisions took 175.3 ms in JS and 1425.8 ms in WASM. In the final round those medians were 826.7 ms and 297.9 ms. The median time to the first nonempty React histogram was 1316.7 ms in JS and 209.7 ms in WASM. The complete trial results include ten-second intervals in which JS completed zero simulations. [Mobile measurements and trial conditions](369b72a-pixel-11-pro.md).
