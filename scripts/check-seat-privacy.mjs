@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Exercise the public native and WASM observation boundary on complete JS trajectories.
 import assert from "node:assert/strict";
-import { seededDeck } from "../oracle/table.mjs";
+import { seededDeck, Table } from "../oracle/table.mjs";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 const { values } = parseArgs({
   options: {
     input: { type: "string", multiple: true },
+    "final-round": { type: "boolean" },
     native: { type: "string" },
     wasm: { type: "string" },
   },
@@ -56,12 +57,53 @@ function runBoth(requests) {
   return responses;
 }
 
+function checkFinalRound(rows) {
+  const opening = rows[0].observation;
+  const seed = Number(/-s(\d+)-t0$/.exec(rows[0].id)?.[1]);
+  assert.ok(Number.isInteger(seed), "The first row must identify the physical deck seed");
+  const {variant, level, playerCount, handSize, convention} = opening;
+  const deck = seededDeck(variant, seed);
+  const table = new Table(variant, level, playerCount, handSize, deck);
+  const requests = [];
+  let finalTurns = 0;
+  for (const {id, observation, expected} of rows) {
+    assert.deepEqual(table.observe().events, observation.events, id);
+    if (table.remainingTurns !== undefined) {
+      finalTurns++;
+      for (let seat = 0; seat < playerCount; seat++) {
+        const perspective = {...table.observe(seat), convention};
+        const simulate = {op:"simulate", observation:perspective, deck, endgameBudgetMs:0};
+        const leaked = structuredClone(perspective);
+        const draw = leaked.events.find(event => event.type === "draw" && event.playerIndex === seat);
+        Object.assign(draw, deck[draw.order]);
+        requests.push(simulate, {...simulate, firstAction:expected.action}, {...simulate, observation:leaked});
+      }
+    }
+    table.move(expected.action);
+  }
+  assert.ok(table.remainingTurns === 0 || table.strikes === 3 || table.stacks.every(rank => rank === 5),
+    "Incomplete trajectory: " + rows.at(-1).id);
+  const score = table.stacks.reduce((sum, rank) => sum + rank, 0);
+  const results = requests.length ? runBoth(requests) : [];
+  for (let i = 0; i < results.length; i += 3) {
+    assert.equal(results[i].score, score);
+    assert.equal(results[i + 1].score, score);
+    assert.match(results[i + 2].error, /observer.s draw must be hidden/);
+  }
+  return {game:rows[0].id.replace(/-t0$/, ""), score, finalTurns,
+    projections:requests.length / 3, requestsPerTarget:requests.length};
+}
+
 for (const path of values.input) {
   const rows = (await readFile(path, "utf8"))
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
   assert.ok(rows.length > 0);
+  if (values["final-round"]) {
+    console.log(JSON.stringify(checkFinalRound(rows)));
+    continue;
+  }
   const deckLength = seededDeck(rows[0].observation.variant, 0).length;
   const cases = rows.flatMap(({ observation }) =>
     [11, 23].map((seed) => ({ op: "sample", observation, seed })),

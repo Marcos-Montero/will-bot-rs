@@ -58,6 +58,18 @@ export async function* cases({ matrix = false, turns = 2, seed = 1200, filter = 
   for (const { label, observation } of [...upstreamFocusCases(), ...conventionCases()]) {
     if (label.includes(filter)) yield { id: label, observation, expected: await reference(observation) };
   }
+  if (filter === "blue-four-suits") {
+    for (let suit = 0; suit < 5; suit++) {
+      const observation = structuredClone(blueFour);
+      observation.convention = "HGroup";
+      const swapBlue = value => value === 3 ? suit : value === suit ? 3 : value;
+      for (const event of observation.events) {
+        if (event.suitIndex !== undefined) event.suitIndex = swapBlue(event.suitIndex);
+        if (event.type === "clue" && event.clue.type === 0) event.clue.value = swapBlue(event.clue.value);
+      }
+      yield {id:"blue-four-suits-" + suit, observation, expected:await reference(observation, 0), endgameBudgetMs:0};
+    }
+  }
   if ("blue-four".includes(filter)) yield { id: "blue-four", observation: blueFour, expected: await reference(blueFour) };
   if ("three-arrangement-endgame".includes(filter)) {
     const observation = JSON.parse(readFileSync(new URL("./fixtures/three-arrangement-endgame.json", import.meta.url)));

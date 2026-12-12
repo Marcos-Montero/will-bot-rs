@@ -24,7 +24,7 @@ const {loadEngine} = await import(pathToFileURL(join(dirname(wasmPath), 'loader.
 const wasm = await loadEngine(await readFile(wasmPath));
 const elapsed = {};
 
-function runBoth(requests, operation) {
+function runBoth(requests, operation, expectedError = () => undefined) {
   let start = performance.now();
   const run = spawnSync(resolve(values.native), [], {
     input:requests.map(q => JSON.stringify(q)).join('\n') + '\n', encoding:'utf8', maxBuffer:128*1024*1024,
@@ -40,7 +40,7 @@ function runBoth(requests, operation) {
   elapsed[operation] = {requests:requests.length, nativeMs:Math.round(nativeMs), wasmMs:Math.round(performance.now()-start)};
   assert.equal(local.length, requests.length);
   for (const [i,repl] of local.entries()) {
-    assert.ok(!repl.error, JSON.stringify({i, operation, error:repl.error}));
+    assert.equal(repl.error, expectedError(requests[i]), operation + " error at request " + i);
     assert.deepEqual(web[i], repl, operation + ' native/WASM request ' + i);
   }
   return local;
@@ -198,22 +198,28 @@ const scores=runBoth(jobs.map(({o,order},i)=>({op:'simulate',observation:o,deck:
   firstAction:{type:0,target:order},endgameBudgetMs:0})),'simulate');
 for(const [i,{score,order}] of jobs.entries())
   assert.equal(scores[i].score, score + Number(sampled[i].deck[order].rank===5), 'forced last turn '+i);
-const policies = new Map(), upstreamErrors=[];
+const policies = new Map(), policyErrors = new Map(), upstreamErrors=[];
 for (const {o} of finalTables) {
   try { policies.set(o,(await reference(o,0)).action); }
   catch(e) {
     // RefSieve's original endgame assertion fails when it has erased visible faces.
     if (o.convention!=='RefSieve' || !/^Invalid reference arrangement: /.test(e.message)) throw e;
+    policyErrors.set(o,e.message);
     upstreamErrors.push({convention:o.convention, players:o.playerNames.length, error:e.message});
   }
 }
 assert.deepEqual(upstreamErrors,[{convention:'RefSieve',players:2,error:'Invalid reference arrangement: 4 cards for 0 draws'}]);
+const errorFor = request => policyErrors.get(request.observation);
+const errorViews = [...policyErrors.keys()];
+const reviewed = runBoth(errorViews.map(observation => ({op:'inspect',observation})), 'replayBeforePolicyError');
+for (const [i,o] of errorViews.entries()) assert.deepEqual(reviewed[i].beliefs, inspect(replay(o)));
+runBoth(errorViews.map(observation => ({op:'decide',observation,endgameBudgetMs:0})), 'policyError', errorFor);
 const policyScores=runBoth(jobs.map(({o},i)=>({op:'simulate',observation:o,
-  deck:sampled[i].deck,endgameBudgetMs:0})),'simulatePolicy');
+  deck:sampled[i].deck,endgameBudgetMs:0})),'simulatePolicy',errorFor);
 for (const [i,{o,score}] of jobs.entries()) {
   const action=policies.get(o);
   if (!action) {
-    assert.ok(policyScores[i].score===score || policyScores[i].score===score+1);
+    assert.deepEqual(policyScores[i], {error:policyErrors.get(o)});
     continue;
   }
   const playsFive=action.type===0 && sampled[i].deck[action.target].rank===5;
@@ -254,4 +260,4 @@ for (const variant of [...collidingVariants, controlVariant]) {
 const solved=runBoth(endgames.map(e=>e.request),'abbreviationEndgames');
 for(const [i,{expected}] of endgames.entries()) assert.deepEqual(solved[i],expected);
 console.log(JSON.stringify({uniqueViewsAndDecisions:checks.length, exactWithRepeat:exact, maxOrder:59,
-  finalTables:finalTables.length, dealsPerTable:dealCount, scoredPolicyForecasts:dealCount*policies.size, upstreamErrors, elapsed}));
+  finalTables:finalTables.length, dealsPerTable:dealCount, scoredPolicyForecasts:dealCount*policies.size, rejectedPolicyForecasts:dealCount*policyErrors.size, upstreamErrors, elapsed}));

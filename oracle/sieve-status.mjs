@@ -4,7 +4,8 @@
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { parseArgs, isDeepStrictEqual } from "node:util";
-import { resolve } from "node:path";
+import { resolve, dirname } from "node:path";
+import { pathToFileURL } from "node:url";
 import { replay } from "./reference.mjs";
 import { CARD_STATUS } from "./reference/src/basics/Card.js";
 import { Table, seededDeck } from "./table.mjs";
@@ -13,6 +14,7 @@ const { values } = parseArgs({
   options: {
     native: { type: "string", default: "target/release/will-bot" },
     input: { type: "string" },
+    wasm: { type: "string" },
     seed: { type: "string", default: "4187" },
     turns: { type: "string", default: "100" },
     variant: { type: "string", default: "base" },
@@ -160,6 +162,22 @@ const actual = cli.stdout
   .split("\n")
   .map((line) => JSON.parse(line));
 if (actual.length !== requests.length) throw Error("Incomplete native response");
+if (values.wasm) {
+  const path = resolve(values.wasm);
+  const { loadEngine } = await import(pathToFileURL(resolve(dirname(path), "loader.mjs")));
+  const engine = await loadEngine(readFileSync(path));
+  for (const [i, {id, op, observation, budget}] of requests.entries()) {
+    let portable;
+    try {
+      portable = engine.decide({op, observation, endgameBudgetMs:budget});
+    } catch (e) {
+      portable = {error:e.message};
+    }
+    if (!isDeepStrictEqual(portable, actual[i])) {
+      throw Error("Native and WASM differ at " + id + " (" + op + ")");
+    }
+  }
+}
 const matches = {};
 let full = 0;
 rows.forEach(({ id, expected }, index) => {
@@ -211,6 +229,7 @@ console.log(
     matches,
     ...(values.input ? {} : { completedGames }),
     matchedErrors,
+    ...(values.wasm ? {nativeWasm: requests.length} : {}),
     oracleErrors,
   }),
 );
