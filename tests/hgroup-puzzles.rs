@@ -150,3 +150,33 @@ fn a_symmetric_route_through_an_ambiguous_playable_does_not_create_a_new_play() 
         json!({"action":{"type":0,"target":17},"reason":"inferred-play"})
     );
 }
+
+#[test]
+fn playing_another_card_can_decline_a_genuine_finesse() {
+    // At turn 30 our red 3 declines the finesse on slot 33. Keeping the
+    // white-2 interpretation would change which play connects on the final turn.
+    let observation: Value =
+        serde_json::from_str(include_str!("fixtures/skipped-own-finesse-rainbow.json")).unwrap();
+    let mut prefix = observation.clone();
+    let events = prefix["events"].as_array_mut().unwrap();
+    let turn = events
+        .iter()
+        .position(|event| event["type"] == "turn" && event["num"] == 30)
+        .unwrap();
+    events.truncate(turn + 1);
+    let inspect = json!({"op":"inspect","observation":prefix});
+    let view: Value = serde_json::from_str(&decide_json(&inspect.to_string()).unwrap()).unwrap();
+    let card = view["beliefs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["order"] == 33)
+        .unwrap();
+    assert_eq!(card["inferred"], card["possible"]);
+    let decide = json!({"op":"decide","observation":observation,"endgameBudgetMs":0});
+    let result: Value = serde_json::from_str(&decide_json(&decide.to_string()).unwrap()).unwrap();
+    assert_eq!(
+        result,
+        json!({"action":{"type":0,"target":47},"reason":"last-turn-play"})
+    );
+}

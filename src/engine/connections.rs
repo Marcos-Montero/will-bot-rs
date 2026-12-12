@@ -931,8 +931,9 @@ impl Connections {
             let (may_hesitate, unplayable_meaning) = deferred.next().unwrap();
             let first = c.steps[0];
             let impossible = c.impossible(common);
+            // Playing another card can decline a genuine or symmetric finesse.
             let skipped_finesse = c.last_advanced != Some(turn)
-                && (c.symmetric || matches!(first.kind, Kind::Bluff(_)))
+                && (c.symmetric || matches!(first.kind, Kind::Bluff(_) | Kind::Finesse(_)))
                 && previous == state.seat
                 && matches!(last, Some(Event::Play { order, .. }) if *order != first.order
                 && common[*order].finesse.is_none_or(|played_index| {
