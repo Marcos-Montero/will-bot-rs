@@ -951,15 +951,18 @@ impl Search<'_> {
                     kind: Kind::Known,
                 })
             })?;
+            let card = &s.deck[step.order];
+            if game.level == 1 && card.owner == s.seat {
+                // A prompt with a revealed face can connect publicly. A
+                // masked self-prompt cannot follow a finesse at level one.
+                match step.kind {
+                    Kind::Prompt if blind > 0 && card.identity.is_none() => return None,
+                    Kind::Finesse(_) if !steps.is_empty() => return None,
+                    _ => {}
+                }
+            }
             if matches!(step.kind, Kind::Finesse(_)) {
                 blind += 1;
-            }
-            if game.level == 1
-                && matches!(step.kind, Kind::Finesse(_))
-                && s.deck[step.order].owner == s.seat
-                && !steps.is_empty()
-            {
-                return None;
             }
             if matches!(step.kind, Kind::Finesse(_)) {
                 if let Some((_, layers)) = layered_paths
