@@ -1141,6 +1141,28 @@ fn receiver_follows_external(
         })
 }
 
+/// A playable interpretation needs no blind step. The receiver still rejects
+/// a duplicate already supplied by a touched card or a queued ambiguous play.
+fn unconnected_playables(game: &Game, giver: usize, target: usize, focus: usize, choices: IdentitySet) -> IdentitySet {
+    let state = &game.state;
+    choices.iter().filter(|&id| {
+        if !state.is_playable(id) { return false; }
+        let ignored = game.connections.ignored_orders(state.turn, id) | (1 << focus);
+        let queued = playable_connection::visible_at_stacks(game, giver, id, ignored, &state.stacks);
+        queued.is_none() && !state.hands.iter().enumerate().any(|(seat, hand)| {
+            hand.iter().copied().any(|order| {
+                let thought = &game.common.thoughts[order];
+                order != focus && thought.touched(state.deck[order].clued)
+                    && (if seat == target || seat == giver {
+                        thought.inferred.only()
+                    } else {
+                        game.players[target].identity(state, order, false, false)
+                    }) == Some(id)
+            })
+        })
+    }).collect()
+}
+
 /// A rank clue cannot focus a rank already supplied by a clued playable
 /// after its earlier connections. The reference calls this stacked beyond rank.
 fn rank_already_connected(search: &Search<'_>, focus: usize, id: Identity, steps: &[Step]) -> bool {
@@ -2692,20 +2714,7 @@ pub fn connected(
             // play for the receiver, even in a suit the giver did not name.
             if clue.kind == 0 && target != s.seat && direct.contains(actual) {
                 let outside = game.thoughts[focus].inferred.subtract(possible);
-                for id in outside.iter().filter(|&id| s.is_playable(id)) {
-                    let duplicate = s.hands.iter().enumerate().any(|(seat, hand)| {
-                        hand.iter().copied().any(|order| {
-                            let thought = &game.common.thoughts[order];
-                            order != focus && thought.touched(s.deck[order].clued)
-                                && (if seat == target || seat == giver {
-                                    thought.inferred.only()
-                                } else {
-                                    game.players[target].identity(s, order, false, false)
-                                }) == Some(id)
-                        })
-                    });
-                    if !duplicate { ids = ids.union(IdentitySet::singleton(id)); }
-                }
+                ids = ids.union(unconnected_playables(game, giver, target, focus, outside));
             }
             return Resolution::Matched(direct.union(ids));
         }
@@ -4117,6 +4126,16 @@ pub fn connected(
         direct
     };
     let saved_after = game.players[giver].saved_for_clue(s, focus);
+    // When the receiver cannot see the focus, find_own_finesses also tests
+    // inferred identities outside the named colour. A currently playable
+    // special rank needs no connecting card.
+    let mut direct = direct;
+    let mut possible = possible;
+    if target == s.seat && clue.kind == 0 {
+        let outside = game.thoughts[focus].inferred.subtract(possible).subtract(saved_after);
+        direct = direct.union(unconnected_playables(game, giver, target, focus, outside));
+        possible = possible.union(outside);
+    }
     let mut paths: Vec<_> = possible
         .iter()
         .filter(|&id| !saved(id) || !direct.contains(id) && !saved_after.contains(id))

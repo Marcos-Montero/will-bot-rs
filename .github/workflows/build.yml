@@ -164,7 +164,9 @@ jobs:
               node "$root/oracle/upstream-suite/reference.mjs" --input turns.ndjson --budget 0 --out expected.ndjson --errors errors.ndjson ;;
             catalog-openings)
               node "$root/oracle/upstream-profiles.mjs" --catalog --players 2 --levels 1 --turns 1 --seed 20261212 >expected.ndjson
-              test "$(wc -l <expected.ndjson)" -eq 2428 ;;
+              test "$(wc -l <expected.ndjson)" -eq 2428
+              node "$root/oracle/upstream-profiles.mjs" --variant 'Rainbow-Ones (6 Suits),Omni-Ones (5 Suits),Muddy-Rainbow-Ones (5 Suits)' \
+                --players 2 --levels 1 --turns 8 --seed 17434,20261212 >>expected.ndjson ;;
             review-candidates)
               git init -q upstream
               git -C upstream fetch -q --depth=1 https://github.com/will-hanabi-bot/hanabi-bot.git 7fe96649b09476ed6f5b8f5bd53004ced3b3b396
