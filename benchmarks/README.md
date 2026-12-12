@@ -1,5 +1,18 @@
 # Browser measurement, 12 December 2026
 
+## Desktop browser at 369b72a
+
+Chromium 152 ran the clean build on macOS 26.5.2, Apple M3 Pro, with 12 logical CPUs. Trials alternated engine order, used the same seeded deals and ran in fresh workers. Other conformance checks ran on this host. Each forecast trial ran for ten seconds.
+
+| Position | Engine | Median decision (ms) | First completed score (ms) | Completed scores in ten seconds |
+|---|---|---:|---|---|
+| Base H1 opening, 2 seats | JS | 39.1 | 899.2, 984.8 | 11, 10 |
+| Base H1 opening, 2 seats | WASM | 24.9 | 94.8, 69.7 | 100, 100 |
+| Base H5 final round, 4 seats | JS | 499.0 | 1652.6, 2013.8 | 6, 5 |
+| Base H5 final round, 4 seats | WASM | 65.8 | 151.2, 133.9 | 87, 85 |
+
+The first populated React histogram took 1145.8, 563.8, 660.2 ms with JS and 274.6, 31.8, 45.0 ms with WASM. The Finesse integration used the same clean Rust revision. With the live 100 ms search budget, the second opening deal produced 22 in JS and 23 in WASM. Both returned 18 on every sampled final round. [Opening measurements](369b72a-opening.json) · [Final round](369b72a-last-round.json) · [React histogram](369b72a-react-histogram.json)
+
 ## Browser results at 26fd2fe
 
 Chromium 152 ran the clean macOS build in module workers on an Apple M3 Pro
