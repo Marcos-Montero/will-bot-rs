@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Exercise the public native and WASM observation boundary on complete JS trajectories.
 import assert from "node:assert/strict";
+import { seededDeck } from "../oracle/table.mjs";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -61,6 +62,7 @@ for (const path of values.input) {
     .split("\n")
     .map((line) => JSON.parse(line));
   assert.ok(rows.length > 0);
+  const deckLength = seededDeck(rows[0].observation.variant, 0).length;
   const cases = rows.flatMap(({ observation }) =>
     [11, 23].map((seed) => ({ op: "sample", observation, seed })),
   );
@@ -101,7 +103,7 @@ for (const path of values.input) {
     for (const deck of decks) {
       assert.equal(
         deck.length,
-        observation.variant === "rainbow" ? 60 : 50,
+        deckLength,
         id,
       );
       for (const [n, draw] of draws.entries()) {

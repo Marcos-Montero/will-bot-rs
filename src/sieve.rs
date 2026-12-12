@@ -1,0 +1,498 @@
+//! Playful Sieve and Referential Sieve, adapted from Will-Bot 1.12.0 (GPL-3.0).
+mod actions;
+mod clues;
+mod connections;
+mod policy;
+
+use crate::engine::beliefs::Thought;
+use crate::engine::elimination::View;
+use crate::model::{Action, Event, Identity, IdentitySet, Observation, State};
+use serde_json::{json, Value};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Rules {
+    Referential,
+    Playful,
+}
+
+#[derive(Clone)]
+struct Game {
+    rules: Rules,
+    state: State,
+    common: View,
+    players: Vec<View>,
+    discard_calls: u64,
+    superpositions: u64,
+    permission: u64,
+    shifts: Vec<usize>,
+    reasoning: Vec<usize>,
+    waiting: Vec<connections::Waiting>,
+    last_move: &'static str,
+}
+
+fn bit(order: usize) -> u64 {
+    1 << order
+}
+
+impl Game {
+    fn replay(rules: Rules, obs: &Observation) -> Result<Self, String> {
+        let mut game = Self {
+            state: State::new(obs)?,
+            common: View::new(obs.variant, None),
+            players: (0..obs.player_count)
+                .map(|p| View::new(obs.variant, Some(p)))
+                .collect(),
+            rules,
+            discard_calls: 0,
+            superpositions: 0,
+            permission: 0,
+            shifts: vec![],
+            reasoning: vec![],
+            waiting: vec![],
+            last_move: "deal",
+        };
+        let blank = game.clone();
+        let mut identified = vec![None; obs.variant.deck_size()];
+        loop {
+            let mut restart = false;
+            for (i, e) in obs.events.iter().enumerate() {
+                let reveal = match *e {
+                    Event::Play {
+                        player_index,
+                        order,
+                        suit_index,
+                        rank,
+                    } if player_index == obs.seat => {
+                        Some((order, Identity { suit_index, rank }, true))
+                    }
+                    Event::Discard {
+                        player_index,
+                        order,
+                        suit_index,
+                        rank,
+                        failed,
+                    } if game.rules == Rules::Playful && player_index == obs.seat => {
+                        Some((order, Identity { suit_index, rank }, failed))
+                    }
+                    _ => None,
+                };
+                if let Some((order, id, force)) = reveal {
+                    if let Some(card) = game.common.thoughts.get(order) {
+                        if identified.get(order) == Some(&None)
+                            && (if matches!(e, Event::Play { .. }) {
+                                card.inferred.only() != Some(id)
+                            } else {
+                                force
+                                    || !card.inferred.contains(id) && !game.state.is_basic_trash(id)
+                            })
+                        {
+                            // Check the original event before putting its now-public
+                            // face in the reconstructed prefix.
+                            game.state
+                                .clone()
+                                .apply(e)
+                                .map_err(|s| format!("event {i}: {s}"))?;
+                            identified[order] = Some(id);
+                            game = blank.clone();
+                            restart = true;
+                            break;
+                        }
+                    }
+                }
+                game.apply(e).map_err(|s| format!("event {i}: {s}"))?;
+                if let Event::Draw { order, .. } = *e {
+                    if let Some(id) = identified[order] {
+                        game.state.identify_for_rewind(order, id)?;
+                        game.common.thoughts[order].rewind_face = Some(id);
+                        game.players[obs.seat].thoughts[order].rewind_face = Some(id);
+                        game.sync_mask(bit(order), false);
+                    }
+                }
+            }
+            if !restart {
+                return Ok(game);
+            }
+        }
+    }
+
+    fn identity(&self, view: &View, o: usize, infer: bool) -> Option<Identity> {
+        let c = &view.thoughts[o];
+        c.possible
+            .only()
+            .or(c.rewind_face)
+            .or_else(|| {
+                if view.seat.is_some()
+                    && view.seat != Some(self.state.deck[o].owner)
+                    && view.hidden_faces & bit(o) == 0
+                {
+                    self.state.observed_face(o)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
+                if infer {
+                    c.info_lock
+                        .and_then(IdentitySet::only)
+                        .or(c.inferred.only())
+                } else {
+                    None
+                }
+            })
+    }
+
+    fn symmetric_playable(&self, view: &View, o: usize) -> bool {
+        let c = &view.thoughts[o];
+        let ids = c.possibilities();
+        if self.rules == Rules::Referential && view.linked_orders & bit(o) != 0 {
+            return false;
+        }
+        if c.trash && c.possible.iter().any(|id| self.state.is_basic_trash(id)) {
+            return false;
+        }
+        if self.rules == Rules::Playful
+            && view.linked_orders & bit(o) != 0
+            && (self.state.strikes == 2
+                || self.state.endgame_turns.is_some()
+                || c.possible.iter().any(|i| {
+                    !self.state.is_basic_trash(i)
+                        && i.rank > self.state.stacks[i.suit_index as usize] + 1
+                }))
+        {
+            return false;
+        }
+        ids.iter().any(|id| self.state.is_playable(id))
+            && ids.iter().all(|id| {
+                self.state.is_playable(id)
+                    || self.rules == Rules::Playful && c.chop_moved && self.state.is_basic_trash(id)
+            })
+    }
+    fn playable(&self, view: &View, order: usize) -> bool {
+        let c = &view.thoughts[order];
+        self.symmetric_playable(view, order)
+            && (c.possible.len() == 1
+                || self.state.deck[order]
+                    .identity
+                    .is_none_or(|i| c.inferred.contains(i)))
+    }
+    fn loaded(&self, view: &View, seat: usize) -> bool {
+        self.state.hands[seat]
+            .iter()
+            .any(|&o| self.playable(view, o) || view.trash(&self.state, o))
+    }
+    fn touched(&self, order: usize) -> bool {
+        self.common.thoughts[order].touched(self.state.deck[order].clued)
+            && self.discard_calls & bit(order) == 0
+    }
+    fn saved(&self, order: usize) -> bool {
+        self.touched(order) || self.common.thoughts[order].chop_moved
+    }
+    fn locked(&self, view: &View, seat: usize) -> bool {
+        self.state.hands[seat].iter().all(|&o| self.saved(o)) && !self.loaded(view, seat)
+    }
+    fn called_discard(&self, seat: usize) -> bool {
+        self.state.hands[seat]
+            .iter()
+            .any(|&o| self.discard_calls & bit(o) != 0)
+    }
+    fn playable_ids(&self) -> IdentitySet {
+        IdentitySet::all(self.state.variant)
+            .iter()
+            .filter(|&i| self.state.is_playable(i))
+            .collect()
+    }
+    fn call_play(&mut self, o: usize, ids: IdentitySet) {
+        self.discard_calls &= !bit(o);
+        let card = &mut self.common.thoughts[o];
+        card.called_to_play = true;
+        card.finesse = None;
+        card.chop_moved = false;
+        card.inferred = card.inferred.intersect(ids);
+        self.reasoning[o] = self.state.turn;
+    }
+    fn call_discard(&mut self, o: usize) {
+        self.discard_calls |= bit(o);
+        let card = &mut self.common.thoughts[o];
+        card.called_to_play = false;
+        card.finesse = None;
+        card.chop_moved = false;
+    }
+    fn lock_hand(&mut self, seat: usize) {
+        for &o in &self.state.hands[seat] {
+            if !self.saved(o) && self.discard_calls & bit(o) == 0 {
+                self.common.thoughts[o].mark_chop_moved();
+            }
+        }
+        self.last_move = "lock";
+    }
+    fn sync(&mut self, previous: &[Thought], draw: bool) {
+        let changed = self
+            .common
+            .thoughts
+            .iter()
+            .enumerate()
+            .fold(0u64, |m, (o, c)| {
+                if previous.get(o) != Some(c) {
+                    m | bit(o)
+                } else {
+                    m
+                }
+            });
+        self.sync_mask(changed, draw);
+    }
+    fn sync_mask(&mut self, changed: u64, draw: bool) {
+        self.common.good_touch(&self.state);
+        self.common.refresh_links(&self.state);
+        self.common.update_stacks(&self.state, &[]);
+        for view in &mut self.players {
+            for (o, card) in self.common.thoughts.iter().enumerate() {
+                if draw || changed & bit(o) == 0 {
+                    continue;
+                }
+                let private = &mut view.thoughts[o];
+                let possible = private.possible.intersect(card.possible);
+                *private = card.clone();
+                private.possible = possible;
+                private.inferred = card.inferred.intersect(possible);
+            }
+            view.card_elim(&self.state);
+            if !draw {
+                view.good_touch(&self.state);
+            }
+            view.refresh_links(&self.state);
+            view.update_stacks(&self.state, &[]);
+        }
+    }
+
+    fn apply(&mut self, event: &Event) -> Result<(), String> {
+        self.apply_mode(event, false)
+    }
+    fn apply_mode(&mut self, event: &Event, projected: bool) -> Result<(), String> {
+        let mut previous = self.common.thoughts.clone();
+        let before = if matches!(
+            event,
+            Event::Clue { .. } | Event::Discard { .. } | Event::Play { .. }
+        ) {
+            Some(self.clone())
+        } else {
+            None
+        };
+        if projected {
+            self.state.apply_search_event(event)?;
+        } else {
+            self.state.apply(event)?;
+        }
+        match *event {
+            Event::Draw { .. } => {
+                self.common.draw();
+                for p in &mut self.players {
+                    p.draw();
+                }
+                self.shifts.push(0);
+                self.reasoning.push(0);
+                self.common.card_elim(&self.state);
+                self.sync(&previous, true);
+                return Ok(());
+            }
+            Event::Clue {
+                giver,
+                target,
+                clue,
+                ref list,
+            } => {
+                let old = before.as_ref().unwrap();
+                let mask = clue.possibilities(self.state.variant);
+                for &o in &self.state.hands[target] {
+                    let c = &mut self.common.thoughts[o];
+                    if list.contains(&o) {
+                        if !old.state.deck[o].clued {
+                            c.finesse = None;
+                            c.called_to_play = false;
+                            c.chop_moved = false;
+                            c.first_touch = Some((giver, self.state.turn));
+                            self.discard_calls &= !bit(o);
+                        }
+                        c.inferred = c.inferred.intersect(mask);
+                        if c.inferred != previous[o].inferred {
+                            self.reasoning[o] = self.state.turn;
+                        }
+                    } else {
+                        c.inferred = c.inferred.subtract(mask);
+                    }
+                    c.possible = c.possible.intersect(self.state.deck[o].possible);
+                }
+                self.common.card_elim(&self.state);
+                let changed = self.state.hands[target]
+                    .iter()
+                    .fold(0u64, |m, &o| m | bit(o));
+                self.sync_mask(changed, false);
+                // onClue refreshes the private projections. Its common projection
+                // still describes the position before this clue until interpretation.
+                self.common.hypo_stacks.clone_from(&old.common.hypo_stacks);
+                self.common.unknown_plays = old.common.unknown_plays;
+                self.common.hypo_plays = old.common.hypo_plays;
+                previous = self.common.thoughts.clone();
+                let mut fix = false;
+                for &o in &self.state.hands[target] {
+                    let before = &old.common.thoughts[o];
+                    let pink_reset = self
+                        .state
+                        .variant
+                        .special_suit()
+                        .is_some_and(|(_, kind)| kind == crate::model::SuitKind::Pink)
+                        && list.contains(&o)
+                        && clue.kind == 1
+                        && clue.value != 1
+                        && !before.focused
+                        && self.common.hypo_stacks.contains(&0)
+                        && !old.state.deck[o].clues.is_empty()
+                        && old.state.deck[o]
+                            .clues
+                            .iter()
+                            .all(|r| r.clue.kind == 1 && r.clue.value == 1);
+                    let card = &mut self.common.thoughts[o];
+                    if !before.inferred.is_empty() && card.inferred.is_empty() || pink_reset {
+                        fix |= self.rules == Rules::Referential
+                            || list.contains(&o) && old.state.deck[o].clued;
+                        card.reset_inferences();
+                        if let Some(id) = before
+                            .possible
+                            .only()
+                            .or(before.rewind_face)
+                            .or(before.inferred.only())
+                        {
+                            self.common.restore_after_reset(o, id);
+                        }
+                    }
+                }
+                fix |= list.iter().any(|&o| {
+                    let c = &self.common.thoughts[o];
+                    if c.possible.len() == old.common.thoughts[o].possible.len()
+                        || self.state.deck[o]
+                            .clues
+                            .iter()
+                            .filter(|r| r.clue == clue)
+                            .count()
+                            > 1
+                    {
+                        return false;
+                    }
+                    self.identity(&self.common, o, false).is_some_and(|id| {
+                        self.state.hands.iter().enumerate().any(|(p, h)| {
+                            p != giver
+                                && h.iter().copied().any(|q| {
+                                    q != o
+                                        && self.touched(q)
+                                        && self.identity(&self.common, q, true) == Some(id)
+                                })
+                        })
+                    })
+                });
+                let before_notes = self.common.thoughts.clone();
+                self.clue(old, giver, target, clue, list, fix);
+                if self.rules == Rules::Referential
+                    && (self.common.thoughts != before_notes
+                        || matches!(self.last_move, "ref dc" | "ref play" | "reclue" | "lock"))
+                {
+                    // In 1.12.0 the top-level thoughts patch contains the complete
+                    // common array. Subsequent private draws regain their visible faces.
+                    for view in &mut self.players {
+                        view.thoughts.clone_from(&self.common.thoughts);
+                        view.hidden_faces |= (1u64 << self.state.deck.len()) - 1;
+                    }
+                }
+            }
+            Event::Play {
+                player_index,
+                order,
+                suit_index,
+                rank,
+            }
+            | Event::Discard {
+                player_index,
+                order,
+                suit_index,
+                rank,
+                ..
+            } => {
+                let id = Identity { suit_index, rank };
+                self.card_action(before.as_ref().unwrap(), event, player_index, order, id);
+                self.discard_calls &= !bit(order);
+                self.permission &= !bit(order);
+                let card = &mut self.common.thoughts[order];
+                card.possible = IdentitySet::singleton(id);
+                card.inferred = card.inferred.intersect(card.possible);
+                self.common.card_elim(&self.state);
+            }
+            Event::Turn { .. } => self.update_connections(),
+        }
+        self.sync(&previous, false);
+        Ok(())
+    }
+}
+
+pub fn analyze(
+    convention: &str,
+    observation: &Observation,
+    op: &str,
+    budget_ms: u64,
+) -> Result<Value, String> {
+    let rules = match convention {
+        "RefSieve" => Rules::Referential,
+        "PlayfulSieve" => Rules::Playful,
+        _ => return Err(format!("unknown Sieve convention {convention}")),
+    };
+    let game = Game::replay(rules, observation)?;
+    let held = || {
+        game.state
+            .deck
+            .iter()
+            .filter(|c| game.state.hands[c.owner].contains(&c.order))
+    };
+    let orders = |mask: u64| {
+        held()
+            .filter(|c| mask & bit(c.order) != 0)
+            .map(|c| c.order)
+            .collect::<Vec<_>>()
+    };
+    let beliefs = || {
+        held()
+            .map(|c| {
+                let t = &game.players[observation.seat].thoughts[c.order];
+                json!({"order":c.order,"possible":t.possible.0,"inferred":t.inferred.0})
+            })
+            .collect::<Vec<_>>()
+    };
+    let status = || {
+        json!({
+            "chopMoved":held().filter(|c|game.common.thoughts[c.order].chop_moved).map(|c|c.order).collect::<Vec<_>>(),
+            "calledToDiscard":orders(game.discard_calls), "permissionToDiscard":orders(game.permission),
+            "calledToPlay":held().filter(|c|game.common.thoughts[c.order].called_to_play).map(|c|c.order).collect::<Vec<_>>(),
+            "finessed":held().filter(|c|game.common.thoughts[c.order].finesse.is_some()).map(|c|c.order).collect::<Vec<_>>(),
+            "lastMove":game.last_move
+        })
+    };
+    match op {
+        "inspect" => Ok(json!({"beliefs":beliefs()})),
+        "inspect-conventions" => Ok(status()),
+        "decide" | "analyze" | "candidates" => {
+            if game.state.legal_actions().is_empty() {
+                return Err("no active turn for the observing seat".into());
+            }
+            let (action, reason, choices) = game.choose(budget_ms)?;
+            if op == "candidates" {
+                return Ok(json!({"actions":choices}));
+            }
+            let mut answer = json!({"action":action,"reason":reason});
+            if op == "analyze" {
+                answer
+                    .as_object_mut()
+                    .unwrap()
+                    .extend(status().as_object().unwrap().clone());
+                answer["beliefs"] = json!(beliefs());
+            }
+            Ok(answer)
+        }
+        _ => Err(format!("unsupported {convention} operation {op}")),
+    }
+}

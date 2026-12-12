@@ -1,13 +1,13 @@
 // Independent port of Will-Bot JS 1.12.0. SPDX-License-Identifier: GPL-3.0-only
-mod beliefs;
+pub(crate) mod beliefs;
 mod chop_moves;
 mod clue_intent;
 mod clue_safety;
 mod clues;
 mod connections;
 mod discard;
-mod elimination;
-mod endgame;
+pub(crate) mod elimination;
+pub(crate) mod endgame;
 mod fix_clues;
 mod focus;
 mod play_order;
@@ -18,6 +18,7 @@ mod signals;
 mod simulation;
 mod trash_push;
 mod urgent;
+mod variant_policy;
 
 use crate::model::{Action, Identity, Observation};
 use beliefs::Game;
@@ -360,13 +361,21 @@ pub fn decide_json(input: &str) -> Result<String, String> {
                 .ok_or("endgameBudgetMs must be a nonnegative integer")
         })
         .transpose()?;
-    let obs: Observation = serde_json::from_value(
-        value
-            .get("observation")
-            .cloned()
-            .unwrap_or_else(|| value.clone()),
-    )
-    .map_err(|e| e.to_string())?;
+    let input = value.get("observation").unwrap_or(&value);
+    let convention = match input.get("convention") {
+        None => "HGroup",
+        Some(name) => name.as_str().ok_or("convention must be a string")?,
+    };
+    if !matches!(convention, "HGroup" | "RefSieve" | "PlayfulSieve") {
+        return Err(format!("unknown convention {convention}"));
+    }
+    let mut obs: Observation = serde_json::from_value(input.clone()).map_err(|e| e.to_string())?;
+    if convention == "PlayfulSieve" && obs.player_count != 2 {
+        return Err("PlayfulSieve requires two players".into());
+    }
+    if obs.level == 12 {
+        obs.level = 11;
+    }
     if op == "simulate" {
         let deck = serde_json::from_value::<Vec<Identity>>(
             value.get("deck").cloned().ok_or("missing sampled deck")?,
@@ -376,6 +385,14 @@ pub fn decide_json(input: &str) -> Result<String, String> {
             value.get("firstAction").cloned().unwrap_or(Value::Null),
         )
         .map_err(|e| e.to_string())?;
+        if convention != "HGroup" {
+            let budget = endgame_budget.unwrap_or(100);
+            let score = simulation::simulate_policy(&obs, &deck, first, |view| {
+                let decision = crate::sieve::analyze(convention, view, "decide", budget)?;
+                serde_json::from_value(decision["action"].clone()).map_err(|e| e.to_string())
+            })?;
+            return Ok(json!({"score":score}).to_string());
+        }
         let score = match endgame_budget {
             Some(ms) => simulation::simulate_with_budget(&obs, &deck, first, ms)?,
             None => simulation::simulate(&obs, &deck, first)?,
@@ -388,6 +405,9 @@ pub fn decide_json(input: &str) -> Result<String, String> {
             .and_then(Value::as_u64)
             .ok_or("missing integer seed")?;
         return Ok(json!({"deck":simulation::sample(&obs,seed)?}).to_string());
+    }
+    if convention != "HGroup" {
+        return Ok(crate::sieve::analyze(convention, &obs, &op, endgame_budget.unwrap_or(30_000))?.to_string());
     }
     let game = Game::replay(&obs)?;
     let reply = match op.as_str() {
@@ -436,13 +456,9 @@ pub fn decide_json(input: &str) -> Result<String, String> {
                 if target == giver || target == obs.seat {
                     continue;
                 }
-                for (kind, values) in [(1, 1..6), (0, 0..5)] {
-                    for v in values {
-                        if let Some(c) =
-                            clues::evaluate(&hypo, target, crate::model::Clue { kind, value: v })
-                        {
-                            found.push(c);
-                        }
+                for clue in game.state.variant.clues() {
+                    if let Some(candidate) = clues::evaluate(&hypo, target, clue) {
+                        found.push(candidate);
                     }
                 }
             }

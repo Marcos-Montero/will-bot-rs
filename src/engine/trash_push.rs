@@ -21,11 +21,16 @@ pub(super) fn focus(game: &Game, target: usize, list: &[usize], clue: Clue) -> O
         .possible
         .intersect(clue.possibilities(s.variant))
         .iter()
-        .filter(|&id| !s.is_basic_trash(id) && !saved_elsewhere(game, &game.common, id, chop))
+        .filter(|&id| {
+            (clue.kind != 1 || clue.value == id.rank)
+                && !s.is_basic_trash(id)
+                && !saved_elsewhere(game, &game.common, id, chop)
+        })
         .collect::<IdentitySet>();
     if !useful.is_empty() {
         let id = useful.only()?;
-        let left = id.copies() - s.discard_stacks[id.suit_index as usize][id.rank as usize - 1];
+        let left =
+            s.variant.copies(id) - s.discard_stacks[id.suit_index as usize][id.rank as usize - 1];
         let maybe_ours = s.seat != target
             && s.seat != s.current_player
             && s.hands[s.seat]

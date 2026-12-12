@@ -27,6 +27,8 @@ pub struct View {
     pub unknown_plays: u64,
     pub hypo_plays: u64,
     pub linked_orders: u64,
+    /// Observer faces replaced by a convention update on this private view.
+    pub(crate) hidden_faces: u64,
     all_possible: IdentitySet,
     /// Per identity, orders on which Good Touch removed that inference.
     eliminated: [u64; 30],
@@ -142,7 +144,7 @@ impl<'a> Empathy<'a> {
         let mut next = Vec::new();
         for id in ids {
             if u32::from(self.state.base_count(id)) + self.known[index(id)].count_ones()
-                != u32::from(id.copies())
+                != u32::from(self.state.variant.copies(id))
             {
                 continue;
             }
@@ -159,7 +161,7 @@ impl<'a> Empathy<'a> {
 
     fn multiplicity(&self, ids: IdentitySet) -> i32 {
         ids.iter()
-            .map(|id| i32::from(id.copies() - self.state.base_count(id)))
+            .map(|id| i32::from(self.state.variant.copies(id) - self.state.base_count(id)))
             .sum()
     }
 
@@ -187,7 +189,7 @@ impl<'a> Empathy<'a> {
         }
         for (id, group) in groups {
             if (group | self.known[index(id)]).count_ones()
-                >= u32::from(id.copies() - self.state.base_count(id))
+                >= u32::from(self.state.variant.copies(id) - self.state.base_count(id))
             {
                 let owners =
                     orders(group).fold(0, |mask, o| mask | (1 << self.state.deck[o].owner));
@@ -246,7 +248,7 @@ impl<'a> Empathy<'a> {
                     }
                 }
             }
-            if seen != id.copies() {
+            if seen != s.variant.copies(id) {
                 holders |= unknown;
             }
             for (p, hand) in s.hands.iter().enumerate() {
@@ -280,6 +282,7 @@ impl View {
             unknown_plays: 0,
             hypo_plays: 0,
             linked_orders: 0,
+            hidden_faces: 0,
             eliminated: [0; 30],
         }
     }
@@ -325,7 +328,7 @@ impl View {
                     .flatten()
             })
             .or_else(|| {
-                (!symmetric && self.seat.is_some() && self.seat != Some(s.deck[o].owner))
+                (!symmetric && self.seat.is_some() && self.seat != Some(s.deck[o].owner) && self.hidden_faces & bit(o) == 0)
                     .then(|| s.observed_face(o))
                     .flatten()
             })
@@ -420,8 +423,8 @@ impl View {
                 if s.is_basic_trash(id) || all == 0 {
                     continue;
                 }
-                let too_many =
-                    u32::from(s.base_count(id)) + all.count_ones() > u32::from(id.copies());
+                let too_many = u32::from(s.base_count(id)) + all.count_ones()
+                    > u32::from(s.variant.copies(id));
                 let matches = if hard[i] != 0
                     && !(too_many && orders(all).any(|o| s.deck[o].identity == Some(id)))
                 {
@@ -439,7 +442,7 @@ impl View {
                 if orders(matches).all(|o| {
                     s.deck[o].identity.is_some_and(|a| a != id)
                         || u32::from(s.base_count(id)) + (actual & !bit(o)).count_ones()
-                            == u32::from(id.copies())
+                            == u32::from(s.variant.copies(id))
                 }) {
                     continue;
                 }
@@ -452,7 +455,7 @@ impl View {
                     let visible = orders(matches)
                         .any(|m| s.deck[m].identity.is_none_or(|a| a == id))
                         && u32::from(s.base_count(id)) + matches.count_ones()
-                            >= u32::from(id.copies());
+                            >= u32::from(s.variant.copies(id));
                     let cm = t.chop_moved && !s.deck[o].clued && self.seat.is_none();
                     if cm && !visible {
                         continue;
@@ -850,7 +853,7 @@ impl View {
                                 .iter()
                                 .filter(|c| c.order != o && c.identity == Some(id))
                                 .count()
-                                == usize::from(id.copies())
+                                == usize::from(s.variant.copies(id))
                         }) {
                             continue;
                         }
@@ -922,7 +925,7 @@ impl View {
                 .identities
                 .iter()
                 .map(|id| {
-                    i32::from(id.copies())
+                    i32::from(s.variant.copies(id))
                         - i32::from(s.base_count(id))
                         - s.hands
                             .iter()
@@ -997,6 +1000,7 @@ mod tests {
             rank: 2,
         };
         let observation = Observation {
+            starting_seat: 0,
             variant: Variant::Base,
             level: 5,
             player_count: 2,

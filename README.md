@@ -1,7 +1,7 @@
 # will-bot-rs
 
-Independent Rust port of the Will-Bot 1.12.0 H-Group Hanabi
-engine. The pinned behavior reference is the upstream revision in NOTICE
+Independent native and WebAssembly port of the Will-Bot 1.12.0 Hanabi
+decision engine. The pinned behavior reference is the upstream revision in NOTICE
 plus Finesse's browser changes. The JavaScript in oracle/ runs only in tests
 and comparison benchmarks. The native CLI and browser worker call Rust.
 
@@ -51,7 +51,22 @@ positions use the H-Group fallback. Run `node scripts/check-rollouts.mjs` to
 compare complete forced and unforced continuations and the last winning play.
 A real deadline can expire at a different search node on another machine.
 
-## Supported tables and migration status
+## Whole-engine parity
+
+The `0.2.0-dev` branch targets H-Group, Referential Sieve and Playful Sieve at
+upstream revision `7fe96649b09476ed6f5b8f5bd53004ced3b3b396`. Decisions,
+beliefs, forecasts and endgame searches run in Rust. Each observation can name
+`HGroup`, `RefSieve` or `PlayfulSieve` in its `convention` field. Playful
+Sieve requires two players. The optional `startingSeat` defaults to zero.
+`variant` accepts a named profile or the upstream variant descriptor, including
+its ordered `suits` and special-rank properties. The model accepts the upstream
+two- through six-player hand sizes and the one-extra/one-less-card options.
+
+The [whole-engine parity record](PARITY.md) tracks known differences and how to
+reproduce them. The 8,203-turn results below apply to the original Finesse
+H-Group scope of release 0.1.0.
+
+## Release 0.1.0 tables and verification
 
 Base and Rainbow support 2 players with 5 cards, 3 with either 4 or 5 cards,
 and 4 or 5 players with 4 cards. H-Group levels are 1–11, 13 and 14.

@@ -509,6 +509,7 @@ mod tests {
             },
         ]);
         Observation {
+            starting_seat: 0,
             variant: Variant::Base,
             level,
             player_count: 4,

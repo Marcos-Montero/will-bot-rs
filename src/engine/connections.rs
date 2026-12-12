@@ -1182,7 +1182,7 @@ impl Connections {
                     rank: id.rank + 1,
                 };
                 layers.push((order, id));
-                if clue.matches(inference)
+                if clue.matches_in(state.variant, inference)
                     && state.deck[focus].possible.contains(inference)
                     && state.max_ranks[usize::from(id.suit_index)] >= inference.rank
                 {

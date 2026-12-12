@@ -1,10 +1,11 @@
 //! Upper bound with all current hands revealed and every compatible order
 //! of the remaining draws allowed. Mirrors endgame-helper.js's simpler search.
 use super::{Pool, Search, SearchMove};
-use crate::model::{Identity, IdentitySet, State};
+use crate::model::{Identity, IdentitySet, State, Variant};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct World {
+    variant: Variant,
     hands: Vec<Vec<Identity>>,
     stacks: Vec<u8>,
     max_ranks: Vec<u8>,
@@ -19,6 +20,7 @@ pub(super) struct World {
 impl World {
     pub fn from_state(s: &State, deck: &[Identity], remaining: &Pool) -> Self {
         Self {
+            variant: s.variant,
             hands: s
                 .hands
                 .iter()
@@ -41,7 +43,7 @@ impl World {
     }
 
     fn missing(&self, face: Identity) -> u8 {
-        face.copies() - self.discards[usize::from(face.suit_index)][usize::from(face.rank - 1)]
+        self.variant.copies(face) - self.discards[usize::from(face.suit_index)][usize::from(face.rank - 1)]
     }
 
     fn possible(&self, search: &Search) -> Option<bool> {

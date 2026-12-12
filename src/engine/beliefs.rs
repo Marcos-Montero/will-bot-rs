@@ -1,5 +1,5 @@
 // Ported from Will-Bot JS 1.12.0. SPDX-License-Identifier: GPL-3.0-only
-use super::{connections::Connections, elimination::View};
+use super::{connections::Connections, elimination::View, variant_policy};
 use crate::model::{Clue, Event, Identity, IdentitySet, Observation, State};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,6 +188,7 @@ impl Game {
         }
         self.chop(target)
             .filter(|o| list.contains(o))
+            .or_else(|| variant_policy::positional(self, target, list, clue))
             .or_else(|| {
                 (clue == Clue { kind: 1, value: 1 })
                     .then(|| {
@@ -198,10 +199,22 @@ impl Game {
                     .flatten()
             })
             .or_else(|| {
-                list.iter()
+                let fresh = list
+                    .iter()
                     .copied()
-                    .filter(|&o| !self.state.deck[o].clued && !self.thoughts[o].known)
-                    .max()
+                    .filter(|&o| !self.state.deck[o].clued && !self.thoughts[o].known);
+                if clue == (Clue { kind: 1, value: 5 })
+                    && variant_policy::has_pink(self.state.variant)
+                    && super::clues::severity(self, true) > 0
+                {
+                    fresh
+                        .filter(|&o| {
+                            !self.thoughts[o].chop_moved && !self.thoughts[o].touched(false)
+                        })
+                        .min()
+                } else {
+                    fresh.max()
+                }
             })
             .or_else(|| {
                 list.iter()
@@ -315,6 +328,37 @@ impl Game {
                 })
             }
             _ => None,
+        };
+        let (chop_saves, positional, pink_fix_order) = match (event, focused) {
+            (
+                Event::Clue {
+                    giver,
+                    target,
+                    clue,
+                    list,
+                },
+                Some((focus, chop, _)),
+            ) => {
+                let saves = if chop && list.contains(&focus) {
+                    variant_policy::chop_saves(self, *giver, *target, *clue, list, focus)
+                } else {
+                    IdentitySet(0)
+                };
+                let position =
+                    !chop && variant_policy::positional(self, *target, list, *clue).is_some();
+                let pink_fix_order = if variant_policy::has_pink(self.state.variant)
+                    && clue.kind == 1
+                    && clue.value != 1
+                {
+                    variant_policy::clued_ones(self, *target)
+                        .into_iter()
+                        .find(|o| list.contains(o))
+                } else {
+                    None
+                };
+                (saves, position, pink_fix_order)
+            }
+            _ => (IdentitySet(0), false, None),
         };
         super::connections::note_urgent_save(self, event, focused);
         let saved_before = match (event, focused) {
@@ -433,7 +477,19 @@ impl Game {
         } = event
         {
             for &o in &self.state.hands[*target] {
+                let pink_reset = pink_fix_order.is_some()
+                    && !old_common[o].focused
+                    && list.contains(&o)
+                    && self.common.hypo_stacks.contains(&0)
+                    && self.state.deck[o]
+                        .clues
+                        .iter()
+                        .rev()
+                        .skip(1)
+                        .all(|h| h.clue == (Clue { kind: 1, value: 1 }))
+                    && self.state.deck[o].clues.len() > 1;
                 if !old_common[o].inferred.is_empty() && self.common.thoughts[o].inferred.is_empty()
+                    || pink_reset
                 {
                     fix |= list.contains(&o) && self.state.deck[o].clues.len() > 1;
                     if *target == self.state.seat && !self.hypothetical {
@@ -519,7 +575,7 @@ impl Game {
             self.last_clue_stall = None;
             stall
                 .filter(|_| !literal_only)
-                .and_then(|candidate| candidate.resolve(self, list))
+                .and_then(|candidate| candidate.resolve(self, list, chop_saves))
         } else {
             None
         };
@@ -564,11 +620,30 @@ impl Game {
             if let Some((o, _, _)) = focused {
                 self.thoughts[o].focused = old_common[o].focused;
             }
+            if let (true, Event::Clue { clue, .. }, Some(order), Some((_, chop, _))) =
+                (fix, event, pink_fix_order, focused)
+            {
+                let t = &mut self.thoughts[order];
+                t.inferred = if chop && matches!(clue.value, 2 | 5) {
+                    t.possible
+                        .subtract(select(t.inferred, |id| self.state.is_playable(id)))
+                } else {
+                    select(t.inferred, |id| {
+                        id.rank == clue.value && !self.state.is_playable(id)
+                    })
+                };
+            }
             // Fixes and nested rewind mistakes preserve the literal clue.
             self.last_clue_matches = false;
         } else if let Some(result) = &stall {
             if let super::clue_intent::Result::Stall(index) = *result {
                 self.last_clue_stall = Some(index);
+                if let (Event::Clue { clue, .. }, Some((o, _, _))) = (event, focused) {
+                    if clue.kind == 1 && variant_policy::has_pink(self.state.variant) {
+                        self.thoughts[o].inferred =
+                            select(self.thoughts[o].inferred, |id| id.rank == clue.value);
+                    }
+                }
                 self.stalled_five |= index == 0 && self.early_game;
                 self.last_clue_matches = true;
             }
@@ -591,6 +666,13 @@ impl Game {
                 self.last_clue_matches = true;
             }
             cm.apply(self);
+        } else if let Some((o, rank, basic_trash)) =
+            focused.and_then(|(o, _, _)| variant_policy::pink_trash_fix(self, event, o, positional))
+        {
+            let t = &mut self.thoughts[o];
+            t.inferred = select(t.possible, |c| c.rank == rank);
+            t.trash = basic_trash;
+            self.last_clue_fix = true;
         } else if let (
             Event::Clue {
                 giver,
@@ -612,7 +694,13 @@ impl Game {
                 old,
                 was_blind,
                 saved_before,
+                chop_saves,
+                positional,
             );
+            if *clue == (Clue { kind: 1, value: 1 }) && variant_policy::has_pink(self.state.variant)
+            {
+                variant_policy::assume_ones(self, *target);
+            }
             if let Some(chop) =
                 super::discard::resolve_generation(self, prior_signal, *giver, *target)
             {
@@ -690,7 +778,9 @@ impl Game {
         }
         let disproved = self.connections.disproved_foci(&self.state);
         self.common.update_stacks(&self.state, &disproved);
-        if let Some(tempo) = tempo.filter(|_| !trash_move && !literal_only && stall.is_none()) {
+        if let Some(tempo) =
+            tempo.filter(|_| !trash_move && !literal_only && !positional && stall.is_none())
+        {
             tempo.apply(self);
         }
         for (o, (before, after)) in before_discard.iter().zip(&self.common.thoughts).enumerate() {
@@ -867,19 +957,25 @@ impl Game {
         old: bool,
         was_blind: bool,
         saved_before: Option<IdentitySet>,
+        chop_saves: IdentitySet,
+        positional: bool,
     ) {
         self.thoughts[o].first_chop |= chop && !old;
-        let possible = self.thoughts[o].possible;
-        let saves = select(possible, |id| {
-            chop && ((self.state.is_critical(id) && (clue.kind == 1 || id.rank != 5))
-                || (clue.kind == 1 && id.rank == 2 && !self.state.is_basic_trash(id)))
-        });
+        let possible = variant_policy::focus_ids(
+            self.state.variant,
+            clue,
+            positional,
+            self.thoughts[o].possible,
+        );
+        let saves = possible.intersect(chop_saves);
         let mut direct = select(possible, |id| self.state.is_playable(id)).union(saves);
         if let Some(saved) = saved_before {
             direct = direct.subtract(saved);
         }
         let previous = self.thoughts[o].inferred;
-        direct = match super::focus::connected(self, giver, target, clue, list, o, chop, direct) {
+        direct = match super::focus::connected(
+            self, giver, target, clue, list, o, chop, direct, saves, positional,
+        ) {
             super::focus::Resolution::Matched(ids) => ids,
             super::focus::Resolution::Conflicting(ids) => {
                 self.thoughts[o].inferred = previous.intersect(ids);
@@ -917,7 +1013,7 @@ impl Game {
         };
         if let Some(id) = matched.only() {
             if super::focus::colour_skips(self, giver, target, clue, list, o, id)
-                && !(chop && self.state.is_critical(id) && id.rank != 5)
+                && !saves.contains(id)
             {
                 matched = IdentitySet(0);
             }
@@ -937,6 +1033,20 @@ impl Game {
             || face.is_none_or(|id| matched.contains(id)) && !matched.is_empty();
         if !self.last_clue_matches && !self.hypothetical {
             self.thoughts[o].reset = true;
+            if target == self.state.seat
+                && clue.kind == 1
+                && !positional
+                && variant_policy::has_pink(self.state.variant)
+            {
+                let t = &mut self.thoughts[o];
+                let lock = t
+                    .info_lock
+                    .filter(|ids| !ids.is_empty())
+                    .unwrap_or(t.possible)
+                    .intersect(possible);
+                t.info_lock = Some(lock);
+                t.inferred = t.inferred.intersect(lock);
+            }
         }
         if self.last_clue_matches {
             // H-Group resolves the whole set of plausible identities. A save

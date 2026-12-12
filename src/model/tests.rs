@@ -8,7 +8,7 @@ pub fn deal(
 ) -> (Observation, Vec<Identity>) {
     let mut deck = Vec::new();
     for id in IdentitySet::all(variant).iter() {
-        deck.extend(std::iter::repeat_n(id, id.copies().into()));
+        deck.extend(std::iter::repeat_n(id, variant.copies(id).into()));
     }
     let mut events = vec![];
     for (order, id) in deck.iter().enumerate().take(players * hand_size) {
@@ -27,6 +27,7 @@ pub fn deal(
     }
     (
         Observation {
+            starting_seat: 0,
             variant,
             player_count: players,
             hand_size,
@@ -219,6 +220,7 @@ fn malformed_worker_events_return_an_error_across_supported_levels() {
 #[test]
 fn another_players_unknown_draw_is_only_accepted_in_lookahead() {
     let obs = Observation {
+        starting_seat: 0,
         variant: Variant::Base,
         level: 1,
         seat: 1,

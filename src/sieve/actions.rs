@@ -1,0 +1,228 @@
+//! Unlock promises, sarcastic transfers and the Playful Sieve slot-one promise.
+use super::{bit, Game, Rules};
+use crate::engine::elimination::{Link, View};
+use crate::model::{Event, Identity, IdentitySet};
+
+impl Game {
+    pub(super) fn sarcastics(&self, view: &View, seat: usize, id: Identity) -> Vec<usize> {
+        let hand = &self.state.hands[seat];
+        let known = hand
+            .iter()
+            .copied()
+            .filter(|&o| view.thoughts[o].possibilities().only() == Some(id))
+            .collect::<Vec<_>>();
+        if !known.is_empty() {
+            return known;
+        }
+        hand.iter()
+            .copied()
+            .filter(|&o| {
+                let c = &view.thoughts[o];
+                (self.state.deck[o].clued || c.hidden)
+                    && c.possible.contains(id)
+                    && c.inferred.only().is_none_or(|i| i.rank >= id.rank)
+                    && c.info_lock.is_none_or(|s| s.contains(id))
+            })
+            .collect()
+    }
+
+    fn transfer(&mut self, actor: usize, id: Identity) {
+        let s = &self.state;
+        let mut matches = vec![];
+        for offset in 0..s.player_count() {
+            let seat = (s.seat + offset) % s.player_count();
+            if seat == actor {
+                continue;
+            }
+            let candidates = self.sarcastics(&self.common, seat, id);
+            let actual_match =
+                |&o: &usize| self.identity(&self.players[s.seat], o, seat == s.seat) == Some(id);
+            if if self.rules == Rules::Referential {
+                candidates.iter().min().is_some_and(actual_match)
+            } else {
+                candidates.iter().any(actual_match)
+            } {
+                matches = candidates;
+                break;
+            }
+        }
+        if matches.is_empty() && (s.seat != actor || self.rules == Rules::Referential) {
+            matches = self.sarcastics(&self.players[s.seat], s.seat, id);
+        }
+        if self.rules == Rules::Referential {
+            matches.sort_unstable();
+            matches.truncate(1);
+        }
+        let ids = IdentitySet::singleton(id);
+        for &o in &matches {
+            let c = &mut self.common.thoughts[o];
+            c.trash = false;
+            c.inferred = if matches.len() == 1 {
+                ids
+            } else {
+                c.inferred.union(ids)
+            };
+        }
+        if matches.len() > 1 {
+            self.common.links.push(Link {
+                orders: matches,
+                identities: ids,
+                promised: true,
+            });
+        }
+    }
+
+    pub(super) fn unlock(&self, actor: usize, order: usize, id: Identity) -> Option<usize> {
+        if self.common.thoughts[order].possibilities().only().is_none() || id.rank == 5 {
+            return None;
+        }
+        let s = &self.state;
+        let oldest = s.hands[actor]
+            .iter()
+            .copied()
+            .filter(|&o| self.playable(&self.common, o))
+            .min_by_key(|&o| self.reasoning[o]);
+        if oldest == Some(order)
+            && !self.called_discard(actor)
+            && !s.hands[actor].iter().any(|&o| self.common.trash(s, o))
+        {
+            return None;
+        }
+        let target = s.next_player(actor);
+        let hand = &s.hands[target];
+        let next = Identity {
+            rank: id.rank + 1,
+            ..id
+        };
+        if let Some(o) = hand
+            .iter()
+            .copied()
+            .find(|&o| self.common.thoughts[o].possibilities().only() == Some(next))
+        {
+            return Some(o);
+        }
+        let plausible = hand
+            .iter()
+            .copied()
+            .filter(|&o| {
+                s.deck[o].clued
+                    && s.deck[o].clues.iter().any(|r| {
+                        if r.clue.kind == 1 {
+                            r.clue.value == next.rank
+                        } else {
+                            r.clue.value == next.suit_index
+                        }
+                    })
+            })
+            .collect::<Vec<_>>();
+        let mut skipped = 0;
+        for &o in hand.iter().rev() {
+            if self.common.thoughts[o].inferred.contains(next)
+                && (plausible.is_empty() || plausible.contains(&o) || skipped >= plausible.len())
+            {
+                if skipped == self.shifts[order] {
+                    return Some(o);
+                }
+                skipped += 1;
+            }
+        }
+        None
+    }
+
+    pub(super) fn card_action(
+        &mut self,
+        old: &Game,
+        event: &Event,
+        actor: usize,
+        order: usize,
+        id: Identity,
+    ) {
+        let os = &old.state;
+        let other = os.next_player(actor);
+        let hand = &os.hands[other];
+        let played = matches!(event, Event::Play { .. });
+        self.last_move = if played { "play" } else { "discard" };
+        if !played && os.deck[order].clued && !self.state.is_basic_trash(id) {
+            self.common.restore(id);
+            if matches!(event, Event::Discard { failed: false, .. }) {
+                self.transfer(actor, id);
+                self.last_move = "sarcastic discard";
+            }
+        }
+        if self.rules == Rules::Referential && os.player_count() != 2 {
+            for &o in &os.hands[actor] {
+                self.discard_calls &= !bit(o);
+            }
+            return;
+        }
+        let Some(&chop) = hand.first() else { return };
+        if old.locked(&old.common, other) {
+            let unlock = if played {
+                old.unlock(actor, order, id)
+            } else {
+                None
+            };
+            if let Some(o) = unlock {
+                let next = Identity {
+                    rank: id.rank + 1,
+                    ..id
+                };
+                let delayed = os.hands[actor]
+                    .iter()
+                    .any(|&o| old.common.thoughts[o].possibilities().only() == Some(next))
+                    && hand.iter().any(|&o| {
+                        old.common.thoughts[o]
+                            .inferred
+                            .iter()
+                            .any(|i| i.suit_index == next.suit_index && i.rank > next.rank)
+                    });
+                if !delayed && self.common.thoughts[o].possible.contains(next) {
+                    self.common.thoughts[o].inferred = IdentitySet::singleton(next);
+                    self.shifts.fill(0);
+                    self.last_move = "unlock";
+                }
+            } else {
+                for &o in &os.hands[actor] {
+                    if o != order && old.playable(&old.common, o) {
+                        self.shifts[o] += 1;
+                    }
+                }
+            }
+        } else if played {
+            self.shifts.fill(0);
+        }
+
+        if self.rules == Rules::Referential {
+            if !played && !self.loaded(&self.common, other) && !self.called_discard(other) {
+                self.permission |= bit(chop);
+            }
+            return;
+        }
+        if old.locked(&old.common, other) || old.called_discard(other) {
+            return;
+        }
+        if played {
+            let connects = old.common.thoughts[order].inferred.iter().all(|inf| {
+                hand.iter().any(|&o| {
+                    old.common.thoughts[o].inferred.iter().all(|i| {
+                        os.is_playable(i)
+                            || i.suit_index == inf.suit_index
+                                && i.rank == os.stacks[i.suit_index as usize] + 2
+                    })
+                })
+            });
+            if os.clue_tokens <= 0 || old.loaded(&old.common, other) || connects {
+                return;
+            }
+        } else if old.loaded(&old.common, other) {
+            return;
+        }
+        let ids = if played && old.common.thoughts[order].inferred.len() != 1 {
+            old.playable_ids()
+        } else {
+            self.playable_ids()
+        };
+        self.call_play(chop, ids);
+        self.last_move = "slot one play";
+    }
+}

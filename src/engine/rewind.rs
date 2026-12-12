@@ -43,7 +43,7 @@ impl Layers {
         let mut order = candidates.next()?;
         let mut hidden = Vec::new();
         for (_, clue, list) in self.clues.iter().filter(|(t, _, _)| *t == s.turn) {
-            let matching = clue.matches(needed);
+            let matching = clue.matches_in(s.variant, needed);
             while matching != list.contains(&order) {
                 if ignored & (1 << order) != 0 {
                     return None;
@@ -62,7 +62,7 @@ impl Layers {
                                 rank: needed.rank,
                                 ..projected
                             };
-                            (stack < 5 && (matching || clue.matches(at_needed_rank)))
+                            (stack < 5 && (matching || clue.matches_in(s.variant, at_needed_rank)))
                                 .then_some(projected)
                         })?;
                 hidden.push(super::focus::Step {
@@ -293,6 +293,7 @@ fn rebuild_at_depth(
 ) -> Result<Game, String> {
     let s = &g.state;
     let blank = Observation {
+        starting_seat: s.starting_seat,
         variant: s.variant,
         level: s.level,
         seat: s.seat,
@@ -545,8 +546,45 @@ mod tests {
     }
 
     #[test]
+    fn rebuild_replays_a_nonzero_starting_seat_in_the_original_draw_order() {
+        let mut obs = Observation {
+            starting_seat: 1,
+            seat: 0,
+            variant: Variant::Base,
+            level: 1,
+            player_count: 2,
+            hand_size: 5,
+            events: Vec::new(),
+        };
+        for order in 0..10 {
+            let mine = order < 5;
+            obs.events.push(Event::Draw {
+                player_index: order / 5,
+                order,
+                suit_index: if mine { -1 } else { (order - 5) as i8 },
+                rank: if mine { -1 } else { 1 },
+            });
+        }
+        obs.events.push(Event::Clue {
+            giver: 1,
+            target: 0,
+            clue: crate::model::Clue { kind: 1, value: 1 },
+            list: vec![4],
+        });
+        obs.events.push(Event::Turn {
+            num: 1,
+            current_player_index: 0,
+        });
+        let game = Game::replay(&obs).unwrap();
+        let rebuilt = rebuild(&game, None, None, vec![], vec![]).unwrap();
+        assert_eq!(rebuilt.state, game.state);
+        assert_eq!(rebuilt.state.starting_seat, 1);
+    }
+
+    #[test]
     fn own_reveal_reinterprets_only_after_the_public_action() {
         let mut observation = Observation {
+            starting_seat: 0,
             variant: Variant::Base,
             level: 5,
             seat: 0,

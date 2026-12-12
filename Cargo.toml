@@ -1,9 +1,9 @@
 [package]
 name = "will-bot-rs"
-version = "0.1.0"
+version = "0.2.0-dev.1"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "Independent native and WebAssembly port of the Will-Bot H-Group Hanabi engine"
+description = "Independent native and WebAssembly port of the Will-Bot Hanabi engine"
 repository = "https://github.com/Marcos-Montero/will-bot-rs"
 publish = false
 

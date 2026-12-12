@@ -187,7 +187,11 @@ pub(super) fn inspect(
 ) -> Result<(bool, Option<usize>), String> {
     let state = &game.state;
     let giver = state.current_player;
-    if giver != state.seat || target >= state.player_count() || target == giver || !clue.valid() {
+    if giver != state.seat
+        || target >= state.player_count()
+        || target == giver
+        || !clue.valid_in(state.variant)
+    {
         return Err("invalid clue or target for this observer".into());
     }
     let list = state.touched(target, clue);
@@ -279,6 +283,7 @@ mod tests {
             }
         }
         let mut before = Game::replay(&Observation {
+            starting_seat: 0,
             variant: Variant::Base,
             level: 1,
             player_count: 3,
@@ -320,6 +325,7 @@ mod tests {
             }
         }
         let mut game = Game::replay(&Observation {
+            starting_seat: 0,
             variant: Variant::Base,
             level: 2,
             player_count: 3,

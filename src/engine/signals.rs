@@ -365,6 +365,7 @@ mod tests {
             }
         }
         Game::replay(&Observation {
+            starting_seat: 0,
             variant: Variant::Base,
             level: 10,
             player_count: 3,

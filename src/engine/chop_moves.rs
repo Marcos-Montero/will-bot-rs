@@ -177,10 +177,14 @@ pub fn interpret(
                 .intersect(clue.possibilities(state.variant));
             let useful: IdentitySet = possible
                 .iter()
-                .filter(|&id| !trash_in_view(state, &game.common.thoughts, focus, id))
+                .filter(|&id| {
+                    (clue.kind != 1 || clue.value == id.rank)
+                        && !trash_in_view(state, &game.common.thoughts, focus, id)
+                })
                 .collect();
             let one_unseen = useful.only().is_some_and(|id| {
-                id.copies() - state.discard_stacks[id.suit_index as usize][id.rank as usize - 1]
+                state.variant.copies(id)
+                    - state.discard_stacks[id.suit_index as usize][id.rank as usize - 1]
                     == 1
                     && ((*target == state.seat && !game.thoughts[focus].possible.contains(id))
                         || (*target != state.seat
@@ -282,7 +286,9 @@ impl Tempo {
                         && t.possible.contains(id)
                         && t.info_lock.is_none_or(|s| s.contains(id))
                         && t.inferred.only().is_none_or(|i| i == id)
-                        && c.clues.iter().any(|record| record.clue.matches(id))
+                        && c.clues
+                            .iter()
+                            .any(|record| record.clue.matches_in(state.variant, id))
                 });
                 prompt.is_none_or(|order| order == focus)
             })
@@ -327,6 +333,17 @@ impl Tempo {
             return false;
         }
         let focused = &common.thoughts[self.focus];
+        if super::variant_policy::known_as(
+            state.variant,
+            focused.possible,
+            crate::model::SuitKind::pinkish,
+        ) || super::variant_policy::known_as(
+            state.variant,
+            focused.possible,
+            crate::model::SuitKind::brownish,
+        ) {
+            return false;
+        }
         if focused.inferred.intersect(self.can_prompt).is_empty()
             && focused.inferred.only().is_none_or(|id| id.rank != 5)
         {

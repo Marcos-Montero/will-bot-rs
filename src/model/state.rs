@@ -12,6 +12,7 @@ pub struct State {
     /// Initial simulator assignments affect the physical arrangement, while
     /// the observer's existing player models retain their original notes.
     assigned_for_search: u64,
+    pub starting_seat: usize,
     pub current_player: usize,
     pub clue_tokens: i16,
     /// Only the clue finder can enable fictitious clues for evaluating
@@ -45,15 +46,23 @@ impl State {
             player_count,
             hand_size,
             seat,
+            starting_seat,
             ..
         } = *observation;
-        if !(2..=5).contains(&player_count) || seat >= player_count {
+        if !(2..=6).contains(&player_count) || seat >= player_count || starting_seat >= player_count
+        {
             return Err("invalid table or observer".into());
         }
-        if !matches!((player_count, hand_size), (2, 5) | (3, 4..=5) | (4..=5, 4)) {
+        // HAND_SIZE and the oneLessCard / oneExtraCard options in upstream State.
+        let normal_hand_size = match player_count {
+            2 | 3 => 5usize,
+            4 | 5 => 4,
+            _ => 3,
+        };
+        if hand_size.abs_diff(normal_hand_size) > 1 {
             return Err("unsupported hand size".into());
         }
-        if !matches!(level,1..=11|13..=14) {
+        if !(1..=14).contains(&level) {
             return Err("unsupported H-Group level".into());
         }
         let suits = variant.suits();
@@ -65,7 +74,8 @@ impl State {
             hands: vec![Vec::new(); player_count],
             deck: Vec::new(),
             assigned_for_search: 0,
-            current_player: 0,
+            starting_seat,
+            current_player: starting_seat,
             clue_tokens: 8,
             project_unavailable_clues: false,
             strikes: 0,
@@ -127,14 +137,18 @@ impl State {
             + u8::from(self.stacks[id.suit_index as usize] >= id.rank)
     }
     pub fn is_critical(&self, id: Identity) -> bool {
-        !self.is_basic_trash(id) && self.base_count(id) + 1 == id.copies()
+        !self.is_basic_trash(id) && self.base_count(id) + 1 == self.variant.copies(id)
     }
 
     pub fn touched(&self, target: usize, clue: Clue) -> Vec<usize> {
         self.hands[target]
             .iter()
             .copied()
-            .filter(|&order| self.deck[order].identity.is_some_and(|id| clue.matches(id)))
+            .filter(|&order| {
+                self.deck[order]
+                    .identity
+                    .is_some_and(|id| clue.matches_in(self.variant, id))
+            })
             .collect()
     }
 
@@ -157,10 +171,7 @@ impl State {
             if target == self.current_player {
                 continue;
             }
-            for clue in (1..=5)
-                .map(|value| Clue { kind: 1, value })
-                .chain((0..5).map(|value| Clue { kind: 0, value }))
-            {
+            for clue in self.variant.clues() {
                 if !self.touched(target, clue).is_empty() {
                     moves.push(Action::clue(target, clue));
                 }
@@ -174,7 +185,7 @@ impl State {
             return Err("invalid identity".into());
         }
         let seen = &mut self.known_copies[id.suit_index as usize][id.rank as usize - 1];
-        if *seen >= id.copies() {
+        if *seen >= self.variant.copies(id) {
             return Err("observed too many copies of identity".into());
         }
         *seen += 1;
@@ -283,7 +294,7 @@ impl State {
     ) -> Result<(), String> {
         self.check_actor(giver)?;
         if self.clue_tokens <= 0 && !self.project_unavailable_clues
-            || !clue.valid()
+            || !clue.valid_in(self.variant)
             || target >= self.player_count()
             || target == giver
             || list.is_empty()
@@ -416,7 +427,7 @@ impl State {
                     let discarded =
                         &mut self.discard_stacks[suit_index as usize][rank as usize - 1];
                     *discarded += 1;
-                    if *discarded == id.copies() {
+                    if *discarded == self.variant.copies(id) {
                         self.max_ranks[suit_index as usize] =
                             self.max_ranks[suit_index as usize].min(rank - 1);
                     }

@@ -53,6 +53,66 @@ impl SearchMove {
     }
 }
 
+
+pub(crate) trait SearchGame: Clone {
+    fn state(&self) -> &State;
+    fn state_mut(&mut self) -> &mut State;
+    fn views(&self) -> &[super::elimination::View];
+    fn common(&self) -> &super::elimination::View;
+    fn search_clues(&self) -> Vec<Action>;
+    fn search_discards(&self, deck: &[Identity]) -> Vec<Action>;
+    fn search_apply(&mut self, event: &Event) -> Result<(), String>;
+    fn search_project(&mut self, event: &Event) -> Result<(), String>;
+    fn search_possible(&self, order: usize) -> IdentitySet;
+    fn search_playable(&self, seat: usize, order: usize) -> bool;
+    fn prepare_search(&mut self) {}
+    fn search_stall(&self) -> Option<Action> { SearchMove::UnspecifiedClue.choice(self.state()) }
+    fn resolve_hint(&self, hint: Action) -> Option<Action> { Some(hint) }
+}
+
+impl SearchGame for Game {
+    fn state(&self) -> &State { &self.state }
+    fn state_mut(&mut self) -> &mut State { &mut self.state }
+    fn views(&self) -> &[super::elimination::View] { &self.players }
+    fn common(&self) -> &super::elimination::View { &self.common }
+    fn search_possible(&self, order: usize) -> IdentitySet { self.thoughts[order].possible }
+    fn search_playable(&self, seat: usize, order: usize) -> bool { self.players[seat].playable(&self.state, order) }
+    fn search_clues(&self) -> Vec<Action> { clues::all_actions(&clues::candidates(self)) }
+    fn search_apply(&mut self, event: &Event) -> Result<(),String> { self.apply(event) }
+    fn search_project(&mut self, event: &Event) -> Result<(),String> { self.project_endgame_event(event) }
+    fn prepare_search(&mut self) { self.rewind_enabled = false; }
+    fn resolve_hint(&self, hint: Action) -> Option<Action> { SearchMove::Physical(hint).choice(self.state()) }
+    fn search_discards(&self, deck: &[Identity]) -> Vec<Action> {
+        let s=&self.state;
+        let actor=s.current_player;
+        let hand=&s.hands[actor];
+            let expected = hand
+                .iter()
+                .copied()
+                .find(|&o| {
+                    self.trash(o)
+                        && (self.common.thoughts[o].touched(s.deck[o].clued)
+                            || self.common.thoughts[o].chop_moved)
+                })
+                .or_else(|| {
+                    hand.iter().rev().copied().find(|&o| {
+                        !self.common.thoughts[o].touched(s.deck[o].clued)
+                            && !self.common.thoughts[o].chop_moved
+                    })
+                });
+            let discard =
+                super::signals::positional_for(self, actor, expected.unwrap_or(usize::MAX))
+                    .or_else(|| {
+                        let selected = expected
+                            .filter(|&o| o != 0)
+                            .or_else(|| hand.iter().copied().find(|&o| s.is_basic_trash(deck[o])));
+                        selected.map(Action::discard)
+                    });
+
+        discard.into_iter().collect()
+    }
+}
+
 /// Transpositions use the observer's player models, held order, physical
 /// assignment and recent turn, as in Game.hash in the reference solver.
 #[derive(PartialEq, Eq, Hash)]
@@ -67,8 +127,8 @@ struct Position {
 }
 
 impl Position {
-    fn new(game: &Game, deck: &[Identity]) -> Self {
-        let s = &game.state;
+    fn new(game: &impl SearchGame, deck: &[Identity]) -> Self {
+        let s = game.state();
         let last = s
             .history
             .iter()
@@ -82,10 +142,9 @@ impl Position {
         Self {
             hands: s.hands.clone(),
             deck: deck.to_vec(),
-            beliefs: game
-                .players
+            beliefs: game.views()
                 .iter()
-                .chain(std::iter::once(&game.common))
+                .chain(std::iter::once(game.common()))
                 .flat_map(|view| view.thoughts.iter().map(|t| t.inferred))
                 .collect(),
             last_action: s.history[last..].to_vec(),
@@ -111,11 +170,11 @@ impl Search {
 
     /// Condition on all exact identities; a conflicting convention inference is
     /// released as a group when the available copies cannot support all of it.
-    fn arrange(&self, game: &Game) -> Option<Deals> {
-        let s = &game.state;
+    fn arrange(&self, game: &impl SearchGame) -> Option<Deals> {
+        let s = game.state();
         let mut deck: Vec<_> = s.deck.iter().map(|card| card.identity).collect();
         let hand = &s.hands[s.seat];
-        let me = &game.players[s.seat];
+        let me = &game.views()[s.seat];
         let mut slots = Vec::new();
         let mut conventions: Vec<(Identity, Vec<usize>)> = Vec::new();
         for &order in hand {
@@ -137,7 +196,7 @@ impl Search {
         // order their groups first appeared after the naturally unknown slots.
         for (id, orders) in conventions {
             let known = deck.iter().filter(|face| **face == Some(id)).count();
-            if known + orders.len() <= usize::from(id.copies()) {
+            if known + orders.len() <= usize::from(s.variant.copies(id)) {
                 for order in orders {
                     deck[order] = Some(id);
                 }
@@ -148,14 +207,14 @@ impl Search {
         let mut pool = Vec::new();
         for id in IdentitySet::all(s.variant).iter() {
             let known = deck.iter().filter(|face| **face == Some(id)).count();
-            let missing = usize::from(id.copies()).checked_sub(known)?;
+            let missing = usize::from(s.variant.copies(id)).checked_sub(known)?;
             if missing > 0 {
                 pool.push((id, missing as u8));
             }
         }
         if pool
             .iter()
-            .filter(|&&(id, n)| n == id.copies() && !s.is_basic_trash(id))
+            .filter(|&&(id, n)| n == s.variant.copies(id) && !s.is_basic_trash(id))
             .count()
             > 2
         {
@@ -184,7 +243,7 @@ impl Search {
     #[allow(clippy::too_many_arguments)]
     fn arrange_slot(
         &self,
-        game: &Game,
+        game: &impl SearchGame,
         slots: &[usize],
         deck: &mut [Option<Identity>],
         pool: &mut Pool,
@@ -224,7 +283,7 @@ impl Search {
         };
         for i in 0..pool.len() {
             let (id, n) = pool[i];
-            if n == 0 || !game.thoughts[order].possible.contains(id) {
+            if n == 0 || !game.search_possible(order).contains(id) {
                 continue;
             }
             deck[order] = Some(id);
@@ -234,7 +293,7 @@ impl Search {
                 rest,
                 deck,
                 pool,
-                (trash << 1) | u8::from(game.state.is_basic_trash(id)),
+                (trash << 1) | u8::from(game.state().is_basic_trash(id)),
                 weight * u64::from(n),
                 num_slots,
                 groups,
@@ -264,7 +323,7 @@ impl Search {
                     continue;
                 }
                 useful = true;
-                if usize::from(id.copies() - s.base_count(id))
+                if usize::from(s.variant.copies(id) - s.base_count(id))
                     == hand.iter().filter(|&&o| deck[o] == id).count()
                 {
                     must_play = must_play.union(IdentitySet::singleton(id));
@@ -321,8 +380,8 @@ impl Search {
         turns > gap && Self::final_round_possible(state, deck, stacks, next, turns - 1, gap)
     }
 
-    fn trivial(&self, game: &Game, deck: &[Identity]) -> Option<Action> {
-        let s = &game.state;
+    fn trivial(&self, game: &impl SearchGame, deck: &[Identity]) -> Option<Action> {
+        let s = game.state();
         let turns = s.endgame_turns?;
         if usize::from(self.goal - s.score()) > turns {
             return None;
@@ -331,11 +390,10 @@ impl Search {
         let mut first = None;
         for offset in 0..turns {
             let seat = (s.current_player + offset) % s.player_count();
-            let view = &game.players[seat];
-            let mut possible = s.hands[seat]
+                        let mut possible = s.hands[seat]
                 .iter()
                 .copied()
-                .filter(|&o| view.playable(s, o));
+                .filter(|&o| game.search_playable(seat, o));
             let Some(order) = possible.next() else {
                 continue;
             };
@@ -360,19 +418,17 @@ impl Search {
         })
     }
 
-    fn plays(game: &Game) -> impl Iterator<Item = Action> + '_ {
-        let s = &game.state;
+    fn plays(game: &impl SearchGame) -> impl Iterator<Item = Action> + '_ {
+        let s = game.state();
         s.hands[s.current_player]
             .iter()
             .copied()
-            .filter(|&o| game.players[s.current_player].playable(s, o))
+            .filter(|&o| game.search_playable(s.current_player, o))
             .map(Action::play)
     }
 
-    fn moves(&self, game: &Game, deck: &[Identity], clues: &[Candidate]) -> Vec<SearchMove> {
-        let s = &game.state;
-        let actor = s.current_player;
-        let hand = &s.hands[actor];
+    fn moves(&self, game: &impl SearchGame, deck: &[Identity], clues: &[Action]) -> Vec<SearchMove> {
+        let s = game.state();
         let mut moves: Vec<_> = Self::plays(game).collect();
         let stalled = s
             .history
@@ -383,37 +439,15 @@ impl Search {
             .count();
         let can_clue = s.clue_tokens > 0 && stalled <= s.player_count();
         let hints = if can_clue {
-            clues::all_actions(clues)
+            clues.to_vec()
         } else {
             Vec::new()
         };
         let pass = can_clue && hints.is_empty();
         moves.extend(hints);
         if s.pace() > 0 {
-            let expected = hand
-                .iter()
-                .copied()
-                .find(|&o| {
-                    game.trash(o)
-                        && (game.common.thoughts[o].touched(s.deck[o].clued)
-                            || game.common.thoughts[o].chop_moved)
-                })
-                .or_else(|| {
-                    hand.iter().rev().copied().find(|&o| {
-                        !game.common.thoughts[o].touched(s.deck[o].clued)
-                            && !game.common.thoughts[o].chop_moved
-                    })
-                });
-            let discard =
-                super::signals::positional_for(game, actor, expected.unwrap_or(usize::MAX))
-                    .or_else(|| {
-                        let selected = expected
-                            .filter(|&o| o != 0)
-                            .or_else(|| hand.iter().copied().find(|&o| s.is_basic_trash(deck[o])));
-                        selected.map(Action::discard)
-                    });
-            if let Some(action) = discard.filter(|a| a.kind == 0 || s.clue_tokens < 8) {
-                if !moves.contains(&action) {
+            for action in game.search_discards(deck) {
+                if (action.kind == 0 || s.clue_tokens < 8) && !moves.contains(&action) {
                     moves.push(action);
                 }
             }
@@ -425,9 +459,9 @@ impl Search {
         moves
     }
 
-    fn value(&self, game: &Game, deck: &mut Vec<Identity>, pool: &mut Pool) -> Option<f64> {
+    fn value(&self, game: &impl SearchGame, deck: &mut Vec<Identity>, pool: &mut Pool) -> Option<f64> {
         self.time()?;
-        let s = &game.state;
+        let s = game.state();
         if s.score() == self.goal {
             return Some(1.0);
         }
@@ -464,7 +498,7 @@ impl Search {
                 self,
             )?;
         let hints = if clue_winnable {
-            clues::candidates(game)
+            game.search_clues()
         } else {
             Vec::new()
         };
@@ -480,13 +514,13 @@ impl Search {
 
     fn after(
         &self,
-        game: &Game,
+        game: &impl SearchGame,
         deck: &mut Vec<Identity>,
         pool: &mut Pool,
         action: SearchMove,
     ) -> Option<f64> {
         self.time()?;
-        let state = &game.state;
+        let state = game.state();
         let world = optimistic::World::from_state(state, deck, pool);
         let draws = matches!(action, SearchMove::Physical(a) if a.kind < 2) && state.cards_left > 0;
         if !draws && !world.after(state, action, None, self)? {
@@ -497,7 +531,7 @@ impl Search {
             // modifying a belief when no convention clue was available.
             let mut next = game.clone();
             {
-                let state = &mut next.state;
+                let state = next.state_mut();
                 state.clue_tokens -= 1;
                 state.turn += 1;
                 state.current_player = state.next_player(state.current_player);
@@ -507,7 +541,7 @@ impl Search {
             }
             return self.value(&next, deck, pool);
         };
-        if action.kind >= 2 || game.state.cards_left == 0 {
+        if action.kind >= 2 || game.state().cards_left == 0 {
             let next = advance(game, action, deck)?;
             return self.value(&next, deck, pool);
         }
@@ -535,9 +569,9 @@ impl Search {
 /// Advance one branch of the observer's planning model. The assigned hand
 /// and draw are hypotheses local to this branch. Other actors make plays
 /// using the beliefs the observer attributes to them.
-fn advance(game: &Game, action: Action, deck: &[Identity]) -> Option<Game> {
+fn advance<G: SearchGame>(game: &G, action: Action, deck: &[Identity]) -> Option<G> {
     let mut next = game.clone();
-    let s = &game.state;
+    let s = game.state();
     let actor = s.current_player;
     let event = if let Some(clue) = action.as_clue() {
         let mut list = s.touched(action.target, clue);
@@ -568,12 +602,12 @@ fn advance(game: &Game, action: Action, deck: &[Identity]) -> Option<Game> {
             }
         }
     };
-    next.apply(&event).ok()?;
-    if next.state.ended() || next.state.score() == next.state.max_score() {
+    next.search_apply(&event).ok()?;
+    if next.state().ended() || next.state().score() == next.state().max_score() {
         return Some(next);
     }
     if action.kind < 2 {
-        next.project_endgame_event(&Event::Turn {
+        next.search_project(&Event::Turn {
             num: s.turn,
             current_player_index: actor,
         })
@@ -582,7 +616,7 @@ fn advance(game: &Game, action: Action, deck: &[Identity]) -> Option<Game> {
     if action.kind < 2 && s.cards_left > 0 {
         let order = s.deck.len();
         let id = *deck.get(order)?;
-        next.project_endgame_event(&Event::Draw {
+        next.search_project(&Event::Draw {
             player_index: actor,
             order,
             suit_index: id.suit_index as i8,
@@ -590,7 +624,7 @@ fn advance(game: &Game, action: Action, deck: &[Identity]) -> Option<Game> {
         })
         .ok()?;
     }
-    next.state.project_endgame_actor(s.next_player(actor));
+    next.state_mut().project_endgame_actor(s.next_player(actor));
     Some(next)
 }
 
@@ -645,12 +679,18 @@ fn representatives(mut groups: Vec<Group>) -> Vec<(Arrangement, f64)> {
 /// Timeout, contradictory beliefs and zero winning probability all resume
 /// H-Group's ordinary decision path. No partially explored move is returned.
 pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Option<Action> {
-    let state = &game.state;
+    if !game.state.in_endgame() || usize::from(game.state.max_score() - game.state.score()) > game.state.variant.suits() + 1 {
+        return None;
+    }
+    solve_policy(game, budget_ms, &clues::all_actions(candidates))
+}
+
+pub(crate) fn solve_policy(game: &impl SearchGame, budget_ms: u64, candidates: &[Action]) -> Option<Action> {
+    let state = game.state();
     let goal = state.max_score();
     let needed = usize::from(goal - state.score());
     if needed == 0
         || !state.in_endgame()
-        || needed > state.variant.suits() + 1
         || state.pace() < 0
         || state.endgame_turns.is_some_and(|n| n < needed)
     {
@@ -689,10 +729,9 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
             continue;
         }
         let mut hypothetical = game.clone();
-        hypothetical.rewind_enabled = false;
+        hypothetical.prepare_search();
         for &order in &state.hands[state.seat] {
-            hypothetical
-                .state
+            hypothetical.state_mut()
                 .assign_for_search(order, arrangement.deck[order])
                 .ok()?;
         }
@@ -730,7 +769,11 @@ pub(super) fn solve(game: &Game, budget_ms: u64, candidates: &[Candidate]) -> Op
         .enumerate()
         .map(|(i, (a, p))| (a, 1000.0 * p - i as f64))
         .max_by(|a, b| a.1.total_cmp(&b.1))
-        .and_then(|(action, _)| action.choice(state))
+        .and_then(|(action, _)| match action {
+            SearchMove::Physical(a) if a.kind >= 2 => game.resolve_hint(a),
+            SearchMove::Physical(a) => Some(a),
+            SearchMove::UnspecifiedClue => game.search_stall(),
+        })
 }
 
 #[cfg(test)]
@@ -796,6 +839,7 @@ mod tests {
     #[test]
     fn search_offers_conventional_clues_in_order_and_unspecified_clue_after_discards() {
         let mut opening = Observation {
+            starting_seat: 0,
             variant: crate::model::Variant::Base,
             level: 1,
             seat: 0,
@@ -829,7 +873,7 @@ mod tests {
         let candidates = clues::candidates(&game);
         let hints = clues::all_actions(&candidates);
         assert!(hints.len() > 1);
-        let choices = search.moves(&game, &deal, &candidates);
+        let choices = search.moves(&game, &deal, &hints);
         assert_eq!(
             choices,
             hints

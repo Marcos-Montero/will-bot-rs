@@ -1,7 +1,7 @@
 //! Basic play connections and rank/colour save ambiguity.
 //! Ported from H-Group focus-possible.js and connecting-cards.js.
 use super::{beliefs::Game, playable_connection};
-use crate::model::{Clue, Identity, IdentitySet};
+use crate::model::{Clue, Identity, IdentitySet, SuitKind};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Kind {
@@ -66,13 +66,29 @@ fn after_giver(game: &Game, giver: usize, seat: usize) -> usize {
 }
 
 pub(super) fn prompt(game: &Game, order: usize, id: Identity) -> bool {
+    prompt_with_pink(game, order, id, false)
+}
+
+fn prompt_with_pink(game: &Game, order: usize, id: Identity, force_pink: bool) -> bool {
     let card = &game.state.deck[order];
     let thought = &game.thoughts[order];
+    let variant = game.state.variant;
     card.clued
+        && (force_pink
+            || !variant.suit_kind(id.suit_index).pinkish()
+            || super::variant_policy::known_as(variant, thought.possible, SuitKind::pinkish)
+            || !card.clues.first().is_some_and(|first| {
+                first.clue.kind == 1
+                    && first.clue.value != id.rank
+                    && card.clues.iter().all(|h| h.clue == first.clue)
+            }))
         && thought.possible.contains(id)
         && thought.info_lock.is_none_or(|lock| lock.contains(id))
         && thought.inferred.only().is_none_or(|value| value == id)
-        && card.clues.iter().any(|history| history.clue.matches(id))
+        && card
+            .clues
+            .iter()
+            .any(|history| history.clue.matches_in(game.state.variant, id))
 }
 
 struct Search<'a> {
@@ -163,19 +179,21 @@ impl Search<'_> {
             return false;
         };
         if clue.kind != 0
-            || needed.suit_index != 5
+            || !s.variant.suit_kind(needed.suit_index).rainbowish()
             || game.thoughts[order]
                 .possible
                 .iter()
-                .all(|id| id.suit_index == 5)
+                .all(|id| s.variant.suit_kind(id.suit_index).rainbowish())
             || !self.list.iter().all(|&o| {
                 if self.target == s.seat {
                     game.players[s.seat].thoughts[o]
                         .possible
                         .iter()
-                        .all(|id| id.suit_index == 5)
+                        .all(|id| s.variant.suit_kind(id.suit_index).rainbowish())
                 } else {
-                    s.deck[o].identity.is_some_and(|id| id.suit_index == 5)
+                    s.deck[o]
+                        .identity
+                        .is_some_and(|id| s.variant.suit_kind(id.suit_index).rainbowish())
                 }
             })
         {
@@ -326,7 +344,7 @@ impl Search<'_> {
                     + usize::from(projected)
                     + visible
                     + usize::from(id == needed);
-                match usize::from(id.copies()).saturating_sub(accounted) {
+                match usize::from(s.variant.copies(id)).saturating_sub(accounted) {
                     0 => {}
                     1 if missing.is_none() => missing = Some(id),
                     _ => return false,
@@ -625,6 +643,30 @@ impl Search<'_> {
                         }
                         prompted = Some(o);
                         break;
+                    }
+                    if prompted.is_none() && s.variant.suit_kind(needed.suit_index).pinkish() {
+                        let blind_slot = hand
+                            .iter()
+                            .copied()
+                            .find(|&o| eligible(o) && !game.thoughts[o].touched(s.deck[o].clued));
+                        let allow_mismatched = blind_slot.is_none_or(|o| {
+                            if seat == s.seat {
+                                !game.players[seat].thoughts[o].possible.contains(needed)
+                                    || game.thoughts[o]
+                                        .rewind_face
+                                        .is_some_and(|face| face != needed)
+                            } else {
+                                game.level < 11
+                                    || !game.thoughts[o].possible.iter().any(|id| s.is_playable(id))
+                            }
+                        });
+                        if allow_mismatched {
+                            prompted = hand
+                                .iter()
+                                .copied()
+                                .find(|&o| eligible(o) && prompt_with_pink(game, o, needed, true))
+                                .filter(|&o| face_of(o).is_none_or(|face| face == needed));
+                        }
                     }
                     if let Some(o) = prompted {
                         if seat == s.seat
@@ -1099,7 +1141,7 @@ fn direct_alternatives(
         .inferred
         .iter()
         .filter_map(|id| {
-            if id == actual || state.is_basic_trash(id) {
+            if id == actual || state.is_basic_trash(id) || clue.kind == 1 && id.rank != clue.value {
                 return None;
             }
             let ordinary = search.path(focus, id);
@@ -1298,7 +1340,7 @@ fn rank_looks_playable(game: &Game, giver: usize, target: usize, focus: usize, r
                     order != focus && game.common.identity(state, order, false, false) == Some(id)
                 })
                 .count();
-            usize::from(state.base_count(id)) + known < usize::from(id.copies())
+            usize::from(state.base_count(id)) + known < usize::from(state.variant.copies(id))
         })
 }
 
@@ -1658,7 +1700,8 @@ fn trash_finesse(
         ids.iter()
             .map(|id| {
                 usize::from(
-                    id.copies() - s.discard_stacks[id.suit_index as usize][id.rank as usize - 1],
+                    s.variant.copies(id)
+                        - s.discard_stacks[id.suit_index as usize][id.rank as usize - 1],
                 )
             })
             .sum::<usize>()
@@ -1807,7 +1850,7 @@ fn clued_trash_finesse(
     };
     let mut paths: Vec<_> = possible
         .iter()
-        .filter(|id| clue.matches(*id) && !state.is_basic_trash(*id))
+        .filter(|id| clue.matches_in(state.variant, *id) && !state.is_basic_trash(*id))
         // find_rank_focus already recorded these as chop saves. It never
         // searches the same identity a second time for a trash finesse.
         .filter(|&id| !(chop && clue.kind == 1 && (id.rank == 2 || state.is_critical(id))))
@@ -1875,7 +1918,7 @@ fn clued_trash_finesse(
             .find(|&o| !game.thoughts[o].touched(state.deck[o].clued))
         {
             for id in possible.iter().filter(|&id| {
-                clue.matches(id)
+                clue.matches_in(state.variant, id)
                     && state.is_playable(id)
                     && !(chop && (state.is_critical(id) || id.rank == 2))
                     && game.players[state.seat].thoughts[order]
@@ -2076,8 +2119,15 @@ pub fn connected(
     focus: usize,
     chop: bool,
     direct: IdentitySet,
+    saves: IdentitySet,
+    positional: bool,
 ) -> Resolution {
-    let possible = game.thoughts[focus].possible;
+    let possible = super::variant_policy::focus_ids(
+        game.state.variant,
+        clue,
+        positional,
+        game.thoughts[focus].possible,
+    );
     // A historical draw can have a face in deck_ids after a later reveal.
     // For a clue to ourselves that does not match a direct interpretation,
     // find_own_finesses still considers every possibility in our thoughts.
@@ -2089,14 +2139,12 @@ pub fn connected(
         }
     }
     let s = &game.state;
-    let saved = |id: Identity| {
-        chop && (s.is_critical(id) && (clue.kind == 1 || id.rank != 5)
-            || clue.kind == 1 && id.rank == 2 && !s.is_basic_trash(id))
-    };
+    let saved = |id: Identity| saves.contains(id);
     // To the target a colour clue usually looks direct. A rank clue can ask
     // them to self-connect when it neither looks playable nor protects chop.
     let looks_direct = possible.len() > 1
         && (clue.kind == 0
+            || positional
             || possible.iter().any(saved)
             || rank_looks_playable(game, giver, target, focus, clue.value));
     let search = Search {
@@ -2636,7 +2684,7 @@ pub fn connected(
                 .iter()
                 .filter(|&id| {
                     (id.suit_index != actual.suit_index || id.rank > actual.rank)
-                        && clue.matches(id)
+                        && clue.matches_in(s.variant, id)
                 })
                 .filter_map(|alternative| {
                     let ordinary = alternative_search.path(focus, alternative).or_else(|| {
@@ -3286,6 +3334,11 @@ pub fn connected(
             game.connections
                 .record(s, focus, actual, false, &[bluff], &game.thoughts);
         }
+        // A direct reading is a non-self connection. The receiver will not
+        // start an alternative by finessing their own hand when it exists.
+        if !direct.is_empty() && own_blind > 0 && giver != s.seat && target != s.seat {
+            symmetric.retain(|(_, path)| !complexity(game, target, path).0);
+        }
         let other_possibilities = symmetric.iter().map(|(id, _)| *id).collect();
         let intermediate_bluff = game.level >= 13
             && actual.rank == 3
@@ -3381,7 +3434,15 @@ pub fn connected(
                     && matches!(step.kind, Kind::Prompt | Kind::Playable(_))
             });
         let mut actual_prefix = None;
-        if (own_blind > 0 || layered_receiver) && giver != s.seat && target != s.seat {
+        let prompted_on_us = steps.first().is_some_and(|step| {
+            s.deck[step.order].owner == s.seat
+                && s.deck[step.order].identity.is_none()
+                && matches!(step.kind, Kind::Prompt)
+        });
+        if (own_blind > 0 || layered_receiver || prompted_on_us)
+            && giver != s.seat
+            && target != s.seat
+        {
             for (index, step) in steps.iter().enumerate() {
                 if !matches!(step.kind, Kind::Finesse(_) | Kind::Hidden) {
                     continue;

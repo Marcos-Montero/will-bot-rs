@@ -10,16 +10,23 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 
-const events = Array.from({ length: 10 }, (_, order) => ({
-  type: "draw", playerIndex: order < 5 ? 0 : 1, order,
-  suitIndex: order < 5 ? -1 : order % 5, rank: order < 5 ? -1 : order % 5 + 1,
-}))
-const observation = { variant: "base", level: 1, playerCount: 2, handSize: 5, seat: 0, events }
-const native = JSON.parse(execFileSync(process.env.WILL_BOT_BIN ?? "target/release/will-bot", [], {
-  input: JSON.stringify(observation) + "\n", encoding: "utf8",
-}))
-assert.ok(Number.isInteger(native.action?.type) && typeof native.reason === "string",
-  "native decision must include an action and reason")
+import { Table, seededDeck } from "../oracle/table.mjs"
+
+const requests = [
+  ["base", "HGroup", 2, 5],
+  ["white6", "HGroup", 6, 3],
+  ["prism5", "RefSieve", 3, 5],
+  ["pink5", "PlayfulSieve", 2, 5],
+].map(([variant, convention, players, handSize]) => {
+  const table = new Table(variant, 1, players, handSize, seededDeck(variant, 81001))
+  return { op: "analyze", observation: { ...table.observe(), convention }, endgameBudgetMs: 0 }
+})
+const native = execFileSync(process.env.WILL_BOT_BIN ?? "target/release/will-bot", [], {
+  input: requests.map(q => JSON.stringify(q)).join("\n") + "\n", encoding: "utf8",
+}).trim().split("\n").map(line => JSON.parse(line))
+assert.equal(native.length, requests.length)
+for (const reply of native) assert.ok(Number.isInteger(reply.action?.type) &&
+  typeof reply.reason === "string" && Array.isArray(reply.beliefs), "incomplete native decision")
 
 const reportPath = "/" + randomUUID()
 const page = `<!doctype html><meta charset="utf-8"><title>Will-Bot WASM worker check</title>
@@ -36,7 +43,8 @@ function request(input) {
 try {
   const invalid = await request({})
   if (typeof invalid.error !== "string") throw new Error("Missing invalid observation error")
-  const actual = await request(${JSON.stringify(observation)})
+  const actual = []
+  for (const input of ${JSON.stringify(requests)}) actual.push(await request(input))
   const report = { actual, browser: navigator.userAgent }
   const response = await fetch("${reportPath}", { method: "POST", body: JSON.stringify(report) })
   output.textContent = response.ok ? JSON.stringify(report, null, 2) : "FAIL: " + await response.text()
@@ -93,7 +101,8 @@ try {
     delay(manual ? 180000 : 60000, null, { signal: timer.signal })
       .then(() => { throw new Error("Timed out waiting for the browser worker") }),
   ])
-  console.log(JSON.stringify(report))
+  console.log(JSON.stringify({ browser: report.browser, matched: requests.map(({observation: o}, i) =>
+    ({ variant:o.variant, convention:o.convention, players:o.playerCount, action:native[i].action, reason:native[i].reason })) }))
 } finally {
   timer.abort()
   server.close()

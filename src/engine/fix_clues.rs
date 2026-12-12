@@ -4,7 +4,7 @@ use super::{
     clues::{fix_result, Candidate},
     play_order::saved_elsewhere,
 };
-use crate::model::{Action, Clue, Event, Identity, IdentitySet};
+use crate::model::{Action, Event, Identity, IdentitySet};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -32,6 +32,13 @@ fn problem(
     let s = &game.state;
     let me = &game.players[s.seat];
     let card = &me.thoughts[order];
+    if super::variant_policy::has_pink(s.variant) {
+        if let Some(&next) = super::variant_policy::clued_ones(game, s.deck[order].owner).first() {
+            if next != order || s.deck[next].identity.is_some_and(|id| s.is_playable(id)) {
+                return None;
+            }
+        }
+    }
     if card.possible.len() == 1
         || card.inferred.is_empty()
         || card.chop_moved
@@ -149,18 +156,14 @@ pub(super) fn find(game: &Game, candidates: &[Candidate]) -> Vec<Fix> {
                                 })
                         })
             });
-            let direct = (0..5)
-                .map(|value| Clue { kind: 0, value })
-                .filter(|c| c.matches(face))
-                .chain(std::iter::once(Clue {
-                    kind: 1,
-                    value: face.rank,
-                }))
+            let direct = s
+                .variant
+                .direct_clues(face)
                 .map(|c| Action::clue(target, c));
             let indirect = other
                 .iter()
                 .copied()
-                .filter(|a| !a.as_clue().unwrap().matches(face));
+                .filter(|a| !a.as_clue().unwrap().matches_in(s.variant, face));
             for action in indirect.chain(direct) {
                 let Some(outcome) = cache.entry(action).or_insert_with(|| check(game, action))
                 else {
@@ -171,6 +174,16 @@ pub(super) fn find(game: &Game, candidates: &[Candidate]) -> Vec<Fix> {
                 let fixed = match issue {
                     Problem::WrongInference if s.is_basic_trash(face) => {
                         card.trash || card.possible.iter().all(|i| s.is_basic_trash(i))
+                    }
+                    Problem::WrongInference
+                        if super::variant_policy::known_as(
+                            s.variant,
+                            card.possible,
+                            crate::model::SuitKind::pinkish,
+                        ) =>
+                    {
+                        card.inferred.contains(face)
+                            && card.inferred.iter().all(|id| !s.is_playable(id))
                     }
                     Problem::WrongInference => card.possible.iter().all(|i| !s.is_playable(i)),
                     Problem::Duplicate => {
@@ -188,7 +201,7 @@ pub(super) fn find(game: &Game, candidates: &[Candidate]) -> Vec<Fix> {
                 fixes.push(Fix {
                     action,
                     order,
-                    direct: action.as_clue().unwrap().matches(face),
+                    direct: action.as_clue().unwrap().matches_in(s.variant, face),
                     urgent,
                     trash,
                     value: outcome.value,

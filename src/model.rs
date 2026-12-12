@@ -6,24 +6,10 @@ use serde::{Deserialize, Serialize};
 mod state;
 pub use state::State;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Variant {
-    Base,
-    Rainbow,
-}
-
-impl Variant {
-    pub fn suits(self) -> usize {
-        match self {
-            Self::Base => 5,
-            Self::Rainbow => 6,
-        }
-    }
-    pub fn deck_size(self) -> usize {
-        self.suits() * 10
-    }
-}
+mod descriptor;
+mod variant;
+pub use descriptor::Descriptor;
+pub use variant::{SuitKind, Variant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +19,7 @@ pub struct Identity {
 }
 
 impl Identity {
+    /// Standard suit multiplicity. For a physical deck use `Variant::copies`.
     pub fn copies(self) -> u8 {
         match self.rank {
             1 => 3,
@@ -116,24 +103,82 @@ pub struct Clue {
 }
 
 impl Clue {
+    /// Compatibility with the original five-colour Base/Rainbow protocol.
     pub fn valid(self) -> bool {
+        self.valid_in(Variant::Rainbow)
+    }
+
+    pub fn valid_in(self, variant: Variant) -> bool {
         match self.kind {
-            0 => self.value < 5,
-            1 => (1..=5).contains(&self.value),
+            0 => self.value < variant.colour_count(),
+            1 => variant.can_clue_rank(self.value),
             _ => false,
         }
     }
+
+    /// Compatibility with the original protocol, where suit 5 was always Rainbow.
     pub fn matches(self, id: Identity) -> bool {
+        self.matches_in(Variant::Rainbow, id)
+    }
+
+    pub fn matches_in(self, variant: Variant, id: Identity) -> bool {
+        if !id.valid(variant) {
+            return false;
+        }
+        let suit = variant.suit_kind(id.suit_index);
+        let rules = variant.properties();
+        let special = Some(id.rank) == rules.special_rank;
         match self.kind {
-            0 => self.value < 5 && (id.suit_index == self.value || id.suit_index == 5),
-            1 => id.rank == self.value,
+            0 if self.value < variant.colour_count() => {
+                if suit.whitish() {
+                    return false;
+                }
+                if suit.rainbowish() || (special && rules.special_rank_all_clue_colors) {
+                    return true;
+                }
+                if special && rules.special_rank_no_clue_colors {
+                    return false;
+                }
+                if suit.prism() {
+                    return (id.rank - 1) % variant.colour_count() == self.value;
+                }
+                variant.colour_matches_suit(self.value, id.suit_index)
+            }
+            1 if (1..=5).contains(&self.value) => {
+                if suit.brownish() {
+                    return false;
+                }
+                if special {
+                    if rules.special_rank_all_clue_ranks {
+                        return id.rank != self.value;
+                    }
+                    if rules.special_rank_no_clue_ranks {
+                        return false;
+                    }
+                    if rules.special_rank_deceptive {
+                        let shift = if id.rank == 1 { 2 } else { 1 };
+                        return id.suit_index % 4 + shift == self.value && id.rank != self.value;
+                    }
+                }
+                if suit.pinkish() {
+                    return true;
+                }
+                if rules.chimneys {
+                    return id.rank >= self.value;
+                }
+                if rules.funnels {
+                    return id.rank <= self.value;
+                }
+                id.rank == self.value
+            }
             _ => false,
         }
     }
+
     pub fn possibilities(self, variant: Variant) -> IdentitySet {
         IdentitySet::all(variant)
             .iter()
-            .filter(|&id| self.matches(id))
+            .filter(|&id| self.matches_in(variant, id))
             .collect()
     }
 }
@@ -242,12 +287,18 @@ pub struct Card {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Observation {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub starting_seat: usize,
     pub variant: Variant,
     pub level: u8,
     pub player_count: usize,
     pub hand_size: usize,
     pub seat: usize,
     pub events: Vec<Event>,
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 impl Observation {

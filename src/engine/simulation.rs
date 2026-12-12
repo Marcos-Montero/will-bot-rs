@@ -4,13 +4,13 @@ use crate::model::{Action, Event, Identity, IdentitySet, Observation, State};
 
 /// Count assignments of physical copies to distinct hidden slots. Each row
 /// corresponds to the remaining pool suffix, each mask to unfilled slots.
-/// The largest entry is bounded by 60P5, so all weights are exact integers.
+/// The largest entry is bounded by 60P6, so all weights are exact integers.
 pub struct Sampler {
     known: Vec<Option<Identity>>,
     hidden: Vec<usize>,
     pool: Vec<Identity>,
     allowed: Vec<usize>,
-    ways: Vec<[u64; 32]>,
+    ways: Vec<[u64; 64]>,
 }
 
 impl Sampler {
@@ -18,7 +18,7 @@ impl Sampler {
         let state = State::replay(obs)?;
         let mut pool = Vec::new();
         for id in IdentitySet::all(obs.variant).iter() {
-            pool.extend(std::iter::repeat_n(id, usize::from(id.copies())));
+            pool.extend(std::iter::repeat_n(id, usize::from(obs.variant.copies(id))));
         }
         let known: Vec<_> = state.deck.iter().map(|card| card.identity).collect();
         let mut hidden = Vec::new();
@@ -33,6 +33,9 @@ impl Sampler {
                 hidden.push(order);
             }
         }
+        if hidden.len() > obs.hand_size || hidden.len() > 6 {
+            return Err("unrevealed orders exceed the maximum hand size".into());
+        }
         let full = (1 << hidden.len()) - 1;
         let allowed: Vec<_> = pool
             .iter()
@@ -42,7 +45,7 @@ impl Sampler {
                 })
             })
             .collect();
-        let mut ways = vec![[0u64; 32]; pool.len() + 1];
+        let mut ways = vec![[0u64; 64]; pool.len() + 1];
         ways[pool.len()][0] = 1;
         for i in (0..pool.len()).rev() {
             for mask in 0..=full {
@@ -137,7 +140,7 @@ fn check_deal(state: &State, deck: &[Identity]) -> Result<(), String> {
         }
         let seen = &mut counts[id.suit_index as usize][id.rank as usize - 1];
         *seen += 1;
-        if *seen > id.copies() {
+        if *seen > state.variant.copies(id) {
             return Err("too many copies in sampled deck".into());
         }
         if let Some(card) = state.deck.get(order) {
@@ -220,36 +223,82 @@ pub fn simulate_with_budget(
     }
 }
 
+trait ReplaySeat {
+    fn state(&self) -> &State;
+    fn apply_event(&mut self, event: &Event) -> Result<(), String>;
+}
+
+impl ReplaySeat for Game {
+    fn state(&self) -> &State { &self.state }
+    fn apply_event(&mut self, event: &Event) -> Result<(), String> { self.apply(event) }
+}
+
+impl ReplaySeat for State {
+    fn state(&self) -> &State { self }
+    fn apply_event(&mut self, event: &Event) -> Result<(), String> { self.apply(event) }
+}
+
+pub(super) fn simulate_policy(
+    obs: &Observation,
+    deck: &[Identity],
+    mut first: Option<Action>,
+    mut decide: impl FnMut(&Observation) -> Result<Action, String>,
+) -> Result<u8, String> {
+    check_deal(&State::replay(obs)?, deck)?;
+    let mut seats = (0..obs.player_count)
+        .map(|seat| State::replay(&obs.for_seat(seat, deck)?))
+        .collect::<Result<Vec<_>, String>>()?;
+    loop {
+        let state = &seats[seats[0].current_player];
+        if state.ended() || state.score() == state.max_score() {
+            return Ok(state.score());
+        }
+        let action = match first.take() {
+            Some(action) => action,
+            None => decide(&Observation {
+                seat: state.seat,
+                events: state.history.clone(),
+                ..obs.clone()
+            })?,
+        };
+        advance_seats(&mut seats, action, deck)?;
+    }
+}
+
 pub(super) fn advance(games: &mut [Game], action: Action, deck: &[Identity]) -> Result<(), String> {
-    let state = &games[0].state;
+    advance_seats(games, action, deck)
+}
+
+fn advance_seats<T: ReplaySeat>(games: &mut [T], action: Action, deck: &[Identity]) -> Result<(), String> {
+    let state = games[0].state();
     let actor = state.current_player;
     let num = state.turn;
     let current_player_index = state.next_player(actor);
     let next_order = state.deck.len();
-    let event = resolve(&games[actor].state, action, deck)?;
+    let event = resolve(games[actor].state(), action, deck)?;
     for game in games.iter_mut() {
-        game.apply(&event)?;
+        game.apply_event(&event)?;
     }
-    let state = &games[0].state;
+    let state = games[0].state();
     if state.ended() || state.score() == state.max_score() {
         return Ok(());
     }
     for (seat, game) in games.iter_mut().enumerate() {
-        if !matches!(event, Event::Clue { .. }) && game.state.cards_left > 0 {
+        if !matches!(event, Event::Clue { .. }) && game.state().cards_left > 0 {
             let id = *deck.get(next_order).ok_or("missing simulated draw")?;
             let (suit_index, rank) = if seat == actor {
                 (-1, -1)
             } else {
                 (id.suit_index as i8, id.rank as i8)
             };
-            game.apply(&Event::Draw {
+            game.apply_event(&Event::Draw {
                 player_index: actor,
                 order: next_order,
                 suit_index,
                 rank,
             })?;
         }
-        game.apply(&Event::Turn {
+        game.apply_event(&Event::Turn {
             num,
             current_player_index,
         })?;
@@ -263,11 +312,13 @@ mod tests {
 
     #[test]
     fn full_rollouts_hide_own_cards_and_undrawn_replacements_at_every_turn() {
-        for (variant, player_count, hand_size) in [
-            (crate::model::Variant::Base, 2, 5),
-            (crate::model::Variant::Rainbow, 5, 4),
+        for (variant, player_count, hand_size, starting_seat) in [
+            (crate::model::Variant::Base, 2, 5, 0),
+            (crate::model::Variant::Base, 2, 5, 1),
+            (crate::model::Variant::Rainbow, 5, 4, 0),
         ] {
             let mut opening = Observation {
+                starting_seat,
                 variant,
                 level: 1,
                 seat: 0,
@@ -287,6 +338,7 @@ mod tests {
                 });
             }
             let mut games = restore(&opening, &deck).unwrap();
+            assert!(games.iter().all(|game| game.state.current_player == starting_seat));
             let mut tested_first = vec![false; player_count];
             let mut replacements = vec![0; player_count];
             loop {

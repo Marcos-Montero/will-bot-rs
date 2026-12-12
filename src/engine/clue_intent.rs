@@ -1,7 +1,7 @@
 //! Stall interpretation uses the information available before the giver acted.
 //! Adapted from Will-Bot's H-Group interpret-stall.js.
 use super::{beliefs::Game, clues::evaluate_for_stall, discard::DiscardState};
-use crate::model::{Clue, Event};
+use crate::model::{Clue, Event, IdentitySet};
 
 pub(super) enum Result {
     Stall(u8),
@@ -85,7 +85,7 @@ impl Stall {
         })
     }
 
-    fn kind(&self, game: &Game, list: &[usize]) -> Option<u8> {
+    fn kind(&self, game: &Game, list: &[usize], saves: IdentitySet) -> Option<u8> {
         let s = &game.state;
         let common = &game.common;
         let t = &common.thoughts[self.focus];
@@ -100,12 +100,7 @@ impl Stall {
         } else {
             face.is_some_and(|id| s.is_basic_trash(id))
         };
-        if self.chop
-            && face.is_some_and(|id| {
-                (s.is_critical(id) && (self.clue.kind == 1 || id.rank != 5))
-                    || self.clue.kind == 1 && id.rank == 2 && !s.is_basic_trash(id)
-            })
-        {
+        if self.chop && face.is_some_and(|id| saves.contains(id)) {
             return None;
         }
         if fresh && (t.inferred.iter().all(|id| s.is_playable(id)) || trash) {
@@ -164,8 +159,8 @@ impl Stall {
         (new_touched == 0 && fill == 0).then_some(5)
     }
 
-    pub fn resolve(&self, game: &Game, list: &[usize]) -> Option<Result> {
-        let kind = self.kind(game, list)?;
+    pub fn resolve(&self, game: &Game, list: &[usize], saves: IdentitySet) -> Option<Result> {
+        let kind = self.kind(game, list, saves)?;
         if game.no_stall_recurse {
             return Some(Result::Stall(kind));
         }
@@ -177,28 +172,21 @@ impl Stall {
             if target == self.giver || target == s.seat {
                 continue;
             }
-            for (clue_kind, values) in [(1, 1..6), (0, 0..5)] {
-                for value in values {
-                    let clue = Clue {
-                        kind: clue_kind,
-                        value,
-                    };
-                    if target == self.target && clue == self.clue {
-                        continue;
-                    }
-                    let Some((c, reactors)) = evaluate_for_stall(&self.before, target, clue, game)
-                    else {
-                        continue;
-                    };
-                    let better_stall = c.stall.is_some_and(|stall| {
-                        stall < severity
-                            && (stall != 0 || game.level >= 2 && !self.before.stalled_five)
-                    });
-                    if c.expected || better_stall {
-                        considers_stall &= (1 << target) | reactors;
-                        if considers_stall == 0 {
-                            return None;
-                        }
+            for clue in s.variant.clues() {
+                if target == self.target && clue == self.clue {
+                    continue;
+                }
+                let Some((c, reactors)) = evaluate_for_stall(&self.before, target, clue, game)
+                else {
+                    continue;
+                };
+                let better_stall = c.stall.is_some_and(|stall| {
+                    stall < severity && (stall != 0 || game.level >= 2 && !self.before.stalled_five)
+                });
+                if c.expected || better_stall {
+                    considers_stall &= (1 << target) | reactors;
+                    if considers_stall == 0 {
+                        return None;
                     }
                 }
             }
@@ -241,6 +229,7 @@ mod tests {
             }
         }
         let mut game = Game::replay(&Observation {
+            starting_seat: 0,
             variant: Variant::Rainbow,
             level: 2,
             seat: 0,
