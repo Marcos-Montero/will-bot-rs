@@ -1,0 +1,580 @@
+{
+  "engineRevision": "369b72ad52cf258add6b783f75af5e2f6e265e03",
+  "upstreamRevision": "7fe96649b09476ed6f5b8f5bd53004ced3b3b396",
+  "seed": 122507,
+  "fixtureSha256": "6c870625e96425977c578bd15104ba4e0482cda823604c2b32994b25c3cd8455",
+  "trials": [
+    {
+      "turn": 59,
+      "budget": 0,
+      "engine": "upstream",
+      "action": {
+        "type": 2,
+        "value": 1,
+        "target": 0
+      },
+      "solver": {
+        "error": "timed out",
+        "ms": 3
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 0,
+      "engine": "finesse-js",
+      "action": {
+        "type": 2,
+        "value": 1,
+        "target": 0
+      },
+      "reason": "efficient-clue",
+      "solver": {
+        "error": "timed out",
+        "ms": 1
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 0,
+      "engine": "native",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "efficient-clue",
+      "solver": {
+        "solved": false,
+        "ms": 4
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 0,
+      "engine": "wasm",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "efficient-clue",
+      "solver": {
+        "solved": false,
+        "ms": 3
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 100,
+      "engine": "upstream",
+      "action": {
+        "type": 2,
+        "value": 1,
+        "target": 0
+      },
+      "solver": {
+        "error": "timed out",
+        "ms": 103
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 100,
+      "engine": "finesse-js",
+      "action": {
+        "type": 2,
+        "value": 1,
+        "target": 0
+      },
+      "reason": "efficient-clue",
+      "solver": {
+        "error": "timed out",
+        "ms": 100
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 100,
+      "engine": "native",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "playerIndex": 1,
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 21
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 100,
+      "engine": "wasm",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "playerIndex": 1,
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 50
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 30000,
+      "engine": "upstream",
+      "action": {
+        "type": 2,
+        "value": 1,
+        "target": 0
+      },
+      "solver": {
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 0,
+          "playerIndex": 1
+        },
+        "winrate": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "ms": 857
+      },
+      "representativeVotes": {
+        "clue (4 to Seat 1) (Seat 2) with winrate 1": 15
+      },
+      "exhaustive": {
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 0,
+          "playerIndex": 1
+        },
+        "winrate": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "ms": 21021
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 30000,
+      "engine": "finesse-js",
+      "action": {
+        "type": 2,
+        "value": 1,
+        "target": 0
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 0,
+          "playerIndex": 1
+        },
+        "winrate": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "ms": 882
+      },
+      "representativeVotes": {
+        "clue (4 to Seat 1) (Seat 2) with winrate 1": 15
+      },
+      "exhaustive": {
+        "action": {
+          "type": 3,
+          "value": 4,
+          "target": 0,
+          "playerIndex": 1
+        },
+        "winrate": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "ms": 28777
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 30000,
+      "engine": "native",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "playerIndex": 1,
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 20
+      },
+      "exhaustive": {
+        "action": {
+          "playerIndex": 1,
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 804
+      }
+    },
+    {
+      "turn": 59,
+      "budget": 30000,
+      "engine": "wasm",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "playerIndex": 1,
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 24
+      },
+      "exhaustive": {
+        "action": {
+          "playerIndex": 1,
+          "target": 0,
+          "type": 3,
+          "value": 4
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 1143
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 0,
+      "engine": "upstream",
+      "action": {
+        "type": 1,
+        "target": 31
+      },
+      "solver": {
+        "error": "timed out",
+        "ms": 2
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 0,
+      "engine": "finesse-js",
+      "action": {
+        "type": 1,
+        "target": 31
+      },
+      "reason": "chop",
+      "solver": {
+        "error": "timed out",
+        "ms": 1
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 0,
+      "engine": "native",
+      "action": {
+        "target": 31,
+        "type": 1
+      },
+      "reason": "chop",
+      "solver": {
+        "solved": false,
+        "ms": 3
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 0,
+      "engine": "wasm",
+      "action": {
+        "target": 31,
+        "type": 1
+      },
+      "reason": "chop",
+      "solver": {
+        "solved": false,
+        "ms": 1
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 100,
+      "engine": "upstream",
+      "action": {
+        "type": 1,
+        "target": 31
+      },
+      "solver": {
+        "error": "timed out",
+        "ms": 101
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 100,
+      "engine": "finesse-js",
+      "action": {
+        "type": 1,
+        "target": 31
+      },
+      "reason": "chop",
+      "solver": {
+        "error": "timed out",
+        "ms": 108
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 100,
+      "engine": "native",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "playerIndex": 1,
+          "target": -1,
+          "type": 3,
+          "value": -1
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 11
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 100,
+      "engine": "wasm",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "playerIndex": 1,
+          "target": -1,
+          "type": 3,
+          "value": -1
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 11
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 30000,
+      "engine": "upstream",
+      "action": {
+        "type": 2,
+        "value": 1,
+        "target": 0
+      },
+      "solver": {
+        "action": {
+          "type": 3,
+          "target": -1,
+          "value": -1,
+          "playerIndex": 1
+        },
+        "winrate": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "ms": 344
+      },
+      "representativeVotes": {
+        "clue (Seat 2) with winrate 1": 15
+      },
+      "exhaustive": {
+        "action": {
+          "type": 3,
+          "target": -1,
+          "value": -1,
+          "playerIndex": 1
+        },
+        "winrate": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "ms": 5189
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 30000,
+      "engine": "finesse-js",
+      "action": {
+        "type": 2,
+        "value": 1,
+        "target": 0
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "type": 3,
+          "target": -1,
+          "value": -1,
+          "playerIndex": 1
+        },
+        "winrate": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "ms": 367
+      },
+      "representativeVotes": {
+        "clue (Seat 2) with winrate 1": 15
+      },
+      "exhaustive": {
+        "action": {
+          "type": 3,
+          "target": -1,
+          "value": -1,
+          "playerIndex": 1
+        },
+        "winrate": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "ms": 4502
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 30000,
+      "engine": "native",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "playerIndex": 1,
+          "target": -1,
+          "type": 3,
+          "value": -1
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 11
+      },
+      "exhaustive": {
+        "action": {
+          "playerIndex": 1,
+          "target": -1,
+          "type": 3,
+          "value": -1
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 75
+      }
+    },
+    {
+      "turn": 61,
+      "budget": 30000,
+      "engine": "wasm",
+      "action": {
+        "target": 0,
+        "type": 2,
+        "value": 1
+      },
+      "reason": "endgame-clue",
+      "solver": {
+        "action": {
+          "playerIndex": 1,
+          "target": -1,
+          "type": 3,
+          "value": -1
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 11
+      },
+      "exhaustive": {
+        "action": {
+          "playerIndex": 1,
+          "target": -1,
+          "type": 3,
+          "value": -1
+        },
+        "winrate": {
+          "denominator": 1,
+          "numerator": 1
+        },
+        "ms": 92
+      }
+    }
+  ]
+}
