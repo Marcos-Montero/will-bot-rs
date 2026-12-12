@@ -144,13 +144,22 @@ fn path(
     Some(steps)
 }
 
-pub(super) fn interpret(game: &mut Game, giver: usize, target: usize, focus: usize, clue: Clue) {
+pub(super) fn interpret(
+    game: &mut Game,
+    giver: usize,
+    target: usize,
+    focus: usize,
+    clue: Clue,
+    saved_before: Option<IdentitySet>,
+) {
     let s = &game.state;
     let actual = s.deck[focus].identity;
     let paths: Vec<_> = game.thoughts[focus]
         .possible
         .iter()
-        .filter(|&id| !s.is_basic_trash(id))
+        // A recipient filters possibilities that the giver already considered
+        // duplicates before the clue touched the rest of the hand.
+        .filter(|&id| !s.is_basic_trash(id) && saved_before.is_none_or(|saved| !saved.contains(id)))
         .filter_map(|id| path(game, giver, target, focus, id).map(|p| (id, p)))
         .collect();
     let identities: IdentitySet = paths.iter().map(|(id, _)| *id).collect();

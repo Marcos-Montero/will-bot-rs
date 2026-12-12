@@ -951,22 +951,26 @@ impl View {
         self.hypo_plays = projection.played;
         self.unknown_plays = projection.unknown;
     }
-    pub fn restore_after_reset(&mut self, order: usize, id: Identity) {
+    pub fn restore_after_reset(&mut self, order: usize, id: Identity) -> u64 {
         let stack = &mut self.hypo_stacks[id.suit_index as usize];
         *stack = (*stack).min(id.rank - 1);
         self.eliminated[index(id)] &= !bit(order);
-        self.restore(id);
+        self.restore(id)
     }
-    pub fn restore(&mut self, id: Identity) {
+    pub fn restore(&mut self, id: Identity) -> u64 {
+        let mut changed = 0;
         for order in orders(std::mem::take(&mut self.eliminated[index(id)])) {
             let t = &mut self.thoughts[order];
             if !t.focused
+                && !t.inferred.contains(id)
                 && t.possible.contains(id)
                 && t.info_lock.is_none_or(|set| set.contains(id))
             {
                 t.inferred = t.inferred.union(IdentitySet::singleton(id));
+                changed |= bit(order);
             }
         }
+        changed
     }
 }
 

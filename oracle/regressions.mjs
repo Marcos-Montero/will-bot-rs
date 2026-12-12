@@ -97,6 +97,16 @@ for (const [name, run] of engines) {
   const incident = await reference(blueFour);
   assert.deepEqual(run({op:"inspect",observation:blueFour}).beliefs, incident.beliefs, name+" blue-four beliefs");
   for (const [prefix, checkpoints, seed = 1200] of [
+    // Restoring an eliminated copy patches every private view. A fix clue
+    // delivers that patch on the next turn, a discard delivers it immediately.
+    ["rainbow-2p-5c-h10-s1201", [29]],
+    ["base-2p-5c-h10-s1200", [41]],
+    // A previously clued card supplies the first rainbow rank openly,
+    // leaving the first actual prompt in the recipient's hand.
+    ["rainbow-3p-5c-h6-s1401", [33]],
+    // A playable in the receiver's own hand can supply either rank three.
+    // Later an observer's prompt excludes the receiver's alternate self-finesse.
+    ["rainbow-3p-4c-h2-s1301", [26, 39]],
     // Replayed refusals can demonstrate an earlier focus, or retain an
     // earlier public reveal while a later clue reinterprets a hidden layer.
     ["base-5p-4c-h5-s1600", [16, 25, 30]],
@@ -118,11 +128,11 @@ for (const [name, run] of engines) {
     ["base-2p-5c-h11-s1200", [7, 9, 11, 15]], ["base-2p-5c-h13-s1200", [15]],
     // Playing a focused card too early leaves the real finesse pending.
     // Refusing its connecting play causes the original clue to be re-read.
-    ["base-3p-4c-h13-s1300", [10, 11, 14]], ["base-3p-4c-h14-s1300", [10, 11, 14, 15]],
+    ["base-3p-4c-h13-s1300", [10, 11, 14]], ["base-3p-4c-h14-s1300", [10, 11, 14, 15, 18]],
     ["rainbow-3p-4c-h14-s1301", [9]],
     // H8 writes an anxiety play in a locked hand with no tokens. In H14 a
     // truthful connector and a bluff can share the same first play.
-    ["base-4p-4c-h8-s1500", [31, 33]], ["base-4p-4c-h14-s1500", [0, 1, 2, 3, 24, 25, 27, 31]],
+    ["base-4p-4c-h8-s1500", [31, 33]], ["base-4p-4c-h14-s1500", [0, 1, 2, 3, 24, 25, 27, 31, 45, 49, 53]],
     // A receiver retries a self-finesse with suit-specific ignores. Two
     // different rank ones remain playable connectors after the first refusal.
     ["base-3p-5c-h11-s1400", [5, 8, 11, 14]],
@@ -144,7 +154,10 @@ for (const [name, run] of engines) {
     // A previous gentleman's discard can still be layered, blocking a
     // fresh bluff. A literal chop save cannot double as a trash finesse.
     // A clued green 3 supplies the connecting rank before a blind duplicate.
-    ["rainbow-5p-4c-h4-s1601", [49]],
+    ["rainbow-5p-4c-h4-s1601", [20, 37, 49]],
+    // A hidden prompt can carry a real reading through the observer's
+    // slot. The next clue can require a second, still-ambiguous own slot.
+    ["rainbow-5p-4c-h5-s1601", [18, 33, 34]],
     ["rainbow-5p-4c-h14-s1601", [20, 37, 41, 44, 49, 55]],
     // A playable finesse can wait for an alternative that still requires
     // another seat's yellow 2. Playing its own blind slot can then be a bluff.
@@ -183,6 +196,16 @@ for (const [name, run] of engines) {
     ["rainbow-5p-4c-h1-s8118", [6, 7, 8, 11], 7717],
     ["rainbow-5p-4c-h3-s8118", [11], 7717],
     ["rainbow-5p-4c-h11-s8118", [7], 7717],
+    // Rank clues retain visible prompts and finesses in the target hand.
+    // Colour clues skip queued plays except when the card could be layered.
+    ["rainbow-4p-4c-h4-s1501", [25, 34, 41]],
+    ["rainbow-4p-4c-h2-s1501", [38]],
+    ["rainbow-4p-4c-h13-s1501", [17, 36, 38, 41, 42]],
+    ["rainbow-4p-4c-h14-s1501", [46, 62]],
+    // Refusing a symmetric prompt can depend on a second connection
+    // in the hand of the player who received the original rank clue.
+    ["rainbow-5p-4c-h2-s1601", [22]],
+    ["rainbow-5p-4c-h1-s1601", [36, 42, 43, 44, 45]],
     // Previously known plays advance the stacks used to find the next connector.
     ["rainbow-4p-4c-h5-s1501", [4, 8]], ["rainbow-5p-4c-h5-s1601", [12]],
     // Public reveals refine a bluff with a second, previously clued connector.
@@ -194,11 +217,30 @@ for (const [name, run] of engines) {
     })) {
       if (!pending.delete(Number(id.split("-t").at(-1)))) continue;
       const label = name + " " + id;
+      if (id === "rainbow-5p-4c-h2-s1601-t22") {
+        // #26 initially reads as purple/rainbow four. After the first
+        // discard it can also be blue. The second discard leaves purple.
+        for (const [prefix, inferred] of [[61, 276824064], [63, 277086208],
+          [65, 277086208], [68, 277086208], [69, 8388608]]) {
+          const partial = { ...observation, events: observation.events.slice(0, prefix) };
+          assert.equal(replay(partial).common.thoughts[26].inferred.value, inferred, label);
+          assert.equal(run({op:"inspect-views", observation:partial}).common[26].inferred, inferred, label);
+        }
+      }
       assert.deepEqual(run(observation), {action: expected.action, reason: expected.reason}, label);
       assert.deepEqual(run({op:"inspect",observation}).beliefs, expected.beliefs, label);
       assert.deepEqual(run({op:"inspect-conventions",observation}).chopMoved, expected.chopMoved, label);
     }
     assert.deepEqual([...pending], [], "missing checkpoints for " + prefix);
+  }
+  // The observer can still be bluffed when a previously clued card is
+  // refocused. Only the first card of a single-blind route has that status.
+  for await (const { id, observation } of tableCases({ filter: "rainbow-4p-4c-h11-s1501", turns: 53 })) {
+    const order = id.endsWith("-t32") ? 26 : id.endsWith("-t52") ? 46 : undefined;
+    if (order === undefined) continue;
+    const { action, reason } = await reference(observation, 0);
+    assert.deepEqual({ action, reason }, { action: { type: 0, target: order }, reason: "bluff" }, id);
+    assert.deepEqual(run({ op: "decide", observation, endgameBudgetMs: 0 }), { action, reason }, name + " " + id);
   }
   // With search already expired, an important symmetric green clue can
   // preserve a finesse. Its genuine connector is still the best action.

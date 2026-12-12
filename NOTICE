@@ -1,4 +1,4 @@
-will-bot-rs is an independent Rust port in progress of Will-Bot JS 1.12.0
+will-bot-rs is an independent Rust port of Will-Bot JS 1.12.0
 by the will-hanabi-bot/hanabi-bot contributors, including the browser
 adaptations used by finesse.cards. It is not an upstream Will-Bot release.
 

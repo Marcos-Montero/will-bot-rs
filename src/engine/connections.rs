@@ -717,7 +717,13 @@ impl Connections {
                 other
                     .steps
                     .iter()
-                    .filter(|step| step.order == order)
+                    // Competing readings can ask the receiver to supply a
+                    // later rank from a different, unseen slot of their own.
+                    .filter(|step| {
+                        step.order == order
+                            || state.deck[step.order].owner == state.deck[other.focus].owner
+                                && matches!(step.kind, Kind::Finesse(_))
+                    })
                     .map(|step| step.id)
             })
             .collect();
@@ -742,6 +748,7 @@ impl Connections {
         common: &mut [Thought],
         event: &Event,
         catchup: bool,
+        last_clue_stalled: bool,
     ) -> u64 {
         let Event::Turn {
             current_player_index,
@@ -841,15 +848,41 @@ impl Connections {
                 && c.symmetric
                 && matches!(first.kind, Kind::Bluff(_))
                 && matches!(last, Some(Event::Discard { failed: false, .. }));
+            // A prompt may wait for a useful clue. A stall from a seat
+            // outside our hand refuses its symmetric reading.
+            let stalled_prompt = c.symmetric
+                && matches!(first.kind, Kind::Prompt)
+                && last_clue_stalled
+                && matches!(last, Some(Event::Clue { .. }))
+                && self.important_turn != Some(turn);
+            // A visible responder can disprove a symmetric finesse by
+            // keeping its playable card to discard or give an unimportant clue.
+            let external_finesse = previous != state.seat
+                && c.symmetric
+                && matches!(first.kind, Kind::Finesse(_))
+                && state.deck[first.order].identity == Some(first.id)
+                && (self.important_turn != Some(turn) && matches!(last, Some(Event::Clue { .. }))
+                    || matches!(last, Some(Event::Discard { failed: false, .. })));
+            let discarded_instead_of_prompt = c.symmetric
+                && previous == state.seat
+                && matches!(first.kind, Kind::Prompt)
+                && matches!(last, Some(Event::Discard { order, failed: false, .. })
+                    if self.intentional_discard != Some(*order));
             let remove = impossible
-                || (refused || skipped_finesse || external_bluff)
+                || (refused
+                    || skipped_finesse
+                    || external_bluff
+                    || stalled_prompt
+                    || external_finesse)
                     && !may_hesitate
                     && !unplayable_meaning
                     && !(state.level >= 5
                         && super::elimination::older_queued_finesse(state, common, first.order))
                     && c.turn < turn
                     && state.deck[first.order].owner == previous
-                    && matches!(first.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden)
+                    && (stalled_prompt
+                        || discarded_instead_of_prompt
+                        || matches!(first.kind, Kind::Finesse(_) | Kind::Bluff(_) | Kind::Hidden))
                     && state.deck[first.order].identity.is_none_or(|face| {
                         face.rank <= state.stacks[usize::from(face.suit_index)] + 1
                     })
@@ -1479,7 +1512,8 @@ pub(super) fn refused_revisions(
         // A useful clue can defer a prompt. An ordinary discard refuses
         // it, unless its own explicit convention accounts for the action.
         let refused_prompt = matches!(step.kind, Kind::Prompt | Kind::HiddenPrompt)
-            && matches!(last, Some(Event::Discard { order, failed: false, .. }) if game.connections.intentional_discard != Some(*order));
+            && (matches!(last, Some(Event::Discard { order, failed: false, .. }) if game.connections.intentional_discard != Some(*order))
+                || matches!(last, Some(Event::Clue { .. })) && game.last_clue_stall.is_some());
         if chain.symmetric && !involves_us
             || chain.turn >= s.turn
             || s.deck[step.order].owner != actor
@@ -1493,6 +1527,7 @@ pub(super) fn refused_revisions(
                     .connections
                     .allows_hesitation(s, &game.common.thoughts, chain)
             || game.connections.important_turn == Some(s.turn)
+                && !matches!(step.kind, Kind::Bluff(_))
             || !matches!(step.kind, Kind::Bluff(_))
                 && actor == s.deck[chain.focus].owner
                 && (game.connections.chains.iter().any(|c| {

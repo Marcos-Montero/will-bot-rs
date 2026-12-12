@@ -53,9 +53,7 @@ jobs:
           test "$(wc -l < "$suite/views.ndjson")" -eq 337
           node oracle/upstream-suite/reference.mjs --input "$suite/turns.ndjson" --out "$suite/expected.ndjson"
           node oracle/compare.mjs --input "$suite/expected.ndjson" --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
-          node oracle/upstream-suite/views.mjs --input "$suite/views.ndjson" --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm --equivalence
-          node oracle/upstream-suite/views.mjs --input "$suite/views.ndjson" --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm --filter 'level-10.js:278/'
-          node oracle/upstream-suite/views.mjs --input "$suite/views.ndjson" --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm --filter 'clandestine-finesses.js:133/'
+          node oracle/upstream-suite/views.mjs --input "$suite/views.ndjson" --native target/release/will-bot --wasm dist/will_bot_rs_bg.wasm
       - name: Compare compatible samples and forced-action rollouts
         run: node scripts/check-rollouts.mjs
       - name: Compare every decision and final score over five full deterministic forecasts

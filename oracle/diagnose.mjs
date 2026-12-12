@@ -6,17 +6,21 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { replay } from "./reference.mjs";
+import logger from "./reference/src/tools/logger.js";
+import { find_all_clues, find_all_discards } from "./reference/src/conventions/h-group/take-action.js";
+import { solve_game, UnsolvedGame } from "./reference/src/conventions/shared/endgame.js";
 import { find_clues } from "./reference/src/conventions/h-group/clue-finder/clue-finder.js";
 import { find_clue_value } from "./reference/src/conventions/h-group/action-helper.js";
 import { clueToPerform } from "./reference/src/tools/util.js";
 
 const { values } = parseArgs({options: {
   input:{type:"string"}, id:{type:"string"}, native:{type:"string",default:"target/release/will-bot"},
-  wasm:{type:"string"}, budget:{type:"string",default:"100"},
+  wasm:{type:"string"}, budget:{type:"string",default:"100"}, budgets:{type:"string"},
+  "trace-solver":{type:"boolean"},
 }});
 if (!values.input || !values.id) throw Error("Supply --input corpus.ndjson and --id exact-case-id.");
-const ms = Number(values.budget);
-if (!Number.isSafeInteger(ms) || ms < 0) throw Error("Invalid solver budget.");
+const budgets = values.budgets === undefined ? [0, Number(values.budget)] : values.budgets.split(",").map(Number);
+if (!budgets.length || budgets.some(ms => !Number.isSafeInteger(ms) || ms < 0)) throw Error("Invalid solver budget.");
 const row = (await readFile(values.input,"utf8")).split("\n").filter(Boolean).map(line=>JSON.parse(line)).find(r=>r.id===values.id);
 if(!row) throw Error("Case not found.");
 const {observation} = row;
@@ -35,10 +39,10 @@ if(values.wasm) {
   targets.wasm=(await loadEngine(await readFile(path))).decide;
 }
 const report={id:row.id, recorded:{action:row.expected.action,reason:row.expected.reason},trials:[]};
-for(const budget of new Set([0,ms])) {
+for(const budget of new Set(budgets)) {
   const game=replay(observation);
   // Expire the oracle's real deadline before the first clock read. Rust
-  // explicitly selects H-Group fallback for a zero budget.
+  // also checks a known forced finish before the first deadline check.
   game.state.options={...game.state.options,endgameBudgetMs:budget===0?-1:budget};
   let reason;
   const start=performance.now();
@@ -47,6 +51,25 @@ for(const budget of new Set([0,ms])) {
   for(const [name,run] of Object.entries(targets)) {
     const now=performance.now();
     trial[name]={...run({op:"decide",observation,endgameBudgetMs:budget}),elapsedMs:performance.now()-now};
+  }
+  if (values["trace-solver"]) {
+    // A separate solver invocation reveals the cause swallowed by take_action.
+    // Keep this time independent from the end-to-end decisions above.
+    const diagnostic = replay(observation);
+    diagnostic.state.options = { ...diagnostic.state.options, endgameBudgetMs: budget === 0 ? -1 : budget };
+    const before = performance.now();
+    const logDepth = logger.active;
+    logger.off();
+    try {
+      const { action, winrate } = solve_game(diagnostic, observation.seat, find_all_clues, find_all_discards);
+      trial.jsSolver = { action, winrate: winrate.toString() };
+    } catch (error) {
+      if (!(error instanceof UnsolvedGame)) throw error;
+      trial.jsSolver = { fallback: error.message };
+    } finally {
+      logger.active = logDepth;
+    }
+    trial.jsSolver.elapsedMs = performance.now() - before;
   }
   report.trials.push(trial);
 }

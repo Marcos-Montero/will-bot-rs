@@ -1,6 +1,6 @@
 # will-bot-rs
 
-Independent Rust port in development of the Will-Bot 1.12.0 H-Group Hanabi
+Independent Rust port of the Will-Bot 1.12.0 H-Group Hanabi
 engine. The pinned behavior reference is the upstream revision in NOTICE
 plus Finesse's browser changes. The JavaScript in oracle/ runs only in tests
 and comparison benchmarks. The native CLI and browser worker call Rust.
@@ -61,7 +61,9 @@ A real deadline can expire at a different search node on another machine.
 | Final round | The bounded solver evaluates weighted hidden arrangements from the acting observer, with an optimistic bound and a deadline fallback. Fixtures cover three differently weighted arrangements and last-draw ordering. Strict checks include the final winning play. |
 | Browser | Public CI rebuilds the WASM offline from its source archive, exercises a real Chrome worker and compares both compiled targets. See the [benchmark report](benchmarks/README.md) for measured environments, revisions and trial data. |
 
-The [downloadable development build](https://github.com/Marcos-Montero/will-bot-rs/releases/tag/v0.1.0-preview.6) includes the versioned browser worker and its corresponding source. On `fc94818`, native and WASM each matched 8,141 of 8,203 JS actions in [130 complete seeded games](oracle/reports/fc94818-full-games.json). They matched all 2,043 JS actions in the [independent opening sample](oracle/reports/fc94818-second-seed.json). The [separate two-game review at 6d6bcfe](oracle/reports/6d6bcfe-independent-review.md) reproduced every action, reason and complete belief vector in 134 turns at the deterministic deadline. Longer games still expose private-inference and clue-selection differences. [Differential harness](oracle/README.md) · [Pinned upstream suite](oracle/upstream-suite/README.md)
+The [browser releases](https://github.com/Marcos-Montero/will-bot-rs/releases) include the worker, loader and corresponding offline-buildable source archive. CI checks the original upstream suite at its pinned revision, then replays its 169 reconstructible decisions and the 337 additional observers through both compiled targets. See the [fixture eligibility rules](oracle/upstream-suite/README.md).
+
+In the [full-game comparison at 52a6d61](oracle/reports/52a6d61-expired-deadline.json), all 8,203 physical actions and reasons agreed with JS at an expired search deadline. Both Rust targets also agreed with each other on every private belief mask and commonly chop-moved card. At that revision 77 belief snapshots and three lists of chop moves differed from the JS reference. The [separate seed 7717](oracle/reports/fc5170d-second-seed.json) reproduced all four fields in all 2,043 observations at fc5170d. [Harness and additional audits](oracle/README.md)
 
 To audit complete games at all supported tables, run the following command after building the CLI and WASM. The script caches seeded public-oracle observations per table, writes per-field counts and the first disagreement to `audit.json`, and exits nonzero for any remaining difference. Use `--filter base-2p-5c-` to run a single table. Timing figures and sample counts are tied to the revision that produced them.
 

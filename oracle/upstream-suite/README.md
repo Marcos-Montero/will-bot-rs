@@ -115,3 +115,9 @@ At `fc5170d865789b360de02ae619d58f4f612e3fd5`, the native binary and WASM
 match JavaScript on every field in all 169 acting positions. In the 337
 nonacting observations they match JS on 324 private belief snapshots and all
 337 chop-move lists. Native and WASM agree on every field in both sets.
+
+
+On every build CI fetches the pinned upstream revision, reconstructs all 169
+decisions and 337 additional perspectives, and requires complete agreement
+with JS on native and WASM. The smaller stored fixture set permits an offline
+check without the upstream checkout.

@@ -1,0 +1,160 @@
+{
+  "revision": "52a6d61d85623f9c74ffd7920cf9693d8e2f10cd",
+  "seed": 1200,
+  "source": "Each preturn from the 130 original JS game trajectories; the reference, native and WASM each received a fresh copy at a zero endgame deadline.",
+  "endgameBudgetMs": 0,
+  "observations": 8203,
+  "games": 130,
+  "allFieldsInEveryTurnAcrossAllEngines": 95,
+  "nativeSha256": "af00fb3be2a0ae6ca5402e065f3cea1c8798bda50bd7c4916cd613dd48a9364b",
+  "wasmSha256": "d722428641b3d155bc960a856844f43cddd58aba1773e5fa4b0bc64493b1061b",
+  "matched": {
+    "JS/native": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8126,
+      "chopMoved": 8200,
+      "all": 8124
+    },
+    "JS/wasm": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8126,
+      "chopMoved": 8200,
+      "all": 8124
+    },
+    "native/wasm": {
+      "action": 8203,
+      "reason": 8203,
+      "beliefs": 8203,
+      "chopMoved": 8203,
+      "all": 8203
+    }
+  },
+  "firstRecordedDifferences": {
+    "JS/native": {
+      "pair": "JS/native",
+      "id": "base-2p-5c-h10-s1200-t41",
+      "different": [
+        "beliefs"
+      ],
+      "first": "beliefs",
+      "want": {
+        "order": 1,
+        "possible": 917504,
+        "inferred": 786432
+      },
+      "got": {
+        "inferred": 917504,
+        "order": 1,
+        "possible": 917504
+      }
+    },
+    "JS/wasm": {
+      "pair": "JS/wasm",
+      "id": "base-2p-5c-h10-s1200-t41",
+      "different": [
+        "beliefs"
+      ],
+      "first": "beliefs",
+      "want": {
+        "order": 1,
+        "possible": 917504,
+        "inferred": 786432
+      },
+      "got": {
+        "inferred": 917504,
+        "order": 1,
+        "possible": 917504
+      }
+    }
+  },
+  "JSAndNativeDisagreements": {
+    "action": [],
+    "reason": [],
+    "chopMoved": [
+      "base-4p-4c-h14-s1500-t45",
+      "base-4p-4c-h14-s1500-t49",
+      "base-4p-4c-h14-s1500-t53"
+    ],
+    "beliefs": [
+      "base-2p-5c-h10-s1200-t41",
+      "base-2p-5c-h11-s1200-t41",
+      "base-3p-4c-h14-s1300-t18",
+      "base-4p-4c-h14-s1500-t45",
+      "rainbow-2p-5c-h10-s1201-t29",
+      "rainbow-2p-5c-h11-s1201-t29",
+      "rainbow-2p-5c-h13-s1201-t29",
+      "rainbow-2p-5c-h14-s1201-t29",
+      "rainbow-3p-4c-h1-s1301-t26",
+      "rainbow-3p-4c-h2-s1301-t22",
+      "rainbow-3p-4c-h2-s1301-t25",
+      "rainbow-3p-4c-h2-s1301-t26",
+      "rainbow-3p-4c-h2-s1301-t39",
+      "rainbow-3p-4c-h3-s1301-t22",
+      "rainbow-3p-4c-h3-s1301-t25",
+      "rainbow-3p-4c-h3-s1301-t26",
+      "rainbow-3p-4c-h3-s1301-t39",
+      "rainbow-3p-5c-h6-s1401-t33",
+      "rainbow-3p-5c-h7-s1401-t33",
+      "rainbow-3p-5c-h8-s1401-t33",
+      "rainbow-4p-4c-h13-s1501-t17",
+      "rainbow-4p-4c-h13-s1501-t36",
+      "rainbow-4p-4c-h13-s1501-t38",
+      "rainbow-4p-4c-h13-s1501-t41",
+      "rainbow-4p-4c-h13-s1501-t42",
+      "rainbow-4p-4c-h14-s1501-t17",
+      "rainbow-4p-4c-h14-s1501-t36",
+      "rainbow-4p-4c-h14-s1501-t38",
+      "rainbow-4p-4c-h14-s1501-t41",
+      "rainbow-4p-4c-h14-s1501-t42",
+      "rainbow-4p-4c-h14-s1501-t46",
+      "rainbow-4p-4c-h14-s1501-t62",
+      "rainbow-4p-4c-h2-s1501-t38",
+      "rainbow-4p-4c-h3-s1501-t38",
+      "rainbow-4p-4c-h4-s1501-t34",
+      "rainbow-4p-4c-h4-s1501-t41",
+      "rainbow-4p-4c-h5-s1501-t34",
+      "rainbow-4p-4c-h5-s1501-t41",
+      "rainbow-4p-4c-h6-s1501-t34",
+      "rainbow-4p-4c-h6-s1501-t41",
+      "rainbow-4p-4c-h7-s1501-t34",
+      "rainbow-4p-4c-h7-s1501-t41",
+      "rainbow-4p-4c-h8-s1501-t34",
+      "rainbow-4p-4c-h8-s1501-t41",
+      "rainbow-5p-4c-h1-s1601-t36",
+      "rainbow-5p-4c-h1-s1601-t42",
+      "rainbow-5p-4c-h1-s1601-t43",
+      "rainbow-5p-4c-h1-s1601-t44",
+      "rainbow-5p-4c-h1-s1601-t45",
+      "rainbow-5p-4c-h10-s1601-t18",
+      "rainbow-5p-4c-h10-s1601-t33",
+      "rainbow-5p-4c-h10-s1601-t34",
+      "rainbow-5p-4c-h11-s1601-t18",
+      "rainbow-5p-4c-h11-s1601-t33",
+      "rainbow-5p-4c-h11-s1601-t34",
+      "rainbow-5p-4c-h13-s1601-t18",
+      "rainbow-5p-4c-h13-s1601-t33",
+      "rainbow-5p-4c-h13-s1601-t34",
+      "rainbow-5p-4c-h2-s1601-t22",
+      "rainbow-5p-4c-h3-s1601-t22",
+      "rainbow-5p-4c-h4-s1601-t20",
+      "rainbow-5p-4c-h4-s1601-t37",
+      "rainbow-5p-4c-h5-s1601-t18",
+      "rainbow-5p-4c-h5-s1601-t33",
+      "rainbow-5p-4c-h5-s1601-t34",
+      "rainbow-5p-4c-h6-s1601-t18",
+      "rainbow-5p-4c-h6-s1601-t33",
+      "rainbow-5p-4c-h6-s1601-t34",
+      "rainbow-5p-4c-h7-s1601-t18",
+      "rainbow-5p-4c-h7-s1601-t33",
+      "rainbow-5p-4c-h7-s1601-t34",
+      "rainbow-5p-4c-h8-s1601-t18",
+      "rainbow-5p-4c-h8-s1601-t33",
+      "rainbow-5p-4c-h8-s1601-t34",
+      "rainbow-5p-4c-h9-s1601-t18",
+      "rainbow-5p-4c-h9-s1601-t33",
+      "rainbow-5p-4c-h9-s1601-t34"
+    ]
+  }
+}

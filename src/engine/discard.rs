@@ -135,7 +135,7 @@ impl Discard {
             .hands
             .iter()
             .flatten()
-            .any(|&o| me.identity(s, o, false, false) == Some(id));
+            .any(|&o| me.identity(s, o, true, s.deck[o].owner == s.seat) == Some(id));
         let mut targets = Vec::new();
         if !visible {
             if self.actor == s.seat {
